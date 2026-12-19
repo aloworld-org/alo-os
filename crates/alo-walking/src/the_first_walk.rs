@@ -86,6 +86,7 @@ pub fn the_first_walk() -> Walk {
         .look("the-name", look)
         .type_text(NAME)
         .look("the-name-typed", look)
+        .wait(Duration::from_secs(2))
         .press(Chord::key("ret"))
         .look("the-pin", look)
         .press_times(&tab, 3)
@@ -114,7 +115,27 @@ pub fn the_first_walk() -> Walk {
             Since::Mark,
             minutes(1),
         )
-        .look("the-desktop", look.at_most(minutes(3)))
+        .look("the-desktop", look.at_most(minutes(3)));
+    if std::env::var_os("ALO_FILM").is_some() {
+        let hold = Duration::from_secs(3);
+        return walk
+            .wait(hold)
+            .press(Chord::with("meta_l", "i"))
+            .look("settings", look.at_most(minutes(2)))
+            .wait(hold)
+            .press(Chord::key("end"))
+            .look("accessibility", look)
+            .wait(hold)
+            .press(Chord::key("esc"))
+            .wait(hold)
+            .press(Chord::holding(&["ctrl", "alt"], "t"))
+            .look("terminal", look)
+            .wait(hold)
+            .type_text("uname -sr")
+            .press(Chord::key("ret"))
+            .wait(Duration::from_secs(5));
+    }
+    let walk = walk
         .expect_line_saying(
             "the applications arrived",
             "of this machine's applications arrived",

@@ -119,7 +119,7 @@ jobs:
       - name: Install the emulator and its firmware
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf
+          sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf ffmpeg
           qemu-system-x86_64 --version
 
       - name: Build the walk image from main, or from the branch asked for
@@ -148,27 +148,25 @@ jobs:
           sudo podman rmi localhost/alo-os:walk > /dev/null || true
           cp /usr/share/OVMF/OVMF_VARS_4M.fd walk/vars.fd
 
-      # The provider's key is typed on every walk after a merge, and by hand
-      # only when the person ticks the box. Without the secret the variable is
-      # empty and the walk skips that section and says so.
-      - name: Walk it
+      - name: Record first start and the desktop without a provider
         env:
-          ALO_WALK_PROVIDER_KEY: ${{ (github.event_name == 'push' || inputs.with_the_provider) && secrets.ALO_WALK_PROVIDER_KEY || '' }}
-          # A word of its own, because the walk redacts every variable it reads
-          # from what it keeps: `yes` would be cut out of every log line.
-          ALO_WALK_EVERY_APPLICATION: ${{ inputs.every_application && 'alo-walk-every-application' || '' }}
+          ALO_FILM: "1"
         run: |
-          target/release/alo-walk \
-            --disk walk/alo.raw \
-            --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
-            --variables walk/vars.fd \
-            --out the-walk \
-            --scratch walk
+          python3 record-vm.py &
+          recorder=$!
+          result=0
+          target/release/alo-walk --disk walk/alo.raw --firmware /usr/share/OVMF/OVMF_CODE_4M.fd --variables walk/vars.fd --out the-walk --scratch walk || result=$?
+          touch walk/finished
+          wait "$recorder"
+          for clip in clips/01-first-start.mp4 clips/02-desktop.mp4; do
+            ffprobe -v error -show_entries stream=codec_name,width,height,duration,nb_frames "$clip"
+          done
+          exit "$result"
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: the-walk
-          path: the-walk
+          name: alo-vm-videos
+          path: clips/*.mp4
           retention-days: 7
-          if-no-files-found: warn
+          if-no-files-found: error
