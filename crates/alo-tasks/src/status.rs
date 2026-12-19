@@ -1,4 +1,4 @@
-//! **Which status a task is in**: one of the six things a task window says it is
+//! **Which status a task is in**: one of the things a task window says it is
 //! doing, named so that whatever draws one can match on it with no catch-all.
 //!
 //! The words are `crate::words`'; this is only *which* of them, answered by
@@ -14,6 +14,10 @@ pub enum TheStatus {
     WaitingForYou,
     /// *Complete*.
     Complete,
+    /// An agent request ended without an answer.
+    Interrupted,
+    /// A person put outgoing replies or approvals on hold.
+    OnHold,
     /// *Stopping…*.
     Stopping,
     /// *Stopped*.
@@ -24,10 +28,12 @@ pub enum TheStatus {
 
 impl TheStatus {
     /// Every status, in the order a task can pass through them.
-    pub const EVERY: [Self; 6] = [
+    pub const EVERY: [Self; 8] = [
         Self::AloIsWorking,
         Self::WaitingForYou,
         Self::Complete,
+        Self::Interrupted,
+        Self::OnHold,
         Self::Stopping,
         Self::Stopped,
         Self::StopNotConfirmed,
@@ -39,6 +45,8 @@ impl TheStatus {
         match self {
             Self::AloIsWorking => crate::words::ALO_IS_WORKING,
             Self::WaitingForYou => crate::words::WAITING_FOR_YOUR_PERMISSION,
+            Self::Interrupted => crate::words::INTERRUPTED,
+            Self::OnHold => crate::words::ON_HOLD,
             Self::Complete => crate::words::COMPLETE,
             Self::Stopping => crate::words::STOPPING,
             Self::Stopped => crate::words::STOPPED,

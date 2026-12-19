@@ -78,7 +78,7 @@ pub(crate) fn the_key_the_task_took(
     let Some(which) = server.the_task_with_the_keyboard else {
         return Ok(());
     };
-    match server.the_tasks_key(key.code, key.state, key.time) {
+    match server.the_tasks_key(key.code, key.state, key.time, strings) {
         Ok(Some((typed, answering))) => {
             server.a_key_reached_the_task(which, typed, answering, daemon, strings);
             Ok(())

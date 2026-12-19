@@ -183,9 +183,12 @@ impl crate::Server {
             // **The person is told what their answer did**, which nothing did
             // until 2026-10-26 — `crate::what_an_answer_did` says why. It is
             // also what moves the task off *waiting for your permission*.
-            task.alo_says(alo_tasks::Turn::from_alo(
-                crate::what_an_answer_did::what_an_answer_did(did.answered.as_ref(), strings),
-            ));
+            let outcome =
+                crate::what_an_answer_did::what_an_answer_did(did.answered.as_ref(), strings);
+            task.alo_says(alo_tasks::Turn::from_alo(outcome.clone()));
+            if did.answered.is_none() {
+                task.interrupted(outcome);
+            }
             // **And alo is still working** while its turn goes on: the next
             // change or its last words are on their way.
             if goes_on {

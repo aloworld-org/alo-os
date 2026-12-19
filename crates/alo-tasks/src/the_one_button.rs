@@ -118,9 +118,7 @@ impl ATask {
             return TheOneButton::Stop;
         }
         let it_stopped = matches!(self.stopping(), crate::Stopping::Stopped { .. });
-        let working = self.activity().doing_now().is_some()
-            || self.conversation().is_alos_turn()
-            || self.is_waiting_for_the_person();
+        let working = self.busy() || self.is_waiting_for_the_person() || self.held().is_some();
         if working && !it_stopped {
             return TheOneButton::Stop;
         }
@@ -139,7 +137,9 @@ impl ATask {
     /// only thing that stops Enter is having nothing to send.
     #[must_use]
     pub fn enter_sends_the_draft(&self) -> bool {
-        !self.the_draft().is_empty()
+        !self.stopping().is_waiting()
+            && !self.stopping().is_unconfirmed()
+            && !self.the_draft().is_empty()
     }
 }
 

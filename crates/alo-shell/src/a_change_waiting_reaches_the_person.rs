@@ -256,6 +256,9 @@ impl AChangeWaiting {
     /// whatever carries the answer, which lets it go only after the daemon has
     /// carried the change out inside it.
     pub fn allow_once(&mut self, task: &mut ATask) -> Option<TheAnswerGiven> {
+        if task.paused() {
+            return None;
+        }
         let number = self.number.take()?;
         self.selected = None;
         self.touches.clear();
@@ -263,6 +266,7 @@ impl AChangeWaiting {
         self.texts.clear();
         self.first_line = 0;
         task.allow_once();
+        task.answering_change(true);
         Some(TheAnswerGiven {
             number,
             allowed: true,
@@ -278,6 +282,7 @@ impl AChangeWaiting {
         self.texts.clear();
         self.first_line = 0;
         task.deny();
+        task.answering_change(false);
         Some(TheAnswerGiven {
             number,
             allowed: false,
@@ -460,7 +465,6 @@ impl crate::Server {
         // person reads them differently: an answer belongs in the conversation
         // and *this machine could not be asked* belongs beside it.
         let words = if the_machines_fault {
-            task.and_then(alo_tasks::Act::done(said));
             // **And the turn ends in the conversation too.** Until 2026-10-27
             // the reason went beside the conversation and nothing went in it, so
             // the person's request stayed the last thing said and the window
@@ -474,6 +478,7 @@ impl crate::Server {
                     .text()
                     .to_owned(),
             ));
+            task.interrupted(said);
             None
         } else {
             Some(said)

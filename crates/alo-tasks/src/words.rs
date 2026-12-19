@@ -136,9 +136,54 @@ pub const STOP_NOT_CONFIRMED: Word = Word::saying(
      still be running. Drawn in amber, on the task window and on its card in the panel.",
 );
 
+/// The request is with the agent. No action has yet been reported.
+pub const PLANNING: Word = Word::saying("tasks.control.planning", "Planning")
+    .noting("The request is with the agent. No action has yet been reported.");
+/// A change was approved and the daemon has yet to report an outcome.
+pub const EXECUTING: Word = Word::saying("tasks.control.executing", "Executing")
+    .noting("A change was approved and the daemon has yet to report an outcome.");
+/// The daemon is being told the person declined the action.
+pub const DECLINING: Word = Word::saying("tasks.control.declining", "Sending refusal")
+    .noting("The daemon is being told the person declined the action.");
+/// The agent received an outcome and continues the same turn.
+pub const FOLLOWING_UP: Word = Word::saying("tasks.control.following-up", "Following up")
+    .noting("The agent received an outcome and continues the same turn.");
+/// Retry loads an editable draft and never automatically sends the request.
+pub const INTERRUPTED: Word =
+    Word::saying("tasks.control.interrupted", "Interrupted · F5 to retry")
+        .noting("Retry loads an editable draft and never automatically sends the request.");
+/// Only approvals and outgoing replies wait. Running work can continue.
+pub const ON_HOLD: Word = Word::saying("tasks.control.on-hold", "On hold · F6 to resume")
+    .noting("Only approvals and outgoing replies wait. Running work can continue.");
+/// The keyboard commands available while this task has focus.
+pub const CONTROLS: Word = Word::saying(
+    "tasks.control.controls",
+    "F5 Edit last request · F6 Pause or resume approvals and replies · F7 Details · F8 Stop",
+)
+.noting("The keyboard commands available while this task has focus.");
+/// A past approval in the decision history, without any claim of success.
+pub const ALLOWED: Word = Word::saying("tasks.control.allowed", "Allowed once")
+    .noting("A past approval in the decision history, without any claim of success.");
+/// A past refusal in the decision history of this task.
+pub const DENIED: Word = Word::saying("tasks.control.denied", "Declined")
+    .noting("A past refusal in the decision history of this task.");
+/// A short invitation to inspect the local task controls.
+pub const DETAILS_HINT: Word = Word::saying("tasks.control.hint", "F7 Task details")
+    .noting("A keyboard shortcut beside the invitation in the empty reply box.");
+
 /// Every word this crate can say: the task window's, then its card's and
 /// square's in the right-hand panel (`crate::card_words`).
-pub const EVERY_WORD: [Word; 30] = [
+pub const EVERY_WORD: [Word; 40] = [
+    DETAILS_HINT,
+    PLANNING,
+    EXECUTING,
+    DECLINING,
+    FOLLOWING_UP,
+    INTERRUPTED,
+    ON_HOLD,
+    CONTROLS,
+    ALLOWED,
+    DENIED,
     A_TASK,
     ALO_IS_WORKING,
     WAITING_FOR_YOUR_PERMISSION,

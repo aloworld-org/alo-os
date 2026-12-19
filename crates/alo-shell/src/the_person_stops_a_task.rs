@@ -39,12 +39,23 @@ impl crate::Server {
         if task.the_one_button() != TheOneButton::Stop {
             return false;
         }
-        task.stop();
-        if let Some(held) = task.take_held()
-            && task.the_draft().is_empty()
-        {
+        let only_queued =
+            !task.busy() && !task.is_waiting_for_the_person() && task.held().is_some();
+        if let Some(mut held) = task.take_held() {
+            if !task.the_draft().is_empty() {
+                held.push('\n');
+                held.push_str(task.the_draft());
+            }
             task.the_person_is_typing(held);
         }
+        // No agent owns this turn. Stop withdraws the queued reply locally.
+        if only_queued {
+            if task.paused() {
+                task.toggle_pause();
+            }
+            return true;
+        }
+        task.stop();
         let held_turn = if task.permissions().asking().is_some() {
             waiting.let_go_unanswered(task)
         } else {
