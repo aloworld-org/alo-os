@@ -214,7 +214,9 @@ impl WhatHappened {
 pub struct AutomaticAction {
     /// Localized wording supplied by the machine.
     pub sentence: String,
-    /// False for a command that timed out, exited unsuccessfully or was killed.
+    /// Distinguish an unsuccessful process from missing application confirmation.
+    pub status: alo_protocol::ExecutionStatus,
+    /// True only for confirmed execution. See status for other outcomes.
     pub succeeded: bool,
 }
 
@@ -227,17 +229,11 @@ pub fn automatic_actions_in(steps: &[AStep]) -> impl Iterator<Item = AutomaticAc
         else {
             return None;
         };
-        let succeeded = match did {
-            alo_protocol::Done::RanACommand {
-                returned,
-                took_too_long,
-                ..
-            } => alo_capability::ItDidNotWork::of(returned, took_too_long).is_none(),
-            _ => true,
-        };
+        let status = did.execution_status();
         Some(AutomaticAction {
             sentence: said.text().to_owned(),
-            succeeded,
+            succeeded: status == alo_protocol::ExecutionStatus::Completed,
+            status,
         })
     })
 }
@@ -296,6 +292,20 @@ mod tests {
             [true, false, false, false, true]
         );
         assert_eq!(done_without_asking_in(&steps), vec![said.text(); 5]);
+        let press = Done::of_a_press("app", "button", "Save", true);
+        let step = AStep::of(
+            "{}",
+            &ToAnAgent::done_without_asking(press, &said).written()?,
+        );
+        let actions = automatic_actions_in(&[step]).collect::<Vec<_>>();
+        assert!(matches!(
+            actions.as_slice(),
+            [AutomaticAction {
+                status: alo_protocol::ExecutionStatus::Unknown,
+                succeeded: false,
+                ..
+            }]
+        ));
         Ok(())
     }
 }

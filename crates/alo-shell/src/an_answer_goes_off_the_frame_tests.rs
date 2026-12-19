@@ -279,3 +279,19 @@ fn approval_outcomes_use_the_daemons_typed_result() {
         );
     }
 }
+
+#[test]
+fn approval_outcomes_require_application_confirmation() {
+    use alo_tasks::ActionOutcome::{Completed, Unknown};
+    for (done, expected) in [
+        (Done::of_a_press("app", "button", "Save", true), Unknown),
+        (Done::of_a_press("app", "button", "Save", false), Completed),
+        (Done::of_a_typing("app", "file", 3, true, false), Unknown),
+        (Done::of_a_typing("app", "file", 3, true, true), Completed),
+    ] {
+        assert_eq!(
+            super::outcome_of(Some(&Answered::It(Box::new(done)))),
+            expected
+        );
+    }
+}

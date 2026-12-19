@@ -506,7 +506,45 @@ pub struct WhereItTypes {
     pub window: String,
 }
 
+/// Execution evidence in a daemon reply. This does not verify the user's goal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ExecutionStatus {
+    /// The machine reports that the action ran successfully.
+    Completed,
+    /// The process returned an error, timed out or was killed.
+    Failed,
+    /// The application did not confirm the full action. It may have had effects.
+    Unknown,
+}
+
 impl Done {
+    /// Classify execution separately from display limits and missing path names.
+    #[must_use]
+    pub fn execution_status(&self) -> ExecutionStatus {
+        match self {
+            Self::RanACommand {
+                returned,
+                took_too_long,
+                ..
+            } if alo_capability::ItDidNotWork::of(*returned, *took_too_long).is_some() => {
+                ExecutionStatus::Failed
+            }
+            Self::Pressed { .. }
+            | Self::Typed { .. }
+            | Self::TypedWithoutSaving { .. }
+            | Self::Scrolled { .. }
+            | Self::Chosen { .. }
+            | Self::Set { .. }
+            | Self::ItemOpened { .. }
+            | Self::MenuOpened { .. }
+                if self.left_something_out() =>
+            {
+                ExecutionStatus::Unknown
+            }
+            _ => ExecutionStatus::Completed,
+        }
+    }
+
     /// What an installation answered, as it goes on the wire.
     ///
     /// **One constructor per family rather than one taking
@@ -1093,6 +1131,36 @@ mod tests {
     use super::*;
     use alo_files::{Listing, Search};
     use std::path::PathBuf;
+
+    #[test]
+    fn execution_status_requires_evidence_for_application_changes() {
+        use ExecutionStatus::{Completed, Failed, Unknown};
+        for (confirmed, expected) in [(false, Unknown), (true, Completed)] {
+            for action in [
+                Done::of_a_press("app", "button", "Save", !confirmed),
+                Done::of_a_typing("app", "file", 3, true, confirmed),
+                Done::of_a_typing_without_saving("app", "field", 3, true, confirmed),
+                Done::of_a_scroll("app", "end", false, confirmed),
+                Done::of_a_choice("app", "size", Some("large"), confirmed, false),
+                Done::of_a_setting("app", "zoom", 100, confirmed, false),
+                Done::of_an_item_opened("app", "file", !confirmed),
+                Done::of_a_menu("app", "File", !confirmed),
+            ] {
+                assert_eq!(action.execution_status(), expected, "{action:?}");
+            }
+        }
+        // Truncating the command's output doesn't change its exit status.
+        for (returned, expected) in [(Some(0), Completed), (Some(1), Failed)] {
+            let command = Done::RanACommand {
+                returned,
+                said: String::new(),
+                cut_short: true,
+                took_too_long: false,
+                sent_bytes: None,
+            };
+            assert_eq!(command.execution_status(), expected);
+        }
+    }
 
     // A `Listing`, a `Search` and an `Archived` are made by looking at a real
     // folder and have no public constructor, which is `alo-files`' guarantee
