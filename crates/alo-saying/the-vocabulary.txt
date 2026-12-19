@@ -2328,6 +2328,16 @@ tasks.card.stopped-nothing-changed	Stopped · nothing changed
 tasks.card.undo-in-history	Undo is in History
 tasks.card.waiting-to-confirm	Waiting for alo to confirm
 tasks.composer.invitation	Reply to alo or change the direction…
+tasks.control.allowed	Allowed once
+tasks.control.controls	F5 Edit last request · F6 Pause or resume approvals and replies · F7 Details · F8 Stop
+tasks.control.declining	Sending refusal
+tasks.control.denied	Declined
+tasks.control.executing	Executing
+tasks.control.following-up	Following up
+tasks.control.hint	F7 Task details
+tasks.control.interrupted	Interrupted · F5 to retry
+tasks.control.on-hold	On hold · F6 to resume
+tasks.control.planning	Planning
 tasks.rail.name	alo task, {state}: {task}
 tasks.rail.needs-you	Needs you
 tasks.rail.stopped	Stopped

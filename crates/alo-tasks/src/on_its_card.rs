@@ -117,11 +117,10 @@ impl ATask {
                 changes_kept: changed.how_many(),
             },
             Stopping::NobodyAsked => {
-                if self.is_waiting_for_the_person() {
-                    HowItStands::NeedsYourOk
-                } else if self.activity().doing_now().is_some()
-                    || self.conversation().is_alos_turn()
+                if self.is_waiting_for_the_person() || self.its_status() == crate::TheStatus::OnHold
                 {
+                    HowItStands::NeedsYourOk
+                } else if self.busy() {
                     HowItStands::Working
                 } else {
                     HowItStands::Done

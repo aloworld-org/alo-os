@@ -66,11 +66,8 @@ pub struct ATask {
     /// conversation until it is sent, so what alo is told came before it really
     /// did come before it.
     held: Option<String>,
-    /// **alo goes on after the person answered a change**: what the answer did
-    /// has been said, and alo's next words are on their way on the same turn
-    /// (`docs/contracts/asking-socket.md`, *The turn goes on after an answer*).
-    /// Ended by the next thing alo says.
-    goes_on: bool,
+    /// Approval and continuation progress, pause and local inspection for this window.
+    pub(crate) controls: crate::management::Controls,
     /// **The name of the model the person chose**, as they wrote it in their
     /// settings when this task was asked — `gpt-4o`, `SmolLM2 1.7B` — or
     /// [`None`] where they named none, as for a machine down the corridor,
@@ -117,7 +114,7 @@ impl ATask {
             scroll: TheScroll::at_the_newest(),
             answers: TheAnswersGiven::nothing_yet(),
             held: None,
-            goes_on: false,
+            controls: crate::management::Controls::default(),
             the_models_name: None,
         }
     }
@@ -184,7 +181,12 @@ impl ATask {
     /// your permission* with the card and its two answers still on the screen.
     #[must_use]
     pub fn is_waiting_for_the_person(&self) -> bool {
-        self.conversation.is_waiting_for_the_person() || self.permissions.asking().is_some()
+        self.permissions.asking().is_some()
+            || (self.conversation.is_waiting_for_the_person()
+                && !matches!(
+                    self.controls.progress,
+                    crate::management::Progress::Answering(_)
+                ))
     }
 
     /// Whether it is stopping.
@@ -268,6 +270,10 @@ impl ATask {
     /// leave a person's chosen model waiting for ever in the one window where
     /// they chose it.
     pub fn the_person_says(&mut self, said: impl Into<String>) {
+        self.controls.progress = crate::management::Progress::Conversation;
+        if matches!(self.stopping, Stopping::Stopped { .. }) {
+            self.stopping = Stopping::NobodyAsked;
+        }
         self.conversation.and_then(Turn::from_the_person(said));
         self.model.the_next_request_begins();
     }
@@ -275,13 +281,13 @@ impl ATask {
     /// Alo said something.
     pub fn alo_says(&mut self, turn: Turn) {
         self.conversation.and_then(turn);
-        self.goes_on = false;
+        self.controls.progress = crate::management::Progress::Conversation;
     }
 
     /// alo goes on after the answer it just reported: the task reads *alo is
     /// working* until alo next says something.
     pub fn and_alo_goes_on(&mut self) {
-        self.goes_on = true;
+        self.controls.progress = crate::management::Progress::FollowingUp;
     }
 
     /// Something happened.
@@ -295,6 +301,7 @@ impl ATask {
     /// when the work actually has — which is the whole of
     /// [`Stopping`]'s shape.
     pub fn stop(&mut self) {
+        self.controls.paused = false;
         self.stopping = self.stopping.clone().asked();
     }
 
@@ -390,13 +397,17 @@ impl ATask {
             Stopping::CouldNotBeConfirmed => crate::TheStatus::StopNotConfirmed,
             Stopping::Stopped { .. } => crate::TheStatus::Stopped,
             Stopping::NobodyAsked => {
-                if self.is_waiting_for_the_person() {
-                    crate::TheStatus::WaitingForYou
-                } else if self.goes_on
-                    || self.activity.doing_now().is_some()
-                    || self.conversation.is_alos_turn()
+                if self.paused()
+                    && !self.busy()
+                    && (self.is_waiting_for_the_person() || self.held().is_some())
                 {
+                    crate::TheStatus::OnHold
+                } else if self.is_waiting_for_the_person() {
+                    crate::TheStatus::WaitingForYou
+                } else if self.busy() {
                     crate::TheStatus::AloIsWorking
+                } else if self.controls.progress == crate::management::Progress::Interrupted {
+                    crate::TheStatus::Interrupted
                 } else {
                     crate::TheStatus::Complete
                 }
@@ -417,8 +428,10 @@ impl ATask {
     /// so the status a person reads and what closing does cannot disagree.
     #[must_use]
     pub fn may_close_without_asking(&self) -> bool {
-        let happening = self.what_is_happening();
-        happening == crate::words::COMPLETE || happening == crate::words::STOPPED
+        matches!(
+            self.its_status(),
+            crate::TheStatus::Complete | crate::TheStatus::Stopped | crate::TheStatus::Interrupted
+        )
     }
 
     /// What the right-hand panel shows while this is minimised.

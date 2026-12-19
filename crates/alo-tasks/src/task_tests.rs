@@ -424,3 +424,48 @@ fn a_turn_that_goes_on_after_an_answer_is_still_working() {
     task.alo_says(Turn::from_alo("It is saved."));
     assert_eq!(task.what_is_happening(), crate::words::COMPLETE);
 }
+
+/// The card, Stop button and title agree through a continued request.
+#[test]
+fn the_agent_keeps_the_turn_until_its_last_answer() {
+    use crate::{HowItStands, TheOneButton, words};
+    let mut task = a_task();
+    assert_eq!(task.progress_word(), words::PLANNING);
+    task.alo_says(Turn::alo_proposing("Rename file"));
+    task.is_asking("Rename file");
+    assert_eq!(task.progress_word(), words::WAITING_FOR_YOUR_PERMISSION);
+    assert_eq!(task.allow_once(), Answered::AllowedOnce);
+    task.answering_change(true);
+    assert_eq!(task.progress_word(), words::EXECUTING);
+    assert!(!task.is_waiting_for_the_person());
+    assert_eq!(task.how_it_stands(), HowItStands::Working);
+    task.alo_says(Turn::from_alo("Done"));
+    task.and_alo_goes_on();
+    assert_eq!(task.progress_word(), words::FOLLOWING_UP);
+    assert_eq!(task.the_one_button(), TheOneButton::Stop);
+    assert_eq!(task.how_it_stands(), HowItStands::Working);
+    assert!(!task.may_close_without_asking());
+    task.alo_says(Turn::from_alo("The file is there"));
+    assert_eq!(task.progress_word(), words::COMPLETE);
+    task.prepare_retry();
+    assert_eq!(task.the_draft(), "Tidy up my invoices folder");
+    assert_eq!(task.answers_given().each().len(), 1);
+}
+
+/// A refusal is not an execution, and a Stop always takes precedence.
+#[test]
+fn a_paused_task_can_be_declined_and_stopped() {
+    let mut task = a_task();
+    task.alo_says(Turn::alo_proposing("Move"));
+    task.is_asking("Move");
+    task.toggle_pause();
+    assert_eq!(task.progress_word(), crate::words::ON_HOLD);
+    assert_eq!(task.deny(), Answered::Denied);
+    task.answering_change(false);
+    assert_eq!(task.progress_word(), crate::words::DECLINING);
+    task.stop();
+    assert!(!task.paused());
+    task.toggle_pause();
+    assert!(!task.paused());
+    assert_eq!(task.progress_word(), crate::words::STOPPING);
+}

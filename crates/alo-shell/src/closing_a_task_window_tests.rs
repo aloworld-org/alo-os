@@ -666,3 +666,21 @@ fn keep_running_never_answers_a_waiting_change() {
     );
     assert!(server.take_the_stops().is_empty());
 }
+
+/// Nothing can confirm a Stop for a reply that never left the window.
+#[test]
+fn stop_and_close_with_only_a_queued_reply_closes_locally() {
+    let (_runtime, mut server) = a_session();
+    let which = a_task(&mut server, "tidy my invoices");
+    finished(&mut server, which);
+    let task = server.tasks_mut().the_mut(which).expect("open");
+    task.toggle_pause();
+    task.hold("One more");
+    let daemon = ADaemon::default();
+    alt_f4(&mut server, &daemon);
+    press(&mut server, TAB, &daemon);
+    press(&mut server, ENTER, &daemon);
+    assert!(!server.tasks().is_open(which));
+    assert!(server.take_the_stops().is_empty());
+    assert!(server.take_the_follow_ups().is_empty());
+}

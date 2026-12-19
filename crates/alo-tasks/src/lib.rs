@@ -26,6 +26,7 @@ pub mod changed;
 pub mod conversation;
 pub mod conversation_layout;
 pub mod layout;
+mod management;
 pub mod measures;
 pub mod on_its_card;
 pub mod permissions;

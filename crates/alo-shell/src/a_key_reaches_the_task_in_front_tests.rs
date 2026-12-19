@@ -1155,3 +1155,131 @@ fn an_answer_alo_goes_on_from_leaves_the_task_working() {
         assert_eq!(the_status(&server, which), status, "goes on: {goes_on}");
     }
 }
+
+/// A paused card cannot approve, and resuming it is not itself an approval.
+#[test]
+fn task_controls_keep_the_card_until_a_fresh_press() {
+    let (_runtime, mut server) = a_session();
+    let which = a_task_holding_the_keyboard(&mut server);
+    let daemon = holding(7, "Rename march.pdf");
+    server.an_answer_came_back(
+        which,
+        "Shall I?".to_owned(),
+        false,
+        None,
+        Some(&daemon),
+        &in_english(),
+    );
+    press(&mut server, 64, &daemon); // F6
+    assert_eq!(the_status(&server, which), alo_tasks::words::ON_HOLD);
+    press(&mut server, TAB, &daemon);
+    press(&mut server, ENTER, &daemon);
+    assert!(server.the_change_waiting.is_asking());
+    press(&mut server, 64, &daemon);
+    assert!(daemon.approved.borrow().is_empty());
+    assert_eq!(
+        the_status(&server, which),
+        alo_tasks::words::WAITING_FOR_YOUR_PERMISSION
+    );
+    press(&mut server, ENTER, &daemon);
+    assert_eq!(*daemon.approved.borrow(), [7]);
+}
+
+/// Pause holds a reply even after the agent answers. Resume sends it once.
+#[test]
+fn task_controls_hold_replies_and_keep_inspection_local() {
+    let (_runtime, mut server) = a_session();
+    let which = a_task_holding_the_keyboard(&mut server);
+    let daemon = ADaemon::default();
+    press(&mut server, 64, &daemon);
+    press(&mut server, A, &daemon);
+    press(&mut server, ENTER, &daemon);
+    server.an_answer_came_back(which, "Ready".to_owned(), false, None, None, &in_english());
+    press(&mut server, 65, &daemon); // F7
+    let task = server.tasks().the(which).expect("open");
+    assert!(task.inspecting());
+    assert_eq!(task.held(), Some("a"));
+    assert_eq!(task.conversation().each().len(), 2);
+    assert!(server.take_the_follow_ups().is_empty());
+    press(&mut server, 64, &daemon);
+    let sent = server.take_the_follow_ups();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent.first().expect("sent").said, "a");
+    press(&mut server, 66, &daemon); // F8
+    assert_eq!(server.take_the_stops().len(), 1);
+    assert_eq!(the_status(&server, which), alo_tasks::words::STOPPING);
+    press(&mut server, 63, &daemon);
+    assert!(draft(&server, which).is_empty());
+    server.it_really_stopped(which);
+    press(&mut server, 63, &daemon); // F5
+    assert_eq!(draft(&server, which), "a");
+    assert!(server.take_the_follow_ups().is_empty());
+    press(&mut server, ENTER, &daemon);
+    assert_eq!(server.take_the_follow_ups().len(), 1);
+    assert_eq!(the_status(&server, which), alo_tasks::words::ALO_IS_WORKING);
+}
+
+/// A machine failure offers an editable draft, without resubmitting the request.
+#[test]
+fn task_controls_retry_only_when_a_person_sends() {
+    let (_runtime, mut server) = a_session();
+    let which = a_task_holding_the_keyboard(&mut server);
+    let daemon = ADaemon::default();
+    server.an_answer_came_back(
+        which,
+        "Lost connection".to_owned(),
+        true,
+        None,
+        None,
+        &in_english(),
+    );
+    assert_eq!(the_status(&server, which), alo_tasks::words::INTERRUPTED);
+    press(&mut server, 63, &daemon);
+    assert_eq!(draft(&server, which), "tidy my invoices");
+    press(&mut server, A, &daemon);
+    press(&mut server, 63, &daemon);
+    assert_eq!(draft(&server, which), "tidy my invoicesa");
+    assert!(server.take_the_follow_ups().is_empty());
+    press(&mut server, ENTER, &daemon);
+    assert_eq!(server.take_the_follow_ups().len(), 1);
+}
+
+/// Neither the answered card nor the agent's continuation frees the turn.
+#[test]
+fn task_controls_wait_for_the_end_of_the_continuation() {
+    let (_runtime, mut server) = a_session();
+    let which = a_task_holding_the_keyboard(&mut server);
+    let daemon = ADaemon::default();
+    let task = server.tasks_mut().the_mut(which).expect("open");
+    task.alo_says(alo_tasks::Turn::from_alo("Done."));
+    task.and_alo_goes_on();
+    press(&mut server, A, &daemon);
+    press(&mut server, ENTER, &daemon);
+    assert!(server.take_the_follow_ups().is_empty());
+    server.an_answer_came_back(
+        which,
+        "Checked".to_owned(),
+        false,
+        None,
+        None,
+        &in_english(),
+    );
+    assert_eq!(server.take_the_follow_ups().len(), 1);
+}
+
+/// Stop can withdraw a local queue even after the agent has gone away.
+#[test]
+fn task_controls_stop_keeps_the_queued_reply_and_the_current_draft() {
+    let (_runtime, mut server) = a_session();
+    let which = a_task_holding_the_keyboard(&mut server);
+    let daemon = ADaemon::default();
+    press(&mut server, 64, &daemon);
+    server.an_answer_came_back(which, "Ready".to_owned(), false, None, None, &in_english());
+    for key in [A, ENTER, A, A, 66] {
+        press(&mut server, key, &daemon);
+    }
+    assert_eq!(draft(&server, which), "a\naa");
+    assert!(server.take_the_stops().is_empty());
+    assert!(server.take_the_follow_ups().is_empty());
+    assert!(!server.tasks().the(which).expect("open").paused());
+}

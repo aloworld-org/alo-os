@@ -98,7 +98,7 @@ fn the_status_is_the_word_the_task_chose() {
     let task = a_task();
     let expected = strings
         .say(
-            &task.what_is_happening().key(),
+            &task.progress_word().key(),
             &alo_strings::Filling::nothing(),
         )
         .into_text();
@@ -367,4 +367,43 @@ fn only_alos_own_words_are_read_for_markdown() {
         one.said[2].marks.is_empty(),
         "the sentence to approve was marked"
     );
+}
+
+/// Only the local view includes decisions, diagnostics and the controls legend.
+#[test]
+fn task_controls_details_scroll_without_entering_the_conversation() {
+    let strings = words();
+    let mut task = a_task();
+    task.is_asking("Rename March");
+    task.allow_once();
+    task.is_asking("Delete April");
+    task.deny();
+    task.interrupted("Connection closed".to_owned());
+    task.hold("A correction");
+    let turns = task.conversation().clone();
+    task.toggle_inspection();
+    let count = super::displayed_rows(&task);
+    let shown = TheTasksWords::said(
+        std::slice::from_ref(&task),
+        &[Some(somewhere())],
+        &strings,
+        None,
+    );
+    let windows = shown.as_displayed();
+    let rows = &windows[0].said;
+    assert_eq!(rows.len(), count);
+    assert!(rows.iter().any(|row| row.words.contains("F8 Stop")));
+    assert!(
+        rows.iter()
+            .any(|row| row.words == "Allowed once · Rename March")
+    );
+    assert!(
+        rows.iter()
+            .any(|row| row.words == "Declined · Delete April")
+    );
+    assert!(rows.iter().any(|row| row.words == "Connection closed"));
+    task.toggle_inspection();
+    assert_eq!(task.conversation(), &turns);
+    assert_eq!(super::displayed_rows(&task), turns.each().len() + 2);
+    assert!(super::inspection(&task, &strings).is_empty());
 }

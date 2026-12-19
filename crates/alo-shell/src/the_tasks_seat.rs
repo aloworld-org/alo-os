@@ -45,6 +45,8 @@ use crate::{InputError, Server};
 
 /// What the seat took from one press while a task window held the keyboard.
 enum TheTaskTook {
+    /// A task control, after personal shortcuts have had first refusal.
+    Control(smithay::input::keyboard::Keysym),
     /// A shortcut this person has bound, to be carried out rather than typed.
     AChord(alo_shortcuts::Chord),
     /// Page Up or Page Down, which scroll the conversation rather than type.
@@ -70,6 +72,7 @@ impl Server {
         code: u32,
         state: KeyState,
         time: u32,
+        strings: &alo_strings::Strings,
     ) -> Result<Option<(ComposerKey, ApprovalKey)>, InputError> {
         if !(1..=0x2ff).contains(&code) {
             return Err(InputError::InvalidKey);
@@ -106,6 +109,15 @@ impl Server {
                     return FilterResult::Intercept(Some(TheTaskTook::AChord(chord)));
                 }
                 let symbol = symbol.modified_sym();
+                use smithay::input::keyboard::Keysym;
+                if !held.ctrl
+                    && !held.alt
+                    && !held.shift
+                    && !held.logo
+                    && matches!(symbol, Keysym::F5 | Keysym::F6 | Keysym::F7 | Keysym::F8)
+                {
+                    return FilterResult::Intercept(Some(TheTaskTook::Control(symbol)));
+                }
                 // **The page keys scroll the conversation** — `crate::a_task_window_scrolls`.
                 // The reply box has no use for them, and a person who cannot use a
                 // wheel still has to be able to read the start of a long answer.
@@ -142,6 +154,14 @@ impl Server {
                 let _ = self.a_task_window_hands_on_a_chord(chord);
                 Ok(None)
             }
+            Some(TheTaskTook::Control(key)) => {
+                if let Some(which) = self.the_task_with_the_keyboard
+                    && self.closing_asked_about(which).is_none()
+                {
+                    self.control_task(which, key, strings);
+                }
+                Ok(None)
+            }
             Some(TheTaskTook::Scrolling(page)) => {
                 if let Some(which) = self.the_task_with_the_keyboard {
                     let _ = self.a_page_in_the_task(which, page);
@@ -150,6 +170,33 @@ impl Server {
             }
             Some(TheTaskTook::AKey(typed, answering)) => Ok(Some((typed, answering))),
             None => Ok(None),
+        }
+    }
+
+    /// Controls act only on the focused window. Resume cannot answer a card.
+    fn control_task(
+        &mut self,
+        which: WhichTask,
+        key: smithay::input::keyboard::Keysym,
+        strings: &alo_strings::Strings,
+    ) {
+        use smithay::input::keyboard::Keysym;
+        let Some(task) = self.tasks_mut().the_mut(which) else {
+            return;
+        };
+        match key {
+            Keysym::F5 => task.prepare_retry(),
+            Keysym::F6 => {
+                task.toggle_pause();
+                if !task.paused() {
+                    self.send_what_was_held(which, strings);
+                }
+            }
+            Keysym::F7 => task.toggle_inspection(),
+            Keysym::F8 => {
+                self.the_person_stops_a_task(which);
+            }
+            _ => {}
         }
     }
 

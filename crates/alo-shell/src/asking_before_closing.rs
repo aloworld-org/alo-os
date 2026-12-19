@@ -165,7 +165,16 @@ impl crate::Server {
             WhatTheKeyDid::Chose(WhichChoice::StopAndClose) => {
                 self.closing_asked = None;
                 if self.the_person_stops_a_task(which) {
-                    self.close_when_stopped.push(which);
+                    // A paused reply can be withdrawn locally after the agent finished.
+                    if self
+                        .tasks()
+                        .the(which)
+                        .is_some_and(alo_tasks::ATask::may_close_without_asking)
+                    {
+                        let _ = self.the_person_closes_a_task(which);
+                    } else {
+                        self.close_when_stopped.push(which);
+                    }
                 }
                 true
             }

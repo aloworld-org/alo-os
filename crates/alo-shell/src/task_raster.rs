@@ -251,7 +251,9 @@ const fn the_status_pill(status: alo_tasks::TheStatus, palette: &TaskPalette) ->
                 palette.positive,
             )),
         ),
-        alo_tasks::TheStatus::Stopping
+        alo_tasks::TheStatus::OnHold
+        | alo_tasks::TheStatus::Interrupted
+        | alo_tasks::TheStatus::Stopping
         | alo_tasks::TheStatus::Stopped
         | alo_tasks::TheStatus::StopNotConfirmed => (palette.cool, palette.ink, None),
     }

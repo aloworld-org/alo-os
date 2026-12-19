@@ -46,7 +46,11 @@ fn the_design_of(status: TheStatus) -> ([u8; 3], Option<(u32, [u8; 3])>) {
         ),
         TheStatus::WaitingForYou => (cool, Some((m::A_STATUS_ICON_IS, rgb(Role::TextPrimary)))),
         TheStatus::Complete => (cool, Some((m::A_STATUS_ICON_IS, rgb(Role::StatusPositive)))),
-        TheStatus::Stopping | TheStatus::Stopped | TheStatus::StopNotConfirmed => (cool, None),
+        TheStatus::OnHold
+        | TheStatus::Interrupted
+        | TheStatus::Stopping
+        | TheStatus::Stopped
+        | TheStatus::StopNotConfirmed => (cool, None),
     }
 }
 

@@ -148,7 +148,7 @@ impl TheTasksWords {
                         .map(|turn| turn.said().to_owned())
                         .unwrap_or_default(),
                     kind: say(alo_tasks::words::A_TASK),
-                    status: say(task.what_is_happening()),
+                    status: say(task.progress_word()),
                     status_is: task.its_status(),
                     // **The name of the model the person chose, as they
                     // wrote it** — *what the person configured; nothing is
@@ -164,7 +164,15 @@ impl TheTasksWords {
                     // crate's to say: two sentences about where a person's data
                     // goes is the one duplication law 1 cannot afford.
                     destination: task.model().answering().said(strings).into_text(),
-                    invitation: say(alo_tasks::words::REPLY_TO_ALO),
+                    invitation: format!(
+                        "{} · {}",
+                        say(alo_tasks::words::REPLY_TO_ALO),
+                        say(if task.paused() {
+                            alo_tasks::words::ON_HOLD
+                        } else {
+                            alo_tasks::words::DETAILS_HINT
+                        })
+                    ),
                     scope_note: say(alo_tasks::words::WHAT_THIS_TASK_REACHES),
                     // Nothing shares a file with a task yet: attachments are
                     // their own promise and are not built, so this is empty
@@ -179,6 +187,7 @@ impl TheTasksWords {
                         .iter()
                         .map(|turn| (whose(turn), as_drawn(turn)))
                         .chain(held(task, strings))
+                        .chain(inspection(task, strings))
                         .collect(),
                     // **The latest proposal, and only while the task is
                     // asking.** Every earlier proposal was answered and draws
@@ -397,7 +406,9 @@ fn held(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, MarkedWo
     let Some(held) = task.held() else {
         return Vec::new();
     };
-    let note = if task.permissions().asking().is_some() {
+    let note = if task.paused() {
+        alo_tasks::words::ON_HOLD
+    } else if task.permissions().asking().is_some() {
         crate::the_reply_boxs_words::HELD_UNTIL_YOU_ANSWER
     } else {
         crate::the_reply_boxs_words::HELD_UNTIL_ALO_ANSWERS
@@ -412,6 +423,41 @@ fn held(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, MarkedWo
             MarkedWords::as_said(&strings.say(&note.key(), &Filling::nothing()).into_text()),
         ),
     ]
+}
+
+/// The scroll anchor uses the same block count as the raster, including local rows.
+pub(crate) fn displayed_rows(task: &ATask) -> usize {
+    let mut count = task.conversation().each().len();
+    if task.held().is_some() {
+        count += 2;
+    }
+    if task.inspecting() {
+        count += 1 + task.answers_given().each().len() + task.activity().each().len();
+    }
+    count
+}
+
+/// A local inspection never enters the model's conversation or carries an approval.
+fn inspection(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, MarkedWords)> {
+    use alo_tasks::{Answered, WhoseBlock, words};
+    if !task.inspecting() {
+        return Vec::new();
+    }
+    let say = |word: alo_strings::Word| strings.say(&word.key(), &Filling::nothing()).into_text();
+    let account = |text: &str| (WhoseBlock::AnAccount, MarkedWords::as_said(text));
+    let mut rows = vec![account(&say(words::CONTROLS))];
+    for (sentence, answer) in task.answers_given().each() {
+        let label = match answer {
+            Answered::AllowedOnce => words::ALLOWED,
+            Answered::Denied => words::DENIED,
+            Answered::NothingWasAsked => continue,
+        };
+        rows.push(account(&format!("{} · {sentence}", say(label))));
+    }
+    for act in task.activity().each() {
+        rows.push(account(act.said()));
+    }
+    rows
 }
 
 /// The words one turn is drawn with.

@@ -55,9 +55,10 @@ impl crate::Server {
         let Some(task) = self.tasks_mut().the_mut(which) else {
             return;
         };
-        let alo_is_still_answering = task.conversation().is_alos_turn();
+        let alo_is_still_answering =
+            task.busy() && !matches!(task.stopping(), alo_tasks::Stopping::Stopped { .. });
         let a_change_waits = task.permissions().asking().is_some();
-        if alo_is_still_answering || a_change_waits || task.held().is_some() {
+        if task.paused() || alo_is_still_answering || a_change_waits || task.held().is_some() {
             task.hold(said);
             return;
         }
@@ -73,7 +74,11 @@ impl crate::Server {
         let Some(task) = self.tasks_mut().the_mut(which) else {
             return;
         };
-        if task.conversation().is_alos_turn() || task.permissions().asking().is_some() {
+        if task.paused()
+            || task.busy()
+            || !matches!(task.stopping(), alo_tasks::Stopping::NobodyAsked)
+            || task.permissions().asking().is_some()
+        {
             return;
         }
         if let Some(held) = task.take_held() {

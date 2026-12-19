@@ -85,7 +85,7 @@ impl crate::Server {
         let Some(task) = self.tasks_mut().the_mut(which) else {
             return false;
         };
-        let turns = task.conversation().each().len();
+        let turns = crate::the_tasks_words::displayed_rows(task);
         task.scroll_mut().scrolled(back, turns)
     }
 
