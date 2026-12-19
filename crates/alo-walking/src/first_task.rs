@@ -120,14 +120,14 @@ fn in_kate(walk: Walk) -> Walk {
         "the proposal is to install Kate",
         APPLICATION_PROPOSAL,
         &application_proposal("install_application", KATE),
-        Since::Mark,
+        Since::InOrder,
         MODEL,
     )
     .expect_line_saying(
         "installation needs approval",
         A_CARD_IS_UP,
         TYPING_NOTHING,
-        Since::Mark,
+        Since::InOrder,
         MODEL,
     )
     .look("first-install-card", LOOK)
@@ -138,14 +138,14 @@ fn in_kate(walk: Walk) -> Walk {
         "the agent installed Kate",
         &acted("install_application", KATE),
         &done_in(KATE),
-        Since::Mark,
+        Since::InOrder,
         Duration::from_secs(1200),
     )
     .expect_line_saying(
         "Kate needs its own grant",
         A_SHEET_ASKS_FOR,
         KATE,
-        Since::Mark,
+        Since::InOrder,
         MODEL,
     )
     .look("first-kate-permission", LOOK)
@@ -155,14 +155,14 @@ fn in_kate(walk: Walk) -> Walk {
         "the proposal is to open a file in Kate",
         APPLICATION_PROPOSAL,
         &application_proposal("open_file_in_application", KATE),
-        Since::Mark,
+        Since::InOrder,
         MODEL,
     )
     .expect_line_saying(
         "opening needs a separate approval",
         A_CARD_IS_UP,
         TYPING_NOTHING,
-        Since::Mark,
+        Since::InOrder,
         MODEL,
     )
     .look("first-open-card", LOOK)
@@ -173,20 +173,20 @@ fn in_kate(walk: Walk) -> Walk {
         "the desktop accepted the file in Kate",
         &opened_a_file_in(KATE),
         Opened::InTheirWindow.written(),
-        Since::Mark,
+        Since::InOrder,
         MODEL,
     )
     .expect_line_saying(
         "the agent read text in Kate",
         &acted(READ_WINDOW, KATE),
         InAnApplication::ReadWithText.written(),
-        Since::Mark,
+        Since::InOrder,
         MODEL,
     )
     .expect_line(
         "the agent answered after reading the window",
         "alo-agent: answered in words after ",
-        Since::Mark,
+        Since::InOrder,
         MODEL,
     )
     .look("first-kate-window", LOOK)

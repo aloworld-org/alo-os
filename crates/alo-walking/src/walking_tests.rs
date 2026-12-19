@@ -1088,3 +1088,51 @@ fn a_band_is_pointed_at_again_by_its_latest_line() {
     assert!(report.passed(), "{}", report.as_text());
     assert_eq!(machine.pointed, vec![(420, 73), (420, 73)]);
 }
+
+/// Matching a retry consumes its earlier failures too. A mark starts over,
+/// and an ordinary check can still see the whole interval.
+#[test]
+fn ordered_checks_consume_only_their_own_records_until_the_next_mark() {
+    let tick = super::READ_THE_LOG_EVERY;
+    let mut machine = PicturesAndLines::showing(screens())
+        .saying(Duration::ZERO, "change stale")
+        .saying(tick, "change refused")
+        .saying(tick, "change completed")
+        .saying(tick, "window read")
+        .saying(tick * 3, "change completed");
+    let script = Walk::named("ordered")
+        .mark()
+        .expect_line_saying_or_after_a_retry("retry", "change", "completed", Since::InOrder, tick)
+        .expect_no_line("no more changes", &["change"], Since::InOrder, tick)
+        .expect_line("original refusal", "refused", Since::Mark, tick)
+        .expect_line("read", "window read", Since::InOrder, tick)
+        .mark()
+        .expect_line_saying_or_after_a_retry(
+            "new change",
+            "change",
+            "completed",
+            Since::InOrder,
+            tick,
+        )
+        .expect_no_line("consumed", &["change"], Since::InOrder, tick);
+    let report = walk(&mut machine, &script, &nothing_set, QUICK);
+    assert!(report.passed(), "{}", report.as_text());
+}
+
+/// One record cannot stand in for two observations.
+#[test]
+fn an_ordered_record_cannot_pass_twice() {
+    let mut machine =
+        PicturesAndLines::showing(screens()).saying(Duration::ZERO, "opened and read");
+    let script = Walk::named("ordered")
+        .expect_line("open", "opened", Since::InOrder, Duration::ZERO)
+        .expect_line("read", "read", Since::InOrder, Duration::ZERO);
+    let report = walk(&mut machine, &script, &nothing_set, QUICK);
+    assert_eq!(
+        verdicts(&report),
+        vec![
+            ("open".to_owned(), Verdict::Passed),
+            ("read".to_owned(), Verdict::Failed)
+        ]
+    );
+}

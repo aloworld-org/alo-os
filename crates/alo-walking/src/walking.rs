@@ -45,6 +45,7 @@ pub fn walk(
         },
         before: None,
         mark: 0,
+        consumed: 0,
         stopped: None,
         section: None,
         stopped_in: None,
@@ -98,6 +99,8 @@ struct Walking {
     before: Option<Frame>,
     /// Where the log was marked.
     mark: usize,
+    /// Number of complete records through the last ordered match since the mark.
+    consumed: usize,
     /// Why the walk stopped, and what that makes every later check.
     stopped: Option<(Verdict, String)>,
     /// The independent section being walked, if one has begun.
@@ -168,6 +171,7 @@ impl Walking {
             }
             Step::Mark => {
                 self.mark = machine.log()?.len();
+                self.consumed = 0;
                 self.did(
                     machine.elapsed(),
                     format!("marked the log at byte {}", self.mark),
@@ -334,12 +338,15 @@ impl Walking {
         since: Since,
         within: Duration,
     ) -> Result<(), MachineError> {
-        let from = self.from(since);
         let start = machine.elapsed();
         loop {
-            if let Some(line) = the_log::first_with(&machine.log()?, from, phrase) {
+            if let Some((index, line)) = self
+                .records(&machine.log()?, since)
+                .find(|(_, line)| line.contains(phrase))
+            {
                 let holds = and_says.is_none_or(|also| line.contains(also));
                 let verdict = if holds {
+                    self.matched(since, index);
                     Verdict::Passed
                 } else {
                     Verdict::Failed
@@ -383,14 +390,16 @@ impl Walking {
         since: Since,
         within: Duration,
     ) -> Result<(), MachineError> {
-        let from = self.from(since);
         let start = machine.elapsed();
-        let phrases = [phrase.to_owned()];
         loop {
-            let lines = the_log::all_with(&machine.log()?, from, &phrases);
+            let mut lines = self
+                .records(&machine.log()?, since)
+                .filter(|(_, line)| line.contains(phrase));
+            let initial = lines.next();
             let took = machine.elapsed().saturating_sub(start).as_secs();
-            if let Some(first) = lines.first() {
+            if let Some((index, first)) = &initial {
                 if first.contains(also) {
+                    self.matched(since, *index);
                     self.checked(
                         check.to_owned(),
                         Verdict::Passed,
@@ -398,7 +407,8 @@ impl Walking {
                     );
                     return Ok(());
                 }
-                if let Some(held) = lines.iter().skip(1).find(|line| line.contains(also)) {
+                if let Some((index, held)) = lines.find(|(_, line)| line.contains(also)) {
+                    self.matched(since, index);
                     self.checked(
                         check.to_owned(),
                         Verdict::PassedAfterARetry,
@@ -411,8 +421,8 @@ impl Walking {
                 }
             }
             if machine.elapsed().saturating_sub(start) >= within {
-                let evidence = match lines.first() {
-                    Some(first) => format!(
+                let evidence = match initial {
+                    Some((_, first)) => format!(
                         "after {took}s the line does not say {also:?}, nor any after it: {first}"
                     ),
                     None => format!("{phrase:?} was not said within {}s", within.as_secs()),
@@ -434,12 +444,15 @@ impl Walking {
         since: Since,
         during: Duration,
     ) -> Result<(), MachineError> {
-        let from = self.from(since);
         let start = machine.elapsed();
         while machine.elapsed().saturating_sub(start) < during {
             machine.wait(READ_THE_LOG_EVERY);
         }
-        let found = the_log::all_with(&machine.log()?, from, phrases);
+        let found: Vec<_> = self
+            .records(&machine.log()?, since)
+            .map(|(_, line)| line)
+            .filter(|line| phrases.iter().any(|phrase| line.contains(phrase)))
+            .collect();
         if found.is_empty() {
             self.checked(
                 check.to_owned(),
@@ -471,11 +484,23 @@ impl Walking {
         Ok(())
     }
 
-    /// Where a check reads from.
-    fn from(&self, since: Since) -> usize {
-        match since {
-            Since::Boot => 0,
-            Since::Mark => self.mark,
+    /// Count mended records, not bytes. Two journal events can arrive in one poll.
+    fn records(&self, log: &[u8], since: Since) -> impl Iterator<Item = (usize, String)> + use<> {
+        let (from, skip) = match since {
+            Since::Boot => (0, 0),
+            Since::Mark => (self.mark, 0),
+            Since::InOrder => (self.mark, self.consumed),
+        };
+        the_log::lines_after(log, from)
+            .into_iter()
+            .enumerate()
+            .skip(skip)
+    }
+
+    /// Ordinary checks can reread their evidence. Ordered checks consume it.
+    fn matched(&mut self, since: Since, index: usize) {
+        if since == Since::InOrder {
+            self.consumed = index.saturating_add(1);
         }
     }
 

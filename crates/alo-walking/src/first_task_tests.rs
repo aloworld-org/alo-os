@@ -43,6 +43,7 @@ fn replay(
     installed: InAnApplication,
     sheet: &str,
     read: InAnApplication,
+    reply_first: bool,
 ) -> (bool, Vec<&'static str>) {
     let frames = (0..4)
         .flat_map(|_| [0, 99, 99, 99])
@@ -65,9 +66,17 @@ fn replay(
             &application_proposal("open_file_in_application", KATE),
         )
         .saying(at(11), &a_card_is_up(0))
-        .saying(at(16), &a_file_was_opened(KATE, Opened::InTheirWindow))
-        .saying(at(17), &alo_in_an_application(READ_WINDOW, KATE, read));
-    machine = machine.saying(at(18), "alo-agent: answered in words after 3 step(s)");
+        .saying(at(16), &a_file_was_opened(KATE, Opened::InTheirWindow));
+    // Both records arrive in one poll. Only their journal order distinguishes them.
+    let reading = alo_in_an_application(READ_WINDOW, KATE, read);
+    let reply = "alo-agent: answered in words after 3 step(s)";
+    let mut records = [reading.as_str(), reply];
+    if reply_first {
+        records.reverse();
+    }
+    for line in records {
+        machine = machine.saying(at(17), line);
+    }
     let script = in_kate(Walk::named("first task").mark().press(Chord::key("ret")));
     let report = walk(
         &mut machine,
@@ -84,20 +93,22 @@ fn replay(
 #[test]
 fn both_changes_and_a_readable_window_are_required() {
     use InAnApplication::{Done, NotDone, ReadWithNoText, ReadWithText};
-    let (passed, keys) = replay(KATE, Done, KATE, ReadWithText);
+    let (passed, keys) = replay(KATE, Done, KATE, ReadWithText, false);
     assert!(passed, "{keys:?}");
     assert_eq!(keys, ["ret", "tab", "ret", "ret", "tab", "ret"]);
     assert_eq!(
-        replay("org.kde.kate.preview", Done, KATE, ReadWithText),
+        replay("org.kde.kate.preview", Done, KATE, ReadWithText, false),
         (false, vec!["ret"])
     );
     assert_eq!(
-        replay(KATE, NotDone, KATE, ReadWithText),
+        replay(KATE, NotDone, KATE, ReadWithText, false),
         (false, vec!["ret", "tab", "ret"])
     );
     assert_eq!(
-        replay(KATE, Done, "org.kde.ark", ReadWithText),
+        replay(KATE, Done, "org.kde.ark", ReadWithText, false),
         (false, vec!["ret", "tab", "ret"])
     );
-    assert!(!replay(KATE, Done, KATE, ReadWithNoText).0);
+    assert!(!replay(KATE, Done, KATE, ReadWithNoText, false).0);
+    // A reply before the read cannot be the answer to what Kate shows.
+    assert!(!replay(KATE, Done, KATE, ReadWithText, true).0);
 }

@@ -31,6 +31,9 @@ pub enum Since {
     Boot,
     /// From the walk's last [`Step::Mark`].
     Mark,
+    /// From the last mark, past the last record matched in this mode.
+    /// A new mark starts a new sequence.
+    InOrder,
 }
 
 /// One thing a walk does or checks.
