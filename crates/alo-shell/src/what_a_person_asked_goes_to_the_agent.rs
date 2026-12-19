@@ -86,6 +86,32 @@ pub enum WhoAsked {
     TheTerminal,
 }
 
+/// One socket lives for the whole request, including approval pauses. Linux
+/// keeps its cookie stable across duplicate descriptors. It stays in memory
+/// and carries no authority. Never guess an identity when the lookup fails.
+#[derive(Debug, Default)]
+struct Reports {
+    /// Local identity for deduplicating step numbers across continuations.
+    request: Option<u64>,
+    /// Only complete records from the agent, separate from conversation text.
+    actions: Vec<alo_protocol::what_the_agent_says_back::ActionReport>,
+}
+
+impl Reports {
+    /// Apply even when Stop raced the reply or a later read failed.
+    fn record(self, task: &mut alo_tasks::ATask) {
+        let Some(request) = self.request else { return };
+        for report in self.actions {
+            let outcome = match report.status {
+                alo_protocol::ExecutionStatus::Completed => alo_tasks::ActionOutcome::Completed,
+                alo_protocol::ExecutionStatus::Failed => alo_tasks::ActionOutcome::Failed,
+                alo_protocol::ExecutionStatus::Unknown => alo_tasks::ActionOutcome::Unknown,
+            };
+            task.automatic_action(request, report.step, report.sentence, outcome);
+        }
+    }
+}
+
 /// What came back for one request.
 ///
 /// **Not `Clone` and not compared whole**, because it can carry the request's
@@ -93,6 +119,8 @@ pub enum WhoAsked {
 /// of it would be a second person able to end that agent's turn.
 #[derive(Debug)]
 pub struct WhatCameBack {
+    /// Reports remain local to the task that made this request.
+    reports: Reports,
     /// Who asked, so an answer reaches the thing waiting for it.
     pub who: WhoAsked,
     /// What the agent said, in the person's own language already — every
@@ -126,8 +154,20 @@ pub struct WhatCameBack {
 }
 
 impl WhatCameBack {
+    /// Route evidence before handling a Stop, a new approval or a final reply.
+    pub(crate) fn record_reports(
+        &mut self,
+        tasks: &mut crate::the_tasks_a_person_opened::TheTasks,
+    ) {
+        if let WhoAsked::ATaskWindow(which) = self.who
+            && let Some(task) = tasks.the_mut(which)
+        {
+            std::mem::take(&mut self.reports).record(task);
+        }
+    }
+
     /// A request the person stopped, after the agent went.
-    pub(crate) const fn stopped(who: WhoAsked) -> Self {
+    pub(crate) fn stopped(who: WhoAsked) -> Self {
         Self {
             who,
             said: String::new(),
@@ -135,6 +175,7 @@ impl WhatCameBack {
             the_turn: None,
             stopped: true,
             the_turn_goes_on: false,
+            reports: Reports::default(),
         }
     }
 }
@@ -267,7 +308,12 @@ impl TheAgentsDoor {
             alo_instructing::TheApplicationsInstalled::the_line_for(
                 may_reach.applications.as_ref()
             ),
-            alo_protocol::what_the_agent_says_back::the_answer_follows_line()
+            match who {
+                WhoAsked::ATaskWindow(_) =>
+                    alo_protocol::what_the_agent_says_back::WITH_ACTION_REPORTS.to_owned(),
+                WhoAsked::TheTerminal =>
+                    alo_protocol::what_the_agent_says_back::the_answer_follows_line(),
+            }
         );
         let may_reach: Vec<std::path::PathBuf> = may_reach.folders.clone();
         let posting = self.posting.clone();
@@ -291,6 +337,7 @@ impl TheAgentsDoor {
                 the_turn: None,
                 stopped: false,
                 the_turn_goes_on: false,
+                reports: Reports::default(),
             }));
         }
     }
@@ -307,7 +354,7 @@ impl TheAgentsDoor {
             .name("alo-asking-on".to_owned())
             .spawn(move || {
                 running.began(who, &talking);
-                let came_back = what_the_agent_said(talking);
+                let came_back = what_the_agent_said(talking, who);
                 let stopped = running.ended(who);
                 drop(posting.send(came_back.into_what_came_back(who, stopped)));
             });
@@ -319,6 +366,7 @@ impl TheAgentsDoor {
                 the_turn: None,
                 stopped: false,
                 the_turn_goes_on: false,
+                reports: Reports::default(),
             }));
         }
     }
@@ -359,16 +407,17 @@ impl TheAgentsDoor {
 enum Said {
     /// The agent answered, in words, on this socket — and whether it paused
     /// for the person's answer rather than closing its side.
-    TheAgent(String, UnixStream, bool),
+    TheAgent(String, UnixStream, bool, Reports),
     /// The machine could not be asked.
-    TheMachine(String),
+    TheMachine(String, Reports),
 }
 
 impl Said {
     /// The same thing, addressed to whoever asked.
     fn into_what_came_back(self, who: WhoAsked, stopped: bool) -> WhatCameBack {
         match self {
-            Self::TheAgent(said, socket, goes_on) => WhatCameBack {
+            Self::TheAgent(said, socket, goes_on, reports) => WhatCameBack {
+                reports,
                 who,
                 said,
                 the_machines_fault: false,
@@ -376,13 +425,14 @@ impl Said {
                 stopped,
                 the_turn_goes_on: goes_on,
             },
-            Self::TheMachine(said) => WhatCameBack {
+            Self::TheMachine(said, reports) => WhatCameBack {
                 who,
                 said,
                 the_machines_fault: true,
                 the_turn: None,
                 stopped,
                 the_turn_goes_on: false,
+                reports,
             },
         }
     }
@@ -409,13 +459,17 @@ fn ask_and_wait(
     running: &crate::stopping_what_was_asked::TheRequestsRunning,
     who: WhoAsked,
 ) -> Said {
-    let machine = |why: &dyn std::fmt::Display| Said::TheMachine(format!("{why}"));
+    let machine =
+        |why: &dyn std::fmt::Display| Said::TheMachine(format!("{why}"), Reports::default());
 
     let Ok(mut talking) = UnixStream::connect(socket) else {
-        return Said::TheMachine(format!(
-            "nothing is listening at {} for what you asked",
-            socket.display()
-        ));
+        return Said::TheMachine(
+            format!(
+                "nothing is listening at {} for what you asked",
+                socket.display()
+            ),
+            Reports::default(),
+        );
     };
     // **Known as running from the moment it connects**, so a Stop pressed
     // while it is being written or answered reaches it (ADR 0139).
@@ -459,7 +513,7 @@ fn ask_and_wait(
     // `alo-agent` reads the folders, the request and the earlier conversation,
     // each a line, so it never needed the shut to know the request had ended.
 
-    what_the_agent_said(talking)
+    what_the_agent_said(talking, who)
 }
 
 /// Read what the agent says until it closes its side, or until it pauses for
@@ -469,33 +523,49 @@ fn ask_and_wait(
 /// **The pause is read only as a whole line**, and the agent puts a space in
 /// front of any line of its own words that would be one, so a model cannot end
 /// a reply early by writing it.
-fn what_the_agent_said(talking: UnixStream) -> Said {
+fn what_the_agent_said(talking: UnixStream, who: WhoAsked) -> Said {
+    use alo_protocol::what_the_agent_says_back::{ActionReport, REPORT_PREFIX};
+    let requested = matches!(who, WhoAsked::ATaskWindow(_));
+    let mut reports = Reports::default();
     let mut heard = String::new();
     let mut goes_on = false;
     let mut reading = BufReader::new(&talking);
-    loop {
+    let fault = loop {
         let mut line = String::new();
         match reading.read_line(&mut line) {
-            Ok(0) => break,
+            Ok(0) => break None,
             Ok(_)
                 if line.trim_end_matches(['\r', '\n'])
                     == alo_protocol::what_the_agent_says_back::THE_REPLY_WAITS =>
             {
                 goes_on = true;
-                break;
+                break None;
+            }
+            // Inspect raw lines only. Trimming first would turn escaped model
+            // text into a report. Drop incomplete envelopes even on EOF.
+            Ok(_) if requested && line.starts_with(REPORT_PREFIX) => {
+                if let Some(report) = ActionReport::read(&line) {
+                    reports.actions.push(report);
+                }
             }
             Ok(_) => heard.push_str(&line),
-            Err(why) => return Said::TheMachine(format!("{why}")),
+            Err(why) => break Some(why.to_string()),
         }
+    };
+    if !reports.actions.is_empty() {
+        reports.request = rustix::net::sockopt::socket_cookie(&talking).ok();
+    }
+    if let Some(why) = fault {
+        return Said::TheMachine(why, reports);
     }
     let heard = heard.trim();
     if heard.is_empty() {
         // Closed with nothing written, which is what the agent's own door does
         // to a caller it will not serve. From here it is the machine.
-        return Said::TheMachine("your agent closed without answering".to_owned());
+        return Said::TheMachine("your agent closed without answering".to_owned(), reports);
     }
     // **Handed back still open**, for `WhatCameBack::the_turn`'s reason.
-    Said::TheAgent(heard.to_owned(), talking, goes_on)
+    Said::TheAgent(heard.to_owned(), talking, goes_on, reports)
 }
 
 #[cfg(test)]

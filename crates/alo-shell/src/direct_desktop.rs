@@ -2056,7 +2056,8 @@ impl LoopInput for TheDesktopLane<'_> {
         // **And whatever has come back since the last frame**, which is why
         // asking could return at once. Drained rather than read, so one answer
         // reaches one window once.
-        for came in self.asking.whatever_came_back() {
+        for mut came in self.asking.whatever_came_back() {
+            came.record_reports(&mut server.the_tasks);
             match came.who {
                 crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(which) => {
                     // **Stopped, now that the agent has gone** (ADR 0139):

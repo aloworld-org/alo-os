@@ -92,7 +92,7 @@ pub fn the_answer_follows_line() -> String {
 pub const WITH_ACTION_REPORTS: &str = "alo-answer-follows:v1";
 
 /// Reserved only at column zero, before trimming any display text.
-const REPORT_PREFIX: &str = "alo-action-v1:";
+pub const REPORT_PREFIX: &str = "alo-action-v1:";
 
 /// Local execution evidence. No model output, command output or grant is carried.
 #[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
