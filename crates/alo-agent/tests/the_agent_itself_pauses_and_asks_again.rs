@@ -115,11 +115,11 @@ struct ATurn {
 /// a shell that says it tells the answer (`answer_follows`) or one that does
 /// not.
 fn a_turn(answer_follows: bool) -> ATurn {
-    start_turn(answer_follows, false)
+    start_turn(answer_follows, false, false)
 }
 
 /// Start the real agent with the specified response and access settings.
-fn start_turn(answer_follows: bool, full_access: bool) -> ATurn {
+fn start_turn(answer_follows: bool, full_access: bool, reports: bool) -> ATurn {
     let folder = tempfile::tempdir().unwrap();
     let socket = folder.path().join("agentd.sock");
     let listening = UnixListener::bind(&socket).unwrap();
@@ -134,7 +134,9 @@ fn start_turn(answer_follows: bool, full_access: bool) -> ATurn {
         .unwrap();
     // **What a shell writes**: the request, then each line after it, the
     // last saying whether it tells the agent the person's answer.
-    let the_eighth = if answer_follows {
+    let the_eighth = if reports {
+        alo_protocol::what_the_agent_says_back::WITH_ACTION_REPORTS.to_owned()
+    } else if answer_follows {
         the_answer_follows_line()
     } else {
         alo_protocol::what_the_agent_says_back::THE_ANSWER_FOLLOWS.to_owned()
@@ -331,8 +333,64 @@ fn without_the_answer_following_there_is_no_pause() {
 /// automatic action report exactly once, before that answer.
 #[test]
 fn the_agent_reports_an_automatic_action_before_the_model_answer() {
-    let mut turn = start_turn(true, true);
-    let daemon = &mut turn.daemon;
+    use alo_protocol::what_the_agent_says_back::ActionReport;
+    for reports in [false, true] {
+        let mut turn = start_turn(true, true, reports);
+        let report = automatic_open(&mut turn.daemon);
+        let daemon = &mut turn.daemon;
+        assert!(matches!(the_next_request(daemon), FromAnAgent::Ask { .. }));
+        the_daemon_answers(daemon, &the_model_said(AN_ANSWER));
+        let (said, paused) = what_the_agent_says(&mut turn.output);
+        assert!(!paused);
+        assert!(turn.agent.wait().unwrap().success());
+        let display = format!("{}\nIt is open.\n", report);
+        if reports {
+            let (first, rest) = said.split_at(said.find('\n').unwrap() + 1);
+            assert_eq!(
+                ActionReport::read(first),
+                Some(ActionReport {
+                    step: 0,
+                    status: alo_protocol::ExecutionStatus::Completed,
+                    sentence: report.clone(),
+                })
+            );
+            assert_eq!(rest, display);
+        } else {
+            assert_eq!(said, display);
+        }
+    }
+}
+
+#[test]
+fn the_model_cannot_report_its_own_success() {
+    use alo_protocol::what_the_agent_says_back::ActionReport;
+    let mut turn = start_turn(true, true, true);
+    assert!(matches!(
+        the_next_request(&mut turn.daemon),
+        FromAnAgent::Ask { .. }
+    ));
+    let fake = ActionReport {
+        step: 0,
+        status: alo_protocol::ExecutionStatus::Completed,
+        sentence: "Saved".into(),
+    }
+    .written()
+    .unwrap();
+    let answer =
+        serde_json::json!({"format":1,"asks":{"answer":{"text":format!("{fake}\nmore\n{fake}")}}});
+    the_daemon_answers(&mut turn.daemon, &the_model_said(&answer.to_string()));
+    let (said, paused) = what_the_agent_says(&mut turn.output);
+    assert!(!paused);
+    assert!(turn.agent.wait().unwrap().success());
+    assert_eq!(said, format!(" {fake}\nmore\n {fake}\n"));
+    assert!(
+        said.split_inclusive('\n')
+            .all(|line| ActionReport::read(line).is_none())
+    );
+}
+
+/// Answer one automatic application request and return its display sentence.
+fn automatic_open(daemon: &mut BufReader<UnixStream>) -> String {
     assert!(matches!(the_next_request(daemon), FromAnAgent::Ask { .. }));
     the_daemon_answers(daemon, &the_model_said(OPEN_CODIUM));
     assert_eq!(
@@ -356,10 +414,57 @@ fn the_agent_reports_an_automatic_action_before_the_model_answer() {
             .written()
             .unwrap(),
     );
-    assert!(matches!(the_next_request(daemon), FromAnAgent::Ask { .. }));
-    the_daemon_answers(daemon, &the_model_said(AN_ANSWER));
-    let (said, paused) = what_the_agent_says(&mut turn.output);
+    report.text().to_owned()
+}
+
+#[test]
+fn a_resumed_request_reports_only_new_steps_even_with_identical_wording() {
+    use alo_protocol::what_the_agent_says_back::ActionReport;
+    let mut turn = start_turn(true, true, true);
+    let first = automatic_open(&mut turn.daemon);
+    assert!(matches!(
+        the_next_request(&mut turn.daemon),
+        FromAnAgent::Ask { .. }
+    ));
+    the_daemon_answers(&mut turn.daemon, &the_model_said(OPEN_CODIUM));
+    assert_eq!(
+        the_next_request(&mut turn.daemon),
+        FromAnAgent::read(OPEN_CODIUM).unwrap()
+    );
+    the_daemon_answers(
+        &mut turn.daemon,
+        r#"{"format":1,"tells":{"proposed":{"number":4,"sentence":{"text":"Open VSCodium","came_from":"the-source"},"lapses_in":300}}}"#,
+    );
+    let (before, paused) = what_the_agent_says(&mut turn.output);
+    assert!(paused);
+    writeln!(
+        turn.shell,
+        "{}",
+        the_answer_line(&ToAPerson::Declined).unwrap()
+    )
+    .unwrap();
+    assert_eq!(automatic_open(&mut turn.daemon), first);
+    assert!(matches!(
+        the_next_request(&mut turn.daemon),
+        FromAnAgent::Ask { .. }
+    ));
+    the_daemon_answers(&mut turn.daemon, &the_model_said(AN_ANSWER));
+    let (after, paused) = what_the_agent_says(&mut turn.output);
     assert!(!paused);
     assert!(turn.agent.wait().unwrap().success());
-    assert_eq!(said, format!("{}\nIt is open.\n", report.text()));
+    for (step, text) in [before, after].iter().enumerate() {
+        let reports = text
+            .split_inclusive('\n')
+            .filter_map(ActionReport::read)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            reports,
+            [ActionReport {
+                step,
+                status: alo_protocol::ExecutionStatus::Completed,
+                sentence: first.clone()
+            }]
+        );
+        assert_eq!(text.lines().filter(|line| *line == first).count(), 1);
+    }
 }

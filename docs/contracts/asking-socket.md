@@ -34,7 +34,7 @@ Up to eight lines, each ending in a newline, written at once:
 | 5 | always, from a shell that knows this line | `alo-their-folders:` and where the person's home and standard folders are, or nothing after the marker where the shell knows no home |
 | 6 | always, from a shell that knows this line | `alo-full-access:` and `yes` when the person chose full access, or nothing after the marker at every other level |
 | 7 | always, from a shell that knows this line | `alo-their-applications:` and the applications installed, each by identifier and name, or nothing after the marker where the shell knows none |
-| 8 | always, from a shell that knows this line | `alo-answer-follows:` and `yes` when this shell tells the agent the person's answer on this socket, so the turn goes on after it (*The turn goes on after an answer*, below), or nothing after the marker |
+| 8 | always, from a shell that knows this line | `alo-answer-follows:` and `yes` when this shell tells the agent the person's answer on this socket, so the turn goes on after it (*The turn goes on after an answer*, below), or `v1` for continuation with automatic reports, or nothing after the marker |
 
 The folders are **a hint for the model, never a capability**: every verb is
 still decided by `alo-agentd` against the grants it reads itself. So is the
@@ -288,8 +288,26 @@ the agent the person's answer on this socket. The marker alone, or no eighth
 line at all, is a shell that will not — `alo-ask` writes none — and is answered
 exactly as before: the agent shuts its sending side when a change waits and ends
 the turn when the socket closes. Line 8 is waited for as lines 3 to 7 are, only
-after line 7 arrived. Anything after the marker but `yes` is refused in words
-and nothing is driven.
+after line 7 arrived. The agent refuses unknown nonempty values before driving a turn.
+
+**Automatic reports.** A caller using `alo-answer-follows:v1` requests continuation
+and an extra line immediately before each automatic action sentence. A caller
+using `yes` receives only the display text. Older agents reject `v1`. Never
+resubmit an action to recover from a missing reply.
+
+```text
+alo-action-v1:{"step":0,"status":"completed","sentence":"Opened the editor."}
+```
+
+The zero-based step counts automatic actions within one request across pauses.
+The status is `completed`, `failed` or `unknown`. A successful execution report
+does not establish that the person's goal was achieved. The sentence repeats
+the machine's display wording. A report grants no permission.
+
+Parse complete newline-terminated lines at column zero before trimming, only
+on a connection that requested reports. The agent prefixes lookalike text
+lines with a space. Keep report lines out of display text and model input.
+Missing or malformed reports cannot establish success.
 
 **From the agent, when a change waits:** the reply as above — the waiting line,
 the sentence, and any changes carried out without the OK — and then one line
