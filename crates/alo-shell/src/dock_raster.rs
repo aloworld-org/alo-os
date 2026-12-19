@@ -1546,6 +1546,7 @@ pub(crate) fn picture(
         } else {
             (words.prompt.as_str(), words.key.as_str())
         };
+        let mut prompt_end = field.loc.x + pad;
         for (what, size, from_the_left) in [(prompt, body, true), (key, small, false)] {
             if what.is_empty() {
                 continue;
@@ -1564,6 +1565,28 @@ pub(crate) fn picture(
             } else {
                 field.loc.x + field.size.w - pad - shaped.width_of_box
             };
+            if from_the_left {
+                prompt_end = x + shaped.width_of_box;
+            } else if along && !prompt.is_empty() {
+                // Add the wave only in spare space. The key stays put and typing
+                // still reclaims the entire field, including the greeting.
+                let wide = scale.px(32);
+                let tall = scale.px(24);
+                let left = x - scale.px(6) - wide;
+                let top = field.loc.y + (field.size.h - tall) / 2;
+                if left >= prompt_end + pad
+                    && tall <= field.size.h
+                    && top >= 0
+                    && top + tall <= height
+                    && let Some(pixels) =
+                        crate::the_docks_own_icons::greeting(wide, tall, palette.field, palette.ink)
+                {
+                    inked.push(Inked {
+                        area: alo_drawing::area::Area::new((left, top).into(), (wide, tall).into()),
+                        pixels,
+                    });
+                }
+            }
             let y = field.loc.y + ((field.size.h - shaped.height) / 2).max(0);
             if let Some(drawn) = shaped.placed(x, y, height) {
                 inked.push(drawn);

@@ -163,3 +163,68 @@ fn the_composers_words_are_written_on_the_fields_colour() {
     }
     assert!(asked > 0, "the premise: some words were asked about");
 }
+
+#[test]
+fn the_wave_fits_beside_the_key_and_yields_to_words() {
+    let strings = alo_strings::Strings::of(
+        alo_saying::everything_this_machine_can_say().expect("the vocabulary"),
+    );
+    let open = &crate::what_the_dock_has_open::NOTHING;
+    for scheme in [Scheme::Light, Scheme::Dark] {
+        let mut appearance = an_appearance();
+        appearance.follow(Following::from(scheme));
+        let look = noon_look(&appearance, Direction::LeftToRight);
+        for scale in [
+            DisplayScale::ONE,
+            DisplayScale::of_per_cent(150),
+            DisplayScale::of_per_cent(200),
+        ] {
+            let mut words = crate::the_docks_words::TheDocksWords::said(&strings, open);
+            for (case, expected) in [(0, true), (1, false), (2, false)] {
+                if case == 1 {
+                    words.in_the_composer.typed = words.prompt.clone();
+                }
+                if case == 2 {
+                    words.in_the_composer.typed.clear();
+                    words.prompt = words.prompt.repeat(5);
+                }
+                let dock = Dock::shipped();
+                let drawn = crate::dock_raster::picture(
+                    &dock,
+                    look,
+                    (scale.px(1440), scale.px(960)),
+                    &[],
+                    &[],
+                    (open, &words),
+                    None,
+                    &alo_dock::artwork::NOTHING,
+                    &mut crate::WindowControlLabels::new()
+                        .expect("bundled faces")
+                        .fonts,
+                    scale,
+                )
+                .expect("the dock draws");
+                let wave = drawn.inked.iter().find(|item| {
+                    item.area.size.w == scale.px(32) && item.area.size.h == scale.px(24)
+                });
+                assert_eq!(wave.is_some(), expected, "{scheme:?} {scale:?} case {case}");
+                if let Some(mark) = wave {
+                    let at = crate::painted::on_the_frame(mark.area);
+                    assert!(
+                        mark.pixels
+                            .iter()
+                            .any(|pixel| Some(pixel) != mark.pixels.first())
+                    );
+                    assert_eq!(
+                        drawn
+                            .inked
+                            .iter()
+                            .filter(|item| crate::painted::on_the_frame(item.area).overlaps(at))
+                            .count(),
+                        1
+                    );
+                }
+            }
+        }
+    }
+}
