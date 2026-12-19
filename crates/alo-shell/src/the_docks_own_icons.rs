@@ -120,6 +120,27 @@ impl ADocksOwnIcon {
     }
 }
 
+/// The greeting is part of the idle composer, with no separate hit target.
+/// Keep the translated words and key even if the artwork fails to load.
+pub(crate) fn greeting(
+    width: i32,
+    height: i32,
+    ground: [u8; 3],
+    ink: [u8; 3],
+) -> Option<Vec<[u8; 3]>> {
+    static SHAPE: OnceLock<Option<AShape>> = OnceLock::new();
+    let shape = SHAPE
+        .get_or_init(|| AShape::read(include_str!("../icons/the-dock/hello.svg")).ok())
+        .as_ref()?;
+    Some(
+        shape
+            .coverage(u32::try_from(width).ok()?, u32::try_from(height).ok()?)
+            .into_iter()
+            .map(|alpha| mixed(ground, ink, alpha))
+            .collect(),
+    )
+}
+
 /// `ink` over `ground`, `covered` 255ths of the way.
 fn mixed(ground: [u8; 3], ink: [u8; 3], covered: u8) -> [u8; 3] {
     let one = |g: u8, i: u8| {
