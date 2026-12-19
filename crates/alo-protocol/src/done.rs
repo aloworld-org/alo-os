@@ -507,7 +507,8 @@ pub struct WhereItTypes {
 }
 
 /// Execution evidence in a daemon reply. This does not verify the user's goal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum ExecutionStatus {
     /// The machine reports that the action ran successfully.
     Completed,

@@ -87,6 +87,48 @@ pub fn the_answer_follows_line() -> String {
     format!("{THE_ANSWER_FOLLOWS}yes")
 }
 
+/// Opt into action reports and continuation on the same socket. Older
+/// clients keep sending the original marker and receive plain replies.
+pub const WITH_ACTION_REPORTS: &str = "alo-answer-follows:v1";
+
+/// Reserved only at column zero, before trimming any display text.
+const REPORT_PREFIX: &str = "alo-action-v1:";
+
+/// Local execution evidence. No model output, command output or grant is carried.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ActionReport {
+    /// Zero-based ordinal among automatic actions in this agent request.
+    pub step: usize,
+    /// What the machine reported about execution.
+    pub status: crate::ExecutionStatus,
+    /// The machine's wording already visible to the person.
+    pub sentence: String,
+}
+
+impl ActionReport {
+    /// One JSON envelope without a trailing newline.
+    pub fn written(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string(self).map(|body| format!("{REPORT_PREFIX}{body}"))
+    }
+
+    /// Read exactly one complete raw socket line before any whitespace is removed.
+    /// An incomplete final write cannot provide evidence.
+    #[must_use]
+    pub fn read(line: &str) -> Option<Self> {
+        let body = line.strip_suffix('\n')?.strip_prefix(REPORT_PREFIX)?;
+        if body.contains(['\r', '\n']) {
+            return None;
+        }
+        serde_json::from_str(body).ok()
+    }
+}
+
+/// Keep control lines out of free text, including multiline proposals.
+fn reserved(line: &str) -> bool {
+    line.starts_with(REPORT_PREFIX) || line.trim_end_matches(is_a_return) == THE_REPLY_WAITS
+}
+
 /// Whether an eighth line says the answer follows: `yes` after the marker, or
 /// the marker alone for *no*. [`None`] for any other line, which the agent
 /// refuses rather than guesses at.
@@ -107,23 +149,20 @@ pub fn the_answer_follows(line: &str) -> Option<bool> {
 pub const THE_REPLY_WAITS: &str = "alo-waiting-for-the-answer";
 
 /// Words the agent writes, made so that no line of them can be read as
-/// [`THE_REPLY_WAITS`]: such a line is given a space in front, as
+/// [`THE_REPLY_WAITS`] or an action report. Such a line is given a space in front, as
 /// [`never_read_as_a_change`] does for the first line.
 ///
 /// A line with a carriage return left on it is the same line to a reader that
 /// trims it, so such a line is protected too.
 #[must_use]
 pub fn never_read_as_the_end(words: &str) -> Cow<'_, str> {
-    if !words
-        .lines()
-        .any(|line| line.trim_end_matches(is_a_return) == THE_REPLY_WAITS)
-    {
+    if !words.lines().any(reserved) {
         return Cow::Borrowed(words);
     }
     let kept: Vec<Cow<'_, str>> = words
         .split('\n')
         .map(|line| {
-            if line.trim_end_matches(is_a_return) == THE_REPLY_WAITS {
+            if reserved(line) {
                 Cow::Owned(format!(" {line}"))
             } else {
                 Cow::Borrowed(line)
@@ -302,6 +341,28 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn only_a_complete_report_at_column_zero_is_evidence() -> Result<(), serde_json::Error> {
+        use crate::ExecutionStatus::{Completed, Failed, Unknown};
+        for status in [Completed, Failed, Unknown] {
+            let report = ActionReport {
+                step: 7,
+                status,
+                sentence: format!("first\r\n{THE_REPLY_WAITS}\n{REPORT_PREFIX}fake"),
+            };
+            let body = report.written()?;
+            assert!(!body.contains(['\n', '\r']));
+            assert_eq!(ActionReport::read(&body), None);
+            let line = format!("{body}\n");
+            assert_eq!(ActionReport::read(&line), Some(report));
+            assert_eq!(ActionReport::read(&format!(" {line}")), None);
+            assert_eq!(ActionReport::read(&format!("{line}{line}")), None);
+            assert_eq!(ActionReport::read(&format!("{body}\r\n")), None);
+        }
+        assert_eq!(ActionReport::read("alo-action-v1:{}\n"), None);
+        Ok(())
+    }
 
     /// What the agent writes is what the command reads back.
     #[test]

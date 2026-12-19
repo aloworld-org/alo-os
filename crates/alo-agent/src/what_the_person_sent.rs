@@ -98,6 +98,8 @@ pub struct WhatThePersonSent {
     /// this socket, so the turn goes on after it (the eighth line, 2026-11-15).
     /// False for every caller that does not say so, which is answered as before.
     pub answer_follows: bool,
+    /// The caller understands typed automatic action reports.
+    pub action_reports: bool,
 }
 
 /// **Read what the shell sent.**
@@ -131,19 +133,26 @@ pub fn read_what_the_person_sent(
             .to_owned(),
         );
     }
-    let (earlier, window, home, at_full_access, applications, may_stop, answer_follows) =
-        match socket {
-            Some(socket) => the_lines_after_the_request(input, socket)?,
-            None => (
-                TheConversationSoFar::nothing(),
-                None,
-                None,
-                false,
-                None,
-                false,
-                false,
-            ),
-        };
+    let (
+        earlier,
+        window,
+        home,
+        at_full_access,
+        applications,
+        may_stop,
+        (answer_follows, action_reports),
+    ) = match socket {
+        Some(socket) => the_lines_after_the_request(input, socket)?,
+        None => (
+            TheConversationSoFar::nothing(),
+            None,
+            None,
+            false,
+            None,
+            false,
+            (false, false),
+        ),
+    };
     Ok(WhatThePersonSent {
         request,
         may_reach: may_reach
@@ -154,6 +163,7 @@ pub fn read_what_the_person_sent(
         window,
         may_stop,
         answer_follows,
+        action_reports,
     })
 }
 
@@ -204,7 +214,7 @@ type AfterTheRequest = (
     bool,
     Option<TheApplicationsInstalled>,
     bool,
-    bool,
+    (bool, bool),
 );
 
 /// The lines after the request, each waited for briefly, or nothing — and
@@ -230,7 +240,7 @@ fn the_lines_after_the_request(
             false,
             None,
             false,
-            false,
+            (false, false),
         ));
     }
     let read = the_third_and_fourth(input);
@@ -260,7 +270,7 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
                 false,
                 None,
                 false,
-                false,
+                (false, false),
             ));
         }
         ALine::NotSent => {
@@ -271,7 +281,7 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
                 false,
                 None,
                 true,
-                false,
+                (false, false),
             ));
         }
         ALine::Read(line) => TheConversationSoFar::read(&line).map_err(|why| why.to_string())?,
@@ -287,7 +297,7 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
         // A shell from before the fourth line: a request about no window, and
         // nothing after it to wait for.
         ALine::Ended | ALine::NotSent => {
-            return Ok((earlier, None, None, false, None, true, false));
+            return Ok((earlier, None, None, false, None, true, (false, false)));
         }
     };
     let home = match a_line(
@@ -301,7 +311,7 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
         // A shell from before the fifth line: no home was said, and nothing
         // after it to wait for.
         ALine::Ended | ALine::NotSent => {
-            return Ok((earlier, window, None, false, None, true, false));
+            return Ok((earlier, window, None, false, None, true, (false, false)));
         }
     };
     let at_full_access = match a_line(
@@ -314,7 +324,7 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
         // access. The model is then told what it was told before this line
         // existed, which is what that shell's agent would have told it.
         ALine::Ended | ALine::NotSent => {
-            return Ok((earlier, window, home, false, None, true, false));
+            return Ok((earlier, window, home, false, None, true, (false, false)));
         }
     };
     let applications = match a_line(
@@ -328,26 +338,37 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
         // **A shell from before the seventh line**: no applications were said,
         // and the model is told what it was told before this line existed.
         ALine::Ended | ALine::NotSent => {
-            return Ok((earlier, window, home, at_full_access, None, true, false));
+            return Ok((
+                earlier,
+                window,
+                home,
+                at_full_access,
+                None,
+                true,
+                (false, false),
+            ));
         }
     };
     // **The eighth line: whether the shell tells this agent the person's
     // answer**, so the turn goes on after it (2026-11-15). A shell from before
     // it is answered as before: the turn ends at the first change waiting.
-    let answer_follows = match a_line(
+    let reply_mode = match a_line(
         input,
         alo_protocol::what_the_agent_says_back::THE_ANSWER_FOLLOWS.len() + 3,
         "whether the person's answer follows",
     )? {
+        ALine::Read(line)
+            if line.trim_end_matches(['\r', '\n'])
+                == alo_protocol::what_the_agent_says_back::WITH_ACTION_REPORTS =>
+        {
+            (true, true)
+        }
         ALine::Read(line) => alo_protocol::what_the_agent_says_back::the_answer_follows(&line)
+            .map(|follows| (follows, false))
             .ok_or_else(|| {
-                format!(
-                    "the eighth line was not `{}` with `yes` or nothing after it, so nothing \
-                     was driven",
-                    alo_protocol::what_the_agent_says_back::THE_ANSWER_FOLLOWS
-                )
+                "the eighth line was not a supported reply mode, so nothing was driven".to_owned()
             })?,
-        ALine::Ended | ALine::NotSent => false,
+        ALine::Ended | ALine::NotSent => (false, false),
     };
     Ok((
         earlier,
@@ -356,7 +377,7 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
         at_full_access,
         applications,
         true,
-        answer_follows,
+        reply_mode,
     ))
 }
 
