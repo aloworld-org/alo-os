@@ -603,6 +603,9 @@ pub enum NotHeard {
 /// served and survived, and none of them reaches this type.
 #[derive(Debug, Error)]
 pub enum NotServed {
+    /// No task may start with a guessed or reused identity.
+    #[error("the system could not assign a task identifier")]
+    NoTaskIdentity,
     /// A turn could not be begun, so the connection that arrived cannot be
     /// served and neither can the next one.
     ///
