@@ -182,6 +182,56 @@ mod tests {
     use crate::{Damage, Keeping, THE_FORMAT};
     use std::fs;
 
+    #[test]
+    fn reopening_keeps_distinct_attempts_and_ignores_a_torn_tail() {
+        use alo_record::ActionAttempt;
+        let folder = a_folder_of_our_own("attempts");
+        let path = folder.join("record.jsonl");
+        let entry = turned_away("open", "refused");
+        let first = ActionAttempt {
+            task: [3; 16],
+            step: 0,
+            attempt: 0,
+        };
+        let retry = ActionAttempt {
+            attempt: 1,
+            ..first
+        };
+        let next = ActionAttempt { step: 1, ..first };
+        let other = ActionAttempt {
+            task: [4; 16],
+            ..first
+        };
+        let mut writer = Writing::opening(&path).unwrap();
+        writer.keep(&entry).unwrap();
+        writer.keep(&entry.clone().for_attempt(first)).unwrap();
+        drop(writer);
+        let mut writer = Writing::opening(&path).unwrap();
+        for id in [retry, next, other] {
+            writer.keep(&entry.clone().for_attempt(id)).unwrap();
+        }
+        drop(writer);
+        let line = a_line(&entry.for_attempt(ActionAttempt {
+            attempt: 2,
+            ..first
+        }))
+        .unwrap();
+        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        let torn = line.split_once("\"attempt\":").unwrap().0;
+        file.write_all(torn.as_bytes()).unwrap();
+        drop(file);
+        let reopened = Reading::at(&path).unwrap();
+        assert!(reopened.damage().last_line_is_unfinished());
+        assert_eq!(
+            reopened
+                .record()
+                .everything()
+                .map(Entry::action_attempt)
+                .collect::<Vec<_>>(),
+            [None, Some(first), Some(retry), Some(next), Some(other)]
+        );
+    }
+
     /// **One entry is one line, whatever an agent put in it.** A verb name
     /// carrying a newline would otherwise end an entry early and start a line
     /// nobody wrote — the record's own version of an agent writing into a log.

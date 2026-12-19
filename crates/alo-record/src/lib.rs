@@ -159,7 +159,7 @@ pub use as_an_administrator::AsAnAdministrator;
 pub use asked_an_application::{Answered, Given, Road, SentDuring};
 pub use at_github::{AtGitHub, WhyNotSignedIn};
 pub use brokered::AtTheBroker;
-pub use entry::Entry;
+pub use entry::{ActionAttempt, Entry};
 pub use explain::{Asking, Only};
 pub use happened::{Happened, Stopped};
 pub use let_go::{Forgone, WhyLetGo};

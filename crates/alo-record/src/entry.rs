@@ -55,6 +55,21 @@ use crate::let_go::{Forgone, WhyLetGo};
 use crate::line::Line;
 use crate::what::What;
 
+/// Correlates daemon records across a restart. This is neither a grant nor
+/// evidence that an operation ran. Never use it to authorize a retry.
+///
+/// The entire identity is optional on an entry. Within it all three fields
+/// are required so a partial record cannot silently identify attempt zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct ActionAttempt {
+    /// Opaque daemon-generated identifier, independent of user content.
+    pub task: [u8; 16],
+    /// Zero-based logical action within this task, stable across retries.
+    pub step: u32,
+    /// Zero for the first execution attempt of this step.
+    pub attempt: u32,
+}
+
 /// One thing that happened, and when.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
@@ -119,6 +134,9 @@ pub struct Entry {
     /// `1`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sent_bytes: Option<u64>,
+    /// Absent on legacy and unrelated entries. Keep format 1 unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    action_attempt: Option<ActionAttempt>,
 }
 
 impl Entry {
@@ -139,7 +157,21 @@ impl Entry {
             at_full_access: false,
             as_an_administrator: None,
             sent_bytes: None,
+            action_attempt: None,
         }
+    }
+
+    /// Associate this entry with a daemon attempt without changing its outcome.
+    #[must_use]
+    pub const fn for_attempt(mut self, identity: ActionAttempt) -> Self {
+        self.action_attempt = Some(identity);
+        self
+    }
+
+    /// The recorded attempt, if one was supplied. Never infer it from time or wording.
+    #[must_use]
+    pub const fn action_attempt(&self) -> Option<ActionAttempt> {
+        self.action_attempt
     }
 
     /// This entry, with how many bytes the command it is about sent off this
@@ -1598,6 +1630,49 @@ mod tests {
             Some("nothing was changed")
         );
         assert_eq!(Entry::put_back((noon(), "x"), &[], None, noon()), None);
+    }
+
+    #[test]
+    fn attempt_identity_is_optional_but_never_partially_inferred() {
+        let original = a_file_an_agent_moved().at_full_access();
+        let mut old = serde_json::to_value(&original).unwrap();
+        assert!(old.get("action_attempt").is_none());
+        assert_eq!(
+            serde_json::from_value::<Entry>(old.clone())
+                .unwrap()
+                .action_attempt(),
+            None
+        );
+        let id = ActionAttempt {
+            task: [9; 16],
+            step: 1,
+            attempt: 0,
+        };
+        let tagged = original.clone().for_attempt(id);
+        let written = serde_json::to_value(&tagged).unwrap();
+        old.as_object_mut().unwrap().insert(
+            "action_attempt".into(),
+            serde_json::json!({"task": id.task, "step": 1, "attempt": 0}),
+        );
+        assert_eq!(written, old);
+        let read = serde_json::from_value::<Entry>(written.clone()).unwrap();
+        assert_eq!(read.action_attempt(), Some(id));
+        assert_eq!(read, tagged);
+        for field in ["task", "step", "attempt"] {
+            let mut partial = written.clone();
+            partial
+                .get_mut("action_attempt")
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove(field);
+            assert!(serde_json::from_value::<Entry>(partial).is_err());
+        }
+        for invalid in [serde_json::json!([1, 2]), serde_json::json!("some prompt")] {
+            let mut malformed = written.clone();
+            *malformed.pointer_mut("/action_attempt/task").unwrap() = invalid;
+            assert!(serde_json::from_value::<Entry>(malformed).is_err());
+        }
     }
 
     /// One change an agent really made: proposed, approved once, redeemed and
