@@ -42,7 +42,7 @@ afterwards exactly as it did before.
 This release installs only where Secure Boot is already off; where it is on, the
 installer stops, says why, and changes nothing.
 
-### Your first task
+## Your first task
 
 Once you have signed in and chosen a model, try [installing Kate and opening
 your launch notes](docs/walks/first-application-task.md). The guide covers
