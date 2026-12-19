@@ -20,12 +20,32 @@
 use alo_models::InferenceSource;
 
 use crate::activity::{Act, TheActivity};
-use crate::answers_given::TheAnswersGiven;
+use crate::answers_given::{ActionOutcome, TheAnswersGiven};
 use crate::conversation::{TheConversation, Turn};
 use crate::permissions::{Answered, ThePermissions};
 use crate::scrolling::TheScroll;
 use crate::stopping::Stopping;
 use crate::which_model::WhichModel;
+
+/// One local history entry. Approval results stay in their original decision slot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Record {
+    /// Index in the task's append-only decisions.
+    Decision(usize),
+    /// Task-local request and step, machine wording and execution result.
+    Automatic(u64, usize, String, ActionOutcome),
+}
+
+/// What the task can show about an action without granting permission.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TaskAction<'a> {
+    /// The person allowed this action. The reply might still be missing.
+    Approved(&'a str, Option<ActionOutcome>),
+    /// The person refused the proposal.
+    Declined(&'a str),
+    /// A result reported without a per-action prompt.
+    Automatic(&'a str, ActionOutcome),
+}
 
 /// One task, as a person meets it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +80,8 @@ pub struct ATask {
     /// What the person answered to each change this task proposed, so a
     /// follow-up can say what became of it (ADR 0138).
     answers: TheAnswersGiven,
+    /// Local display order, separate from model input and grants.
+    history: Vec<Record>,
     /// A reply the person sent while alo was still working, or while a change
     /// waited for their answer: **held, not refused**, and sent with the
     /// conversation once alo has answered (ADR 0138). Kept out of the
@@ -113,6 +135,7 @@ impl ATask {
             draft: String::new(),
             scroll: TheScroll::at_the_newest(),
             answers: TheAnswersGiven::nothing_yet(),
+            history: Vec::new(),
             held: None,
             controls: crate::management::Controls::default(),
             the_models_name: None,
@@ -215,6 +238,8 @@ impl ATask {
         let sentence = self.permissions.asking().map(str::to_owned);
         let answered = self.permissions.allow_once();
         if let Some(sentence) = sentence {
+            self.history
+                .push(Record::Decision(self.answers.each().len()));
             self.answers.given(sentence, answered);
         }
         answered
@@ -226,6 +251,8 @@ impl ATask {
         let sentence = self.permissions.asking().map(str::to_owned);
         let answered = self.permissions.deny();
         if let Some(sentence) = sentence {
+            self.history
+                .push(Record::Decision(self.answers.each().len()));
             self.answers.given(sentence, answered);
         }
         answered
@@ -338,23 +365,67 @@ impl ATask {
         self.permissions.lapsed();
     }
 
+    /// Record only machine-sourced reports. Request numbers must be unique
+    /// within this task. Repeated deliveries of the same step have no effect.
+    pub fn automatic_action(
+        &mut self,
+        request: u64,
+        step: usize,
+        sentence: String,
+        outcome: ActionOutcome,
+    ) {
+        if self.history.iter().any(|record| {
+            matches!(record,
+            Record::Automatic(r, s, ..) if (*r, *s) == (request, step))
+        }) {
+            return;
+        }
+        self.history
+            .push(Record::Automatic(request, step, sentence, outcome));
+        self.refresh_stop_summary();
+    }
+
+    /// Decisions and automatic reports in the order received by this task.
+    pub fn action_history(&self) -> impl Iterator<Item = TaskAction<'_>> {
+        self.history.iter().filter_map(|record| match record {
+            Record::Automatic(_, _, text, result) => Some(TaskAction::Automatic(text, *result)),
+            Record::Decision(index) => {
+                let (text, answer) = self.answers.each().get(*index)?;
+                match answer {
+                    Answered::AllowedOnce => {
+                        Some(TaskAction::Approved(text, self.answers.outcome(*index)))
+                    }
+                    Answered::Denied => Some(TaskAction::Declined(text)),
+                    Answered::NothingWasAsked => None,
+                }
+            }
+        })
+    }
+
     /// Associate a daemon result with the exact decision sent off the frame.
     /// A late result can update the Stop summary without restarting the task.
     pub fn action_returned(&mut self, index: usize, result: crate::ActionOutcome) {
         self.answers.resolve(index, result);
+        self.refresh_stop_summary();
+    }
+
+    /// Late evidence changes the count without resuming execution.
+    fn refresh_stop_summary(&mut self) {
         if self.stopping.has_stopped() {
             self.it_stopped(self.what_it_changed());
         }
     }
 
-    /// Approved actions reported successful, in decision order. An empty
+    /// Actions reported successful, in history order. An empty
     /// collection means no confirmed results, not proof of no side effects.
     #[must_use]
     pub fn what_it_changed(&self) -> crate::changed::WhatChanged {
         let mut changed = crate::changed::WhatChanged::nothing();
-        for (index, (sentence, _)) in self.answers.each().iter().enumerate() {
-            if self.answers.outcome(index) == Some(crate::ActionOutcome::Completed) {
-                changed.and_then(sentence.clone());
+        for action in self.action_history() {
+            if let TaskAction::Approved(sentence, Some(ActionOutcome::Completed))
+            | TaskAction::Automatic(sentence, ActionOutcome::Completed) = action
+            {
+                changed.and_then(sentence);
             }
         }
         changed

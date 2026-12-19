@@ -49,7 +49,7 @@ pub use permissions::{Answered, ThePermissions};
 pub use scrolling::TheScroll;
 pub use status::TheStatus;
 pub use stopping::Stopping;
-pub use task::{ATask, InThePanel};
+pub use task::{ATask, InThePanel, TaskAction};
 pub use the_one_button::TheOneButton;
 pub use which_model::{BeforeItChanges, WhichModel};
 pub use words::{WordsError, declare_into, task_words};

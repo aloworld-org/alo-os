@@ -2343,6 +2343,7 @@ tasks.rail.needs-you	Needs you
 tasks.rail.stopped	Stopped
 tasks.rail.working	Working
 tasks.result.action-failed	Refused or failed
+tasks.result.automatic	Automatic
 tasks.result.confirmed-actions	Actions confirmed: {count}
 tasks.result.no-confirmed-actions	No confirmed actions
 tasks.result.reported-success	Reported successful

@@ -5,7 +5,7 @@
 //! two values that can come apart if they are stored apart.
 
 /// Actions recorded as successful. The Stop summary counts confirmed
-/// approvals. An empty list leaves unreported side effects possible.
+/// actions. An empty list leaves unreported side effects possible.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WhatChanged {
     /// One line per change, in record order.

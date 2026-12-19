@@ -508,3 +508,32 @@ fn only_successful_decisions_count_when_a_task_stops() {
         crate::LastApproved::This("Move".to_owned())
     );
 }
+
+#[test]
+fn automatic_reports_are_idempotent_and_never_become_approvals() {
+    use crate::ActionOutcome::{Completed, Failed, Unknown};
+    let mut task = a_task();
+    task.automatic_action(1, 0, "Open".into(), Completed);
+    task.automatic_action(1, 0, "Open".into(), Completed);
+    assert!(task.answers_given().each().is_empty());
+    task.is_asking("Rename");
+    task.allow_once();
+    task.automatic_action(1, 1, "Run".into(), Failed);
+    task.automatic_action(1, 2, "Save".into(), Unknown);
+    task.automatic_action(1, 2, "Save".into(), Completed);
+    task.action_returned(0, Completed);
+    assert_eq!(task.what_it_changed().each(), ["Open", "Rename"]);
+    task.stop();
+    task.it_stopped(task.what_it_changed());
+    task.automatic_action(2, 0, "Open".into(), Completed);
+    assert_eq!(task.what_it_changed().each(), ["Open", "Rename", "Open"]);
+    assert_eq!(
+        task.how_it_stands(),
+        crate::HowItStands::Stopped { changes_kept: 3 }
+    );
+    assert_eq!(
+        task.on_its_card().last_approved,
+        crate::LastApproved::This("Rename".into())
+    );
+    assert_eq!(task.action_history().count(), 5);
+}
