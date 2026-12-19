@@ -48,6 +48,7 @@ struct AMachine {
     offers: BTreeMap<String, Vec<String>>,
     newer: BTreeMap<String, Vec<String>>,
     signature_fails: bool,
+    after_install: Option<Result<Vec<String>, Failed>>,
     acts: RefCell<Vec<String>>,
 }
 
@@ -88,6 +89,7 @@ impl AMachine {
                 ],
             )]),
             signature_fails: false,
+            after_install: None,
             acts: RefCell::new(Vec::new()),
         }
     }
@@ -103,6 +105,11 @@ impl Tool for AMachine {
     }
 
     fn installed(&self) -> Result<Vec<String>, Failed> {
+        if let Some(result) = &self.after_install
+            && !self.acts.borrow().is_empty()
+        {
+            return result.clone();
+        }
         Ok(self.installed.borrow().clone())
     }
 
@@ -1176,4 +1183,35 @@ fn installing_does_what_it_says_and_leaves_what_it_says() {
         granted_before,
         "installing granted something"
     );
+}
+
+#[test]
+fn an_unconfirmed_installation_is_never_reported_as_done_or_repeated() {
+    for (after, expected) in [
+        (
+            Ok(vec!["org.gnome.TextEditor.Preview".to_owned()]),
+            NotDone::NotInstalled {
+                application: editor().identifier().to_owned(),
+            },
+        ),
+        (
+            Err(Failed::DidNotAnswer {
+                said: "offline".to_owned(),
+            }),
+            NotDone::DidNotAnswer {
+                said: "offline".to_owned(),
+            },
+        ),
+    ] {
+        let mut tool = AMachine::ordinary();
+        tool.after_install = Some(after);
+        let enabled = Enabled::read(&tool, Bound::Nobodys).unwrap();
+        let mut indicator = Indicator::default();
+        assert_eq!(
+            installing_the_editor_from(&tool, &enabled, "flathub", &mut indicator).unwrap_err(),
+            Stopped::Refused(expected)
+        );
+        assert_eq!(tool.acted(), ["install org.gnome.TextEditor from flathub"]);
+        assert!(indicator.is_quiet());
+    }
 }

@@ -193,6 +193,16 @@ pub const fn a_tasks_grant_went() -> &'static str {
     A_TASKS_GRANT_WENT
 }
 
+/// A pending application change, distinct from its eventual outcome.
+/// Only the verb and identifier are public here. No path or document text.
+pub const APPLICATION_PROPOSAL: &str = "alo application proposal:";
+
+/// Identify the requested action before the walk answers its card.
+#[must_use]
+pub fn application_proposal(verb: &str, identifier: &str) -> String {
+    format!("{APPLICATION_PROPOSAL} {verb} for {identifier}, waiting")
+}
+
 /// The words the sentence begins with when an approval card is put in front
 /// of the person.
 pub const A_CARD_IS_UP: &str = "an approval card is in front of the person, showing";

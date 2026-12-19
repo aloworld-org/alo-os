@@ -335,7 +335,7 @@ fn said(happened: &WhatHappened, told_already: usize) -> ExitCode {
             // its request left one (`alo_protocol::what_the_agent_says_back`).
             say(said);
             if !after.is_empty() {
-                eprintln!("alo-agent: after {} step(s)", after.len());
+                eprintln!("alo-agent: answered in words after {} step(s)", after.len());
             }
             ExitCode::SUCCESS
         }

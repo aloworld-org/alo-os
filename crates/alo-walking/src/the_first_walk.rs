@@ -64,11 +64,11 @@ const PASSWORD: &str = "walkpass1";
 
 /// The first walk.
 #[must_use]
-pub fn the_first_walk() -> Walk {
+pub(crate) fn first_start(name: &str) -> Walk {
     let look = Settling::UNDER_KVM;
     let minutes = |it: u64| Duration::from_secs(it * 60);
     let tab = Chord::key("tab");
-    let walk = Walk::named("first-start")
+    Walk::named(name)
         .expect_line(
             "the sign-in screen goes up",
             "the sign-in screen is going up",
@@ -126,6 +126,15 @@ pub fn the_first_walk() -> Walk {
             "the-desktop-with-its-applications",
             look.at_most(minutes(2)),
         )
+}
+
+/// The general desktop walk shares the same first sign-in as the focused task.
+#[must_use]
+pub fn the_first_walk() -> Walk {
+    let look = Settling::UNDER_KVM;
+    let minutes = |it: u64| Duration::from_secs(it * 60);
+    let tab = Chord::key("tab");
+    let walk = first_start("first-start")
         .press(Chord::with("meta_l", "i"))
         .look("settings", look.at_most(minutes(2)))
         .press(Chord::key("end"))
@@ -279,10 +288,14 @@ fn then_a_provider_that_needs_no_key(walk: Walk) -> Walk {
 /// Then add a provider, typing its key from [`THE_PROVIDER_KEY`] — and
 /// nothing at all without it.
 fn then_the_provider(walk: Walk) -> Walk {
+    add_provider(walk.only_with(THE_PROVIDER_KEY))
+}
+
+/// The focused journey requires a provider. TypeSecret fails if it is absent.
+pub(crate) fn add_provider(walk: Walk) -> Walk {
     let look = Settling::UNDER_KVM;
     let (tab, down) = (Chord::key("tab"), Chord::key("down"));
-    walk.only_with(THE_PROVIDER_KEY)
-        .press(Chord::key("esc"))
+    walk.press(Chord::key("esc"))
         .press(Chord::with("meta_l", "i"))
         .look("settings-again", look)
         .press(Chord::key("home"))

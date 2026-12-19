@@ -176,7 +176,7 @@ fn refused_here(refused: alo_software::NotDone) -> Result<Installed, NotDone> {
     clippy::expect_used,
     reason = "in a test, a panic on an unexpected None or Err is the failure being reported"
 )]
-mod tests {
+pub(crate) mod tests {
     use std::cell::RefCell;
 
     use alo_applications::Application;
@@ -200,7 +200,7 @@ mod tests {
     /// ask is **whether anything reached it** and under what conditions — the
     /// tool itself is `alo-software`'s to test and is tested there.
     #[derive(Default)]
-    struct TwoPlaces {
+    pub(crate) struct TwoPlaces {
         /// Every application it was asked to install, in order.
         installed: RefCell<Vec<String>>,
     }

@@ -229,6 +229,15 @@ pub fn install(
     already_here(&wanted, tool)?;
     tool.install(source.name(), &wanted.application)
         .map_err(|failed| failed.about(source.name(), &wanted.application))?;
+    // An exit status cannot identify what arrived. Before a follow-up asks
+    // to open it, verify the exact identifier in the same installation.
+    // Never replay the install if this independent read fails.
+    if !is_here(&wanted, tool)? {
+        return Err(NotDone::NotInstalled {
+            application: wanted.application.identifier().to_owned(),
+        }
+        .into());
+    }
     Ok(Installed {
         application: wanted.application,
         sandboxing: wanted.sandboxing,
@@ -238,14 +247,19 @@ pub fn install(
 
 /// Refused when the application is already installed.
 fn already_here(wanted: &Wanted, tool: &(impl Tool + ?Sized)) -> Result<(), NotDone> {
-    let installed = tool.installed().map_err(did_not_answer)?;
-    if installed
-        .iter()
-        .any(|here| here == wanted.application.identifier())
-    {
+    if is_here(wanted, tool)? {
         return Err(NotDone::AlreadyInstalled {
             application: wanted.application.identifier().to_owned(),
         });
     }
     Ok(())
+}
+
+/// The tool's inventory, read anew before and after the change.
+fn is_here(wanted: &Wanted, tool: &(impl Tool + ?Sized)) -> Result<bool, NotDone> {
+    Ok(tool
+        .installed()
+        .map_err(did_not_answer)?
+        .iter()
+        .any(|here| here == wanted.application.identifier()))
 }

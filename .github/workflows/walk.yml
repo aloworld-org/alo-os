@@ -52,6 +52,14 @@ on:
         description: "Also add an AI provider, typing its key from the ALO_WALK_PROVIDER_KEY secret (a walk after a merge always does)"
         type: boolean
         default: false
+      journey:
+        description: "First task requires the provider box. The release option exercises the signed installer disk."
+        type: choice
+        options:
+          - desktop
+          - first-task
+          - installed-release
+        default: desktop
       every_application:
         description: "Then ask alo to do one thing in every application a fresh machine ships (needs the provider)"
         type: boolean
@@ -86,7 +94,18 @@ jobs:
           ref: ${{ github.event_name == 'push' && github.sha || inputs.image_from_this_branch && github.sha || 'main' }}
           path: image-source
 
+      - name: Require an explicit provider choice for the first task
+        if: inputs.journey == 'first-task' || inputs.journey == 'installed-release'
+        env:
+          WITH_PROVIDER: ${{ inputs.with_the_provider }}
+        run: |
+          if [ "$WITH_PROVIDER" != true ]; then
+            echo "Select with_the_provider to run the first task."
+            exit 1
+          fi
+
       - name: Say which branch and commit the image is built from
+        if: inputs.journey != 'installed-release'
         working-directory: image-source
         env:
           IMAGE_FROM: ${{ github.event_name != 'push' && inputs.image_from_this_branch && github.ref_name || 'main' }}
@@ -124,6 +143,7 @@ jobs:
 
       - name: Build the walk image from main, or from the branch asked for
         working-directory: image-source
+        if: inputs.journey != 'installed-release'
         run: |
           start=$(date +%s)
           sudo podman build -f image/Containerfile -t localhost/alo-os:walk . > "$RUNNER_TEMP/image-build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/image-build.log"; exit 1; }
@@ -131,7 +151,23 @@ jobs:
           sudo podman image prune -f > /dev/null
           df -h /
 
+      - name: Install the pinned release onto the empty second disk
+        if: inputs.journey == 'installed-release'
+        run: |
+          sudo apt-get install -y -q fdisk libwayland-dev libinput-dev libseat-dev libxkbcommon-dev libpixman-1-dev libegl1-mesa-dev libgbm-dev libudev-dev
+          mkdir -p walk
+          grep -E '^(version|digest) = ' image/pinned.toml | tee -a "$GITHUB_STEP_SUMMARY"
+          cargo test --locked -p alo-installing --test installed_in_a_virtual_machine --no-run
+          sudo env "PATH=$PATH" "HOME=$HOME" "CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}" \
+            "RUSTUP_HOME=${RUSTUP_HOME:-$HOME/.rustup}" ALO_WALK_INSTALLED=first-task \
+            cargo test --locked -p alo-installing --test installed_in_a_virtual_machine \
+            -- --ignored --exact the_environment_installs_onto_the_second_disk_and_it_boots_to_the_agent_service
+          sudo mv target/tmp/alo-installing-vm/first-task.raw walk/alo.raw
+          sudo chown "$(id -u):$(id -g)" walk/alo.raw
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd walk/vars.fd
+
       - name: Write the walk disk
+        if: inputs.journey != 'installed-release'
         run: |
           start=$(date +%s)
           mkdir -p walk
@@ -153,17 +189,26 @@ jobs:
       # empty and the walk skips that section and says so.
       - name: Walk it
         env:
+          JOURNEY: ${{ inputs.journey }}
           ALO_WALK_PROVIDER_KEY: ${{ (github.event_name == 'push' || inputs.with_the_provider) && secrets.ALO_WALK_PROVIDER_KEY || '' }}
           # A word of its own, because the walk redacts every variable it reads
           # from what it keeps: `yes` would be cut out of every log line.
           ALO_WALK_EVERY_APPLICATION: ${{ inputs.every_application && 'alo-walk-every-application' || '' }}
         run: |
-          target/release/alo-walk \
+          options=()
+          if [[ "$JOURNEY" == first-task || "$JOURNEY" == installed-release ]]; then
+            options+=(--first-task)
+          fi
+          target/release/alo-walk "${options[@]}" \
             --disk walk/alo.raw \
             --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
             --variables walk/vars.fd \
             --out the-walk \
             --scratch walk
+
+      - name: Remove disposable disks and raw walk log
+        if: always()
+        run: sudo rm -f walk/alo.raw walk/serial.raw.log target/tmp/alo-installing-vm/first-task.raw
 
       - uses: actions/upload-artifact@v4
         if: always()

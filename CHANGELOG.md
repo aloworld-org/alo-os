@@ -12,6 +12,11 @@ grant now takes effect immediately instead of at the next sign-in" is.
 
 ## Unreleased
 
+- **alo checks that the application you asked for arrived.** After installing an
+  application from the catalogue, alo checks its exact identifier in the
+  installed list before reporting success. If that check fails, the same
+  approval cannot install it again.
+
 - **You can give alo a folder until you take it back.** Settings asks how long
   when you give it one, and the answers are *for an hour*, *for a day*, *for a
   month* and now **until I remove it**. Nobody has to come back every month to
