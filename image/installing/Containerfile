@@ -156,6 +156,24 @@ RUN dnf install --assumeyes --setopt=install_weak_deps=False \
  && test -f /usr/lib/firmware/regulatory.db \
  && echo "the environment can join a wireless network: a supplicant that runs, NetworkManager's Wi-Fi plugin, the certified machine's own firmware and the regulatory database"
 
+# Fedora can ship its supplicant bus policy in the vendor directory and
+# omit the legacy CA bundle alias. Stage the package's own policy and the
+# system trust store at the paths the installer initramfs requires. Fail if
+# either source is absent or ambiguous, before building the initramfs.
+RUN policy=/etc/dbus-1/system.d/wpa_supplicant.conf \
+ && if ! test -s "$policy"; then \
+      source_policy="$(rpm -ql wpa_supplicant | grep -E '/dbus-1/system[.]d/[^/]+[.]conf$')" \
+      && test -s "$source_policy" \
+      && install -D -m 0644 "$source_policy" "$policy"; \
+    fi \
+ && trust=/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem \
+ && test -s "$trust" \
+ && bundle=/etc/pki/tls/certs/ca-bundle.crt \
+ && if ! test -s "$bundle"; then \
+      mkdir -p /etc/pki/tls/certs && ln -sfn "$trust" "$bundle"; \
+    fi \
+ && test -s "$policy" && test -s "$bundle"
+
 COPY image/installing/alo-installing.target /usr/lib/systemd/system/alo-installing.target
 COPY image/installing/alo-installing.service /usr/lib/systemd/system/alo-installing.service
 COPY image/installing/run-alo-installing-root.mount /usr/lib/systemd/system/run-alo-installing-root.mount
