@@ -1165,3 +1165,109 @@ fn every_sentence_this_verb_writes_names_the_application_as_a_person_calls_it() 
         assert!(!names_an_identifier(&said), "{answer:?} said {said:?}");
     }
 }
+
+use crate::installing_an_application::tests::TwoPlaces;
+use crate::{SaysWhatIsInstalled, TheApplicationsHere};
+use alo_software::{INSTALL_APPLICATION, Tool};
+
+impl SaysWhatIsInstalled for TwoPlaces {
+    fn what_is_installed(&self) -> Installed {
+        Installed::holding(
+            self.installed()
+                .unwrap()
+                .iter()
+                .map(|id| Application::identified(id).unwrap()),
+        )
+    }
+}
+
+/// One live machine and one turn. Discovery must see the installation even
+/// though the machine was created without Kate. The file is real, the
+/// installer and compositor are the two test doubles above.
+#[test]
+fn from_an_empty_machine_to_the_launch_notes_in_kate() {
+    const KATE: &str = "org.kde.kate";
+    let strings = in_english();
+    let tool = TwoPlaces::default();
+    let publisher = crate::testing::APublisher::that_publishes();
+    let asked = Rc::new(RefCell::new(Vec::new()));
+    let mut door = ADoor {
+        answering: Ok(Opened::InTheirWindow),
+        asked: Rc::clone(&asked),
+        not_in_front_for: 0,
+        checks: Rc::default(),
+    };
+    let mut windows = crate::testing::NoTreeHere;
+    let mut indicator = Indicator::default();
+    let mut record = Record::default();
+    let mut bounding = crate::testing::NothingIsBounded;
+    let folder = crate::testing::a_folder_of_our_own("first-task");
+    let file = folder.join("launch-notes.txt");
+    std::fs::write(&file, WHAT_IT_SAYS).unwrap();
+    {
+        let mut machine = Machine::carrying_out_file_software_and_application_verbs(
+            &strings,
+            &OnThisMachine,
+            WhatASoftwareVerbNeeds {
+                tool: &tool,
+                bound: Bound::Nobodys,
+                publishing: crate::testing::publishing_through(&publisher),
+            },
+            WhatAnApplicationVerbNeeds {
+                installed: TheApplicationsHere::AskedEachTime(&tool),
+                door: &mut door,
+                starting: &NothingStarts,
+                windows: &mut windows,
+            },
+            &mut bounding,
+            &mut indicator,
+            &mut record,
+        )
+        .unwrap();
+        let mut grants = Grants::default();
+        grants.grant(Grant::checked(AGENT, Reach::Folder(folder.clone()), noon(), hour()).unwrap());
+        let mut turn =
+            Turning::beginning(offering(&file), AGENT, hour(), &mut grants, &mut machine).unwrap();
+        let install = [
+            ("application", Given::text("Kate")),
+            ("source", Given::text("flathub")),
+        ];
+        let first = turn
+            .proposing(INSTALL_APPLICATION, &install, &grants, hour(), noon())
+            .unwrap();
+        turn.declining(first, noon()).unwrap();
+        assert!(tool.installed().unwrap().is_empty());
+        let id = turn
+            .proposing(INSTALL_APPLICATION, &install, &grants, hour(), noon())
+            .unwrap();
+        let done = turn.approving(id, &grants, noon()).unwrap();
+        assert_eq!(done.installed().unwrap().application().identifier(), KATE);
+        assert!(turn.approving(id, &grants, noon()).is_err());
+        assert_eq!(tool.installed().unwrap(), [KATE]);
+        let open = given(KATE, &file);
+        assert!(
+            turn.proposing(OPEN_FILE_IN_APPLICATION, &open, &grants, hour(), noon())
+                .is_err()
+        );
+        assert_eq!(turn.applications_wanted(), [KATE]);
+        grants.grant(
+            Grant::checked(AGENT, Reach::Application(KATE.to_owned()), noon(), hour()).unwrap(),
+        );
+        let id = turn
+            .proposing(OPEN_FILE_IN_APPLICATION, &open, &grants, hour(), noon())
+            .unwrap();
+        assert!(asked.borrow().is_empty());
+        let opened = turn.approving(id, &grants, noon()).unwrap();
+        assert_eq!(opened.opened().unwrap().application(), KATE);
+        assert!(turn.approving(id, &grants, noon()).is_err());
+    }
+    assert!(indicator.is_quiet());
+    assert_eq!(asked.borrow().len(), 1);
+    let requests = asked.borrow();
+    let request = requests.first().unwrap();
+    assert_eq!(request.file(), file);
+    assert_eq!(request.application().identifier(), KATE);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), WHAT_IT_SAYS);
+    assert!(record.answering(&Asking::anything()).count() >= 4);
+    std::fs::remove_dir_all(folder).unwrap();
+}

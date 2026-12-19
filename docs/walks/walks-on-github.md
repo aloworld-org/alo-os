@@ -13,6 +13,10 @@ there at the processor's own speed. The **Walk** workflow
 (`.github/workflows/walk.yml`) builds the image from `main`, writes a disk,
 boots it and walks it with `crates/alo-walking`, with nobody at a keyboard.
 
+For a focused walk from a fresh disk to an agent installing and using Kate,
+see [the first application task](first-application-task.md). It can also start
+from the second disk produced by the release installation test.
+
 ## How to run it
 
 **It runs by itself after every merge to `main`**, on the merged commit, and

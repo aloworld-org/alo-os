@@ -238,3 +238,86 @@ fn not_given_the_refusal_is_the_next_step() {
     let last = steps.last().unwrap().what_came_back();
     assert!(last.contains("refused"), "{last}");
 }
+
+/// Installation, the application's grant, and opening are three distinct
+/// decisions. Keep the model's original request and installation result
+/// through the pause without asking for the installation again.
+#[test]
+fn the_first_task_continues_after_installing_and_after_the_task_grant() {
+    use alo_protocol::{Done, ToAPerson};
+    let install = r#"{"format":1,"asks":{"propose":{"verb":"install_application","given":[{"named":"application","is":"org.kde.kate"},{"named":"source","is":"flathub"}]}}}"#;
+    let open = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"org.kde.kate"},{"named":"path","is":"/home/alo/000-Launch/launch-notes.txt"}]}}}"#;
+    let mut door = ADoorThatAnswers {
+        answers: vec![
+            the_model_said(install),
+            waiting_as(1, "Install Kate"),
+            the_model_said(open),
+            refused(),
+            waiting_as(2, "Open launch-notes.txt in Kate"),
+            the_model_said(
+                r#"{"format":1,"asks":{"answer":{"text":"Your notes are open in Kate."}}}"#,
+            ),
+        ],
+        asked: Vec::new(),
+    };
+    let verbs = the_verbs();
+    let drive = |door: &mut ADoorThatAnswers, steps| {
+        alo_agent::driving_on(
+            &TheConversationSoFar::nothing(),
+            None,
+            "Install Kate and open my launch notes in it.",
+            &verbs,
+            &WhatItMayReach::not_said(),
+            door,
+            HowFar::THE_ORDINARY.pausing_for_an_application(),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+            steps,
+        )
+    };
+    let waiting = drive(&mut door, Vec::new());
+    assert!(matches!(
+        waiting,
+        WhatHappened::AChangeIsWaiting { number: 1, .. }
+    ));
+    let installed = ToAPerson::Did(Done::Installed {
+        application: "org.kde.kate".to_owned(),
+        sandboxed: true,
+    });
+    let paused = drive(&mut door, waiting.going_on_after(&installed).unwrap());
+    let WhatHappened::AnApplicationWasRefused {
+        proposed, again, ..
+    } = &paused
+    else {
+        panic!("no request to grant Kate: {paused:?}");
+    };
+    assert_eq!(again, &the_proposal(open));
+    let Err(second) = a_proposal_answered(proposed, door.asking(again), paused.after().to_vec())
+    else {
+        panic!("the open needs its own approval");
+    };
+    assert!(matches!(
+        *second,
+        WhatHappened::AChangeIsWaiting { number: 2, .. }
+    ));
+    let opened = ToAPerson::Did(Done::of_a_file_opened("open-file", "org.kde.kate", None));
+    let ended = drive(&mut door, second.going_on_after(&opened).unwrap());
+    assert!(
+        matches!(ended, WhatHappened::ItWasAnsweredInWords { .. }),
+        "{ended:?}"
+    );
+    assert!(door.answers.is_empty());
+    let proposals: Vec<_> = door
+        .asked
+        .into_iter()
+        .filter(|request| matches!(request, FromAnAgent::Propose { .. }))
+        .collect();
+    assert_eq!(
+        proposals,
+        [
+            the_proposal(install),
+            the_proposal(open),
+            the_proposal(open)
+        ]
+    );
+}

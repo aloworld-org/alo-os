@@ -156,6 +156,8 @@ fn it_runs_after_every_merge_to_main_and_by_hand() {
             "workflow_dispatch:",
             "inputs:",
             "with_the_provider:",
+            "journey:",
+            "options:",
             // The person's second box (2026-11-16): ask alo in every shipped
             // application. An input, not a trigger.
             "every_application:",
@@ -209,5 +211,22 @@ fn a_secret_is_reached_only_after_a_merge_or_when_asked_for() {
             ),
             "a secret reached without a merge or the box: {line}"
         );
+    }
+}
+
+/// The installed disk comes from the existing second-disk test. No test
+/// selection that ran zero tests can supply it on a fresh runner.
+#[test]
+fn the_release_walk_requires_the_installed_disk_and_the_provider() {
+    let steps = said();
+    for required in [
+        "if: inputs.journey != 'installed-release'",
+        "sudo mv target/tmp/alo-installing-vm/first-task.raw walk/alo.raw",
+        r"--disk walk/alo.raw \",
+        "options+=(--first-task)",
+        "WITH_PROVIDER: ${{ inputs.with_the_provider }}",
+        "-- --ignored --exact the_environment_installs_onto_the_second_disk_and_it_boots_to_the_agent_service",
+    ] {
+        assert!(steps.iter().any(|line| line == required), "{required}");
     }
 }

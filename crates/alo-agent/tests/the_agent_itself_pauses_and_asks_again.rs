@@ -124,7 +124,7 @@ fn a_turn(answer_follows: bool) -> ATurn {
         .arg(&socket)
         .stdin(Stdio::from(OwnedFd::from(agents_input)))
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .unwrap();
     // **What a shell writes**: the request, then each line after it, the
@@ -179,7 +179,7 @@ fn the_agent_pauses_for_an_application_and_asks_again() {
         shell,
         mut daemon,
         mut output,
-        mut agent,
+        agent,
     } = a_turn(true);
 
     // 1. The model is asked, and proposes opening VSCodium; the daemon
@@ -237,10 +237,10 @@ fn the_agent_pauses_for_an_application_and_asks_again() {
     assert!(!paused);
     assert_eq!(said.trim_end(), "It is open.");
     drop(daemon);
-    assert!(
-        agent.wait().unwrap().success(),
-        "the agent did not end well"
-    );
+    let finished = agent.wait_with_output().unwrap();
+    assert!(finished.status.success(), "the agent did not end well");
+    let log = String::from_utf8_lossy(&finished.stderr);
+    assert!(log.contains("alo-agent: answered in words after "), "{log}");
 }
 
 /// **Not given, the refusal is a step and the turn goes on** to the model's

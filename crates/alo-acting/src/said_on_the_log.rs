@@ -193,6 +193,16 @@ pub const fn a_tasks_grant_went() -> &'static str {
     A_TASKS_GRANT_WENT
 }
 
+/// A pending application change, distinct from its eventual outcome.
+/// Only the verb and identifier are public here. No path or document text.
+pub const APPLICATION_PROPOSAL: &str = "alo application proposal:";
+
+/// Identify the requested action before the walk answers its card.
+#[must_use]
+pub fn application_proposal(verb: &str, identifier: &str) -> String {
+    format!("{APPLICATION_PROPOSAL} {verb} for {identifier}, waiting")
+}
+
 /// The words the sentence begins with when an approval card is put in front
 /// of the person.
 pub const A_CARD_IS_UP: &str = "an approval card is in front of the person, showing";
@@ -212,6 +222,15 @@ pub fn a_card_is_up(characters: usize) -> String {
     reason = "in a test, a panic on an unexpected Err is the failure being reported"
 )]
 mod tests {
+    /// The walk waits for this exact proposal before approving the install.
+    #[test]
+    fn the_proposal_names_the_action_and_the_application() {
+        assert_eq!(
+            application_proposal("install_application", "org.kde.kate"),
+            "alo application proposal: install_application for org.kde.kate, waiting"
+        );
+    }
+
     /// **The sheet's sentence names the application, and only it.**
     #[test]
     fn the_sheet_names_the_application_it_asks_for() {

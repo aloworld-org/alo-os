@@ -51,6 +51,7 @@ impl Qemu {
     pub fn boot(booting: &Booting, pictures: &Path, scratch: &Path) -> Result<Self, MachineError> {
         let child = Command::new("qemu-system-x86_64")
             .args(booting.arguments())
+            .env_remove(crate::THE_PROVIDER_KEY)
             .stdin(Stdio::null())
             .spawn()
             .map_err(|why| MachineError(format!("qemu did not start: {why}")))?;

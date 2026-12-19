@@ -1015,6 +1015,24 @@ fn the_environment_installs_onto_the_second_disk_and_it_boots_to_the_agent_servi
         "nothing was written to the second disk"
     );
 
+    // The focused walk needs first boot unchanged. Copy only after the
+    // installation and Windows checks passed, before the service probe
+    // injects its temporary sign-in. Never take a destination from the caller.
+    if std::env::var("ALO_WALK_INSTALLED").as_deref() == Ok("first-task") {
+        let copy = work().join("first-task.raw");
+        assert!(
+            !copy.try_exists().expect("check for an earlier walk disk"),
+            "a previous walk disk remains"
+        );
+        let status = Command::new("cp")
+            .args(["--sparse=always", "--reflink=auto", "--"])
+            .arg(&target)
+            .arg(&copy)
+            .status()
+            .expect("the installed disk can be copied");
+        assert!(status.success(), "the walk disk was not copied");
+    }
+
     // The installed disk, started on its own, with the sign-in stood in for.
     let serial = work().join("installed.log");
     drop(std::fs::remove_file(&serial));

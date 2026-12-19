@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! alo-walk --disk alo.raw --firmware OVMF_CODE_4M.fd --variables vars.fd \
-//!          --out the-walk --scratch walk-scratch [--no-kvm]
+//!          --out the-walk --scratch walk-scratch [--no-kvm] [--first-task]
 //! ```
 //!
 //! Into `--out`, which is what a workflow uploads: one picture per look,
@@ -29,6 +29,8 @@ struct Asked {
     out: PathBuf,
     /// Where what is not kept goes.
     scratch: PathBuf,
+    /// Require the application task instead of the general desktop checks.
+    first_task: bool,
 }
 
 /// Boot, walk, keep, and say.
@@ -46,8 +48,16 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     }
-    let the_walk = the_first_walk();
     let secret = |name: &str| std::env::var(name).ok().filter(|it| !it.is_empty());
+    let the_walk = if asked.first_task {
+        if secret(alo_walking::THE_PROVIDER_KEY).is_none_or(|key| key.trim().is_empty()) {
+            eprintln!("alo-walk: --first-task requires ALO_WALK_PROVIDER_KEY");
+            return ExitCode::from(2);
+        }
+        alo_walking::first_task::journey()
+    } else {
+        the_first_walk()
+    };
     let mut machine = match Qemu::boot(&asked.booting, &asked.out, &asked.scratch) {
         Ok(machine) => machine,
         Err(why) => {
@@ -105,6 +115,7 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let mut variables = None;
     let mut out = None;
     let mut scratch = None;
+    let mut first_task = false;
     let mut kvm = true;
     let mut given = arguments.into_iter();
     while let Some(argument) = given.next() {
@@ -120,6 +131,7 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
             "--variables" => variables = Some(value()?),
             "--out" => out = Some(value()?),
             "--scratch" => scratch = Some(value()?),
+            "--first-task" => first_task = true,
             "--no-kvm" => kvm = false,
             other => return Err(format!("{other} is not something alo-walk takes")),
         }
@@ -129,6 +141,7 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let absolute = |it: PathBuf| std::path::absolute(&it).unwrap_or(it);
     let scratch = absolute(scratch);
     Ok(Asked {
+        first_task,
         booting: Booting {
             disk: absolute(needed(disk, "--disk")?),
             firmware: absolute(needed(firmware, "--firmware")?),
