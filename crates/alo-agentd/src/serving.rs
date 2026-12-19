@@ -466,7 +466,11 @@ impl<'a> Serving<'a> {
             // otherwise leave the runtime it found for the next one.
             questions.a_new_turn();
 
-            let mut turning = Turning::beginning(
+            // One private identity for this invocation, including pauses for approval.
+            // Obtain it before creating any invocation grants.
+            let task = new_task_identity(getrandom::fill)?;
+            let mut turning = Turning::beginning_task(
+                task,
                 Context::at_invocation(this_moment()),
                 self.terms.for_agent,
                 self.terms.lasting,
@@ -1034,6 +1038,15 @@ fn this_moment() -> SystemTime {
     SystemTime::now()
 }
 
+/// Discard even a partially filled identifier on failure.
+fn new_task_identity<E>(
+    fill: impl FnOnce(&mut [u8]) -> Result<(), E>,
+) -> Result<[u8; 16], NotServed> {
+    let mut task = [0; 16];
+    fill(&mut task).map_err(|_| NotServed::NoTaskIdentity)?;
+    Ok(task)
+}
+
 #[cfg(test)]
 #[expect(
     clippy::unwrap_used,
@@ -1433,6 +1446,15 @@ mod tests {
             );
         client.join().unwrap();
         served.map(|served| (served, invoice))
+    }
+
+    #[test]
+    fn a_partial_task_identifier_is_refused() {
+        let failed = new_task_identity(|bytes| {
+            bytes.get_mut(..8).unwrap().fill(3);
+            Err(())
+        });
+        assert!(matches!(failed, Err(NotServed::NoTaskIdentity)));
     }
 
     /// **A change proposed on one door is approved on the other, while both are
