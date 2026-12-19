@@ -14,11 +14,25 @@
 
 use crate::permissions::Answered;
 
+/// What the daemon reported for an approved action. A successful response
+/// does not establish that the user's wider goal was achieved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActionOutcome {
+    /// The daemon reported success.
+    Completed,
+    /// The action was refused or returned a failure.
+    Failed,
+    /// The reply was lost. This must never authorize a retry.
+    Unknown,
+}
+
 /// Every answer the person gave in this task, oldest first.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TheAnswersGiven {
     /// The sentence answered, and how.
     given: Vec<(String, Answered)>,
+    /// One slot per decision. Identical proposal text can occur more than once.
+    outcomes: Vec<Option<ActionOutcome>>,
 }
 
 impl TheAnswersGiven {
@@ -35,6 +49,22 @@ impl TheAnswersGiven {
     pub(crate) fn given(&mut self, sentence: impl Into<String>, answered: Answered) {
         if answered != Answered::NothingWasAsked {
             self.given.push((sentence.into(), answered));
+            self.outcomes.push(None);
+        }
+    }
+
+    /// The result for a decision at its zero-based position in this task.
+    #[must_use]
+    pub fn outcome(&self, index: usize) -> Option<ActionOutcome> {
+        self.outcomes.get(index).copied().flatten()
+    }
+
+    /// The first result wins. A refusal by the person can never become an execution.
+    pub(crate) fn resolve(&mut self, index: usize, result: ActionOutcome) {
+        if let Some((_, Answered::AllowedOnce)) = self.given.get(index)
+            && let Some(slot) = self.outcomes.get_mut(index)
+        {
+            slot.get_or_insert(result);
         }
     }
 

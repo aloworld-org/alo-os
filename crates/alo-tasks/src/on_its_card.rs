@@ -29,7 +29,7 @@ pub enum HowItStands {
     Stopping,
     /// Stop was confirmed, and this is how many changes it kept.
     Stopped {
-        /// How many changes the person approved before Stop. Possibly none,
+        /// How many approved actions the daemon reported successful. Possibly none,
         /// which is said rather than left blank.
         changes_kept: usize,
     },
@@ -138,7 +138,14 @@ impl ATask {
             .the_request()
             .map(|turn| turn.said().to_owned())
             .unwrap_or_default();
-        let last = self.what_it_changed().each().last().cloned();
+        let last = self
+            .answers_given()
+            .each()
+            .iter()
+            .rev()
+            .find_map(|(sentence, answer)| {
+                (*answer == crate::Answered::AllowedOnce).then(|| sentence.clone())
+            });
         let approved = last.map_or(LastApproved::Nothing, LastApproved::This);
         let (how_far, last_approved, button) = match stands {
             HowItStands::Working => (
@@ -166,11 +173,7 @@ impl ATask {
             ),
             HowItStands::Stopped { changes_kept } => (
                 HowFar::ChangesKept(changes_kept),
-                if changes_kept > 0 {
-                    LastApproved::UndoIsInHistory
-                } else {
-                    LastApproved::Nothing
-                },
+                approved,
                 TheCardsButton::Open,
             ),
             HowItStands::StopNotConfirmed => (

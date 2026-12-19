@@ -338,13 +338,22 @@ impl ATask {
         self.permissions.lapsed();
     }
 
-    /// What the person allowed in this task, which is what it changed: the
-    /// sentences of every change they said yes to, in order.
+    /// Associate a daemon result with the exact decision sent off the frame.
+    /// A late result can update the Stop summary without restarting the task.
+    pub fn action_returned(&mut self, index: usize, result: crate::ActionOutcome) {
+        self.answers.resolve(index, result);
+        if self.stopping.has_stopped() {
+            self.it_stopped(self.what_it_changed());
+        }
+    }
+
+    /// Approved actions reported successful, in decision order. An empty
+    /// collection means no confirmed results, not proof of no side effects.
     #[must_use]
     pub fn what_it_changed(&self) -> crate::changed::WhatChanged {
         let mut changed = crate::changed::WhatChanged::nothing();
-        for (sentence, answered) in self.answers.each() {
-            if *answered == Answered::AllowedOnce {
+        for (index, (sentence, _)) in self.answers.each().iter().enumerate() {
+            if self.answers.outcome(index) == Some(crate::ActionOutcome::Completed) {
                 changed.and_then(sentence.clone());
             }
         }

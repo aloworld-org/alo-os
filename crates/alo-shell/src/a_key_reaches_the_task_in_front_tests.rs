@@ -1147,6 +1147,7 @@ fn an_answer_alo_goes_on_from_leaves_the_task_working() {
         press(&mut server, TAB, &daemon);
         press(&mut server, ENTER, &daemon);
         let did = crate::an_answer_goes_off_the_frame::WhatAnAnswerDid {
+            decision: 0,
             which,
             answered: Some(Answered::Declined),
             goes_on: None,
@@ -1282,4 +1283,33 @@ fn task_controls_stop_keeps_the_queued_reply_and_the_current_draft() {
     assert!(server.take_the_stops().is_empty());
     assert!(server.take_the_follow_ups().is_empty());
     assert!(!server.tasks().the(which).expect("open").paused());
+}
+
+/// The second reply cannot supply the missing evidence for the first.
+#[test]
+fn approval_outcomes_follow_their_own_card() {
+    use alo_tasks::ActionOutcome::{Completed, Unknown};
+    let (_runtime, mut server) = a_session();
+    let which = a_task_holding_the_keyboard(&mut server);
+    for (number, silent, sentence) in [(17, true, "Rename March"), (23, false, "Rename April")] {
+        let daemon = ADaemon {
+            says_nothing: silent,
+            ..holding(number, sentence)
+        };
+        server.an_answer_came_back(
+            which,
+            "Shall I?".to_owned(),
+            false,
+            None,
+            Some(&daemon),
+            &in_english(),
+        );
+        press(&mut server, TAB, &daemon);
+        press(&mut server, ENTER, &daemon);
+        assert_eq!(*daemon.approved.borrow(), [number]);
+    }
+    let task = server.tasks().the(which).expect("open");
+    assert_eq!(task.answers_given().outcome(0), Some(Unknown));
+    assert_eq!(task.answers_given().outcome(1), Some(Completed));
+    assert_eq!(task.what_it_changed().each(), ["Rename April"]);
 }

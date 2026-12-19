@@ -4,15 +4,11 @@
 //! *this is what it did first* are one sentence to the person reading them, and
 //! two values that can come apart if they are stored apart.
 
-/// What a task changed on this machine.
-///
-/// **Empty is a real answer and is said.** A task stopped before it did
-/// anything changed nothing, and a person is told that rather than shown a
-/// blank area they have to interpret. The difference between *nothing changed*
-/// and *nobody looked* is the difference this whole type exists for.
+/// Actions recorded as successful. The Stop summary counts confirmed
+/// approvals. An empty list leaves unreported side effects possible.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WhatChanged {
-    /// One line per change, in the order they happened.
+    /// One line per change, in record order.
     done: Vec<String>,
 }
 
@@ -28,17 +24,13 @@ impl WhatChanged {
         self.done.push(done.into());
     }
 
-    /// Everything that happened, in order.
+    /// All recorded actions, in order.
     #[must_use]
     pub fn each(&self) -> &[String] {
         &self.done
     }
 
-    /// Whether anything happened at all.
-    ///
-    /// **Named rather than left to `each().is_empty()`**, because the two
-    /// readings of an empty list are opposite — *it changed nothing* and *we
-    /// have not been told* — and only one of them is this type.
+    /// Whether the record contains no confirmed actions.
     #[must_use]
     pub fn nothing_happened(&self) -> bool {
         self.done.is_empty()

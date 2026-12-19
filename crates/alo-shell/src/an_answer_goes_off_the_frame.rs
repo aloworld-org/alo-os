@@ -40,6 +40,8 @@ pub(crate) type TheirDaemon = Arc<dyn Answering + Send + Sync>;
 /// What one answer did, for the task it was given in.
 #[derive(Debug)]
 pub(crate) struct WhatAnAnswerDid {
+    /// Position in the task's append-only decision history.
+    pub(crate) decision: usize,
     /// The task whose card was answered.
     pub(crate) which: WhichTask,
     /// What the daemon said, and [`None`] when it said nothing.
@@ -77,6 +79,7 @@ impl TheAnswersOnTheirWay {
     pub(crate) fn carry(
         &mut self,
         which: WhichTask,
+        decision: usize,
         given: TheAnswerGiven,
         the_turn: Option<UnixStream>,
         goes_on: bool,
@@ -94,6 +97,7 @@ impl TheAnswersOnTheirWay {
                 };
                 let goes_on = told_the_agent(the_turn, goes_on, answered.as_ref());
                 drop(posting.send(WhatAnAnswerDid {
+                    decision,
                     which,
                     answered,
                     goes_on,
@@ -103,6 +107,7 @@ impl TheAnswersOnTheirWay {
         // machine did not say, which is true, and the change lapses.
         if started.is_err() {
             drop(self.posting.send(WhatAnAnswerDid {
+                decision,
                 which,
                 answered: None,
                 goes_on: None,
@@ -163,6 +168,27 @@ fn told_the_agent(
         .map(|()| the_turn)
 }
 
+/// Read typed results, including commands whose process ran but failed.
+fn outcome_of(answer: Option<&Answered>) -> alo_tasks::ActionOutcome {
+    use alo_tasks::ActionOutcome;
+    match answer {
+        None => ActionOutcome::Unknown,
+        Some(Answered::Refused { .. } | Answered::Declined) => ActionOutcome::Failed,
+        Some(Answered::It(done) | Answered::ItCannotBeUndone(done)) => {
+            if let alo_changing::Done::RanACommand {
+                returned,
+                took_too_long,
+                ..
+            } = done.as_ref()
+                && alo_capability::ItDidNotWork::of(*returned, *took_too_long).is_some()
+            {
+                return ActionOutcome::Failed;
+            }
+            ActionOutcome::Completed
+        }
+    }
+}
+
 impl crate::Server {
     /// An answer the person gave has come back from the daemon: tell them what
     /// it did, and send a reply they held for it (ADR 0138).
@@ -183,6 +209,7 @@ impl crate::Server {
             // **The person is told what their answer did**, which nothing did
             // until 2026-10-26 — `crate::what_an_answer_did` says why. It is
             // also what moves the task off *waiting for your permission*.
+            task.action_returned(did.decision, outcome_of(did.answered.as_ref()));
             let outcome =
                 crate::what_an_answer_did::what_an_answer_did(did.answered.as_ref(), strings);
             task.alo_says(alo_tasks::Turn::from_alo(outcome.clone()));

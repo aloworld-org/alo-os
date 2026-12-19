@@ -81,7 +81,7 @@ fn a_stop_on_its_way_has_no_button() {
 }
 
 #[test]
-fn a_confirmed_stop_says_what_it_kept_and_where_to_undo_it() {
+fn a_confirmed_stop_counts_actions_without_promising_undo() {
     let mut task = a_task();
     task.stop();
     let mut changed = WhatChanged::nothing();
@@ -91,9 +91,9 @@ fn a_confirmed_stop_says_what_it_kept_and_where_to_undo_it() {
 
     let card = said(TaskNumber::numbered(0), &task, &strings());
 
-    assert_eq!(card.state, "Stopped \u{b7} changes kept");
-    assert_eq!(card.how_far, "Changes kept before Stop: 2");
-    assert_eq!(card.last, "Undo is in History");
+    assert_eq!(card.state, "Stopped");
+    assert_eq!(card.how_far, "Actions confirmed: 2");
+    assert_eq!(card.last, "Nothing approved yet");
     assert_eq!(card.button, Some((TheCardsButton::Open, "Open".to_owned())));
 }
 
@@ -105,8 +105,8 @@ fn a_stop_that_kept_nothing_does_not_claim_changes() {
 
     let card = said(TaskNumber::numbered(0), &task, &strings());
 
-    assert_eq!(card.state, "Stopped \u{b7} nothing changed");
-    assert!(!card.state.contains("kept"), "{}", card.state);
+    assert_eq!(card.state, "Stopped");
+    assert_eq!(card.how_far, "No confirmed actions");
 }
 
 #[test]

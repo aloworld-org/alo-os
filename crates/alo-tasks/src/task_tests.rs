@@ -469,3 +469,42 @@ fn a_paused_task_can_be_declined_and_stopped() {
     assert!(!task.paused());
     assert_eq!(task.progress_word(), crate::words::STOPPING);
 }
+
+/// Identical requests can return different results, even in reverse order.
+#[test]
+fn only_successful_decisions_count_when_a_task_stops() {
+    use crate::ActionOutcome::{Completed, Failed, Unknown};
+    let mut task = a_task();
+    for sentence in ["Rename", "Rename", "Download", "Move"] {
+        task.is_asking(sentence);
+        task.allow_once();
+    }
+    task.is_asking("Delete");
+    task.deny();
+    assert!(task.what_it_changed().each().is_empty());
+    task.action_returned(3, Completed);
+    task.action_returned(2, Unknown);
+    task.action_returned(0, Failed);
+    task.action_returned(0, Completed);
+    task.action_returned(4, Completed);
+    task.action_returned(99, Completed);
+    assert_eq!(task.answers_given().outcome(0), Some(Failed));
+    assert_eq!(task.answers_given().outcome(1), None);
+    assert_eq!(task.answers_given().outcome(2), Some(Unknown));
+    assert_eq!(task.answers_given().outcome(4), None);
+    assert_eq!(task.what_it_changed().each(), ["Move"]);
+    assert!(!task.stopping().has_stopped());
+    task.stop();
+    task.it_stopped(task.what_it_changed());
+    task.action_returned(1, Completed);
+    task.action_returned(1, Completed);
+    assert_eq!(task.what_it_changed().each(), ["Rename", "Move"]);
+    assert_eq!(
+        task.how_it_stands(),
+        crate::HowItStands::Stopped { changes_kept: 2 }
+    );
+    assert_eq!(
+        task.on_its_card().last_approved,
+        crate::LastApproved::This("Move".to_owned())
+    );
+}

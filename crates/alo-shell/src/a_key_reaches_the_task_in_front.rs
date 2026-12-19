@@ -137,8 +137,14 @@ impl Server {
                 // goes then (`crate::an_answer_goes_off_the_frame`).
                 let goes_on = self.the_change_waiting.the_turn_goes_on();
                 let the_turn = self.the_change_waiting.the_turn_it_held();
-                self.the_answers
-                    .carry(which, given, the_turn, goes_on, daemon);
+                self.the_answers.carry(
+                    which,
+                    task.answers_given().each().len().saturating_sub(1),
+                    given,
+                    the_turn,
+                    goes_on,
+                    daemon,
+                );
             }
             return;
         }

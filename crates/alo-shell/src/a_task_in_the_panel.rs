@@ -67,8 +67,7 @@ pub(crate) fn said(task: TaskNumber, of: &ATask, strings: &Strings) -> ATaskAsid
         HowItStands::Working => say(alo_tasks::words::ALO_IS_WORKING),
         HowItStands::NeedsYourOk => say(words::NEEDS_YOUR_OK),
         HowItStands::Stopping => say(alo_tasks::words::STOPPING),
-        HowItStands::Stopped { changes_kept: 0 } => say(words::STOPPED_NOTHING_CHANGED),
-        HowItStands::Stopped { .. } => say(words::STOPPED_CHANGES_KEPT),
+        HowItStands::Stopped { .. } => say(alo_tasks::words::STOPPED),
         HowItStands::StopNotConfirmed => say(alo_tasks::words::STOP_NOT_CONFIRMED),
         HowItStands::Done => say(words::DONE),
     };
@@ -84,10 +83,10 @@ pub(crate) fn said(task: TaskNumber, of: &ATask, strings: &Strings) -> ATaskAsid
         HowFar::Doing(what) | HowFar::Wants(what) => what.clone(),
         HowFar::NothingToSayYet => String::new(),
         HowFar::WaitingForAloToConfirm => say(words::WAITING_FOR_ALO_TO_CONFIRM),
-        HowFar::ChangesKept(0) => say(words::NOTHING_CHANGED_BEFORE_STOP),
+        HowFar::ChangesKept(0) => say(alo_tasks::words::NO_CONFIRMED_ACTIONS),
         HowFar::ChangesKept(count) => strings
             .say(
-                &words::CHANGES_KEPT_BEFORE_STOP.key(),
+                &alo_tasks::words::CONFIRMED_ACTIONS.key(),
                 &Filling::of("count", count.to_string()),
             )
             .into_text(),

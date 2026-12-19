@@ -76,6 +76,7 @@ fn stopped_is_said_when_the_agent_has_gone_and_names_what_changed() {
         task.is_asking("Move march.pdf to Paid");
         task.alo_says(Turn::alo_proposing("Move march.pdf to Paid"));
         let _ = task.allow_once();
+        task.action_returned(0, alo_tasks::ActionOutcome::Completed);
         task.the_person_says("and april too");
     }
     assert!(server.the_person_stops_a_task(which));
