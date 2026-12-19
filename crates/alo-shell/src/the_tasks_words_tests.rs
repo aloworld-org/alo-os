@@ -381,6 +381,10 @@ fn task_controls_details_scroll_without_entering_the_conversation() {
     task.interrupted("Connection closed".to_owned());
     task.hold("A correction");
     let turns = task.conversation().clone();
+    use alo_tasks::ActionOutcome::{Completed, Failed, Unknown};
+    task.automatic_action(5, 0, "Open".into(), Completed);
+    task.automatic_action(5, 1, "Run".into(), Failed);
+    task.automatic_action(5, 2, "Save".into(), Unknown);
     task.toggle_inspection();
     let count = super::displayed_rows(&task);
     let shown = TheTasksWords::said(
@@ -391,6 +395,13 @@ fn task_controls_details_scroll_without_entering_the_conversation() {
     );
     let windows = shown.as_displayed();
     let rows = &windows[0].said;
+    for expected in [
+        "Automatic · Reported successful · Open",
+        "Automatic · Refused or failed · Run",
+        "Automatic · Outcome unknown · Save",
+    ] {
+        assert!(rows.iter().any(|row| row.words == expected));
+    }
     assert_eq!(rows.len(), count);
     assert!(rows.iter().any(|row| row.words.contains("F8 Stop")));
     assert!(

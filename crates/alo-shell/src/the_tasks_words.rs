@@ -432,32 +432,42 @@ pub(crate) fn displayed_rows(task: &ATask) -> usize {
         count += 2;
     }
     if task.inspecting() {
-        count += 1 + task.answers_given().each().len() + task.activity().each().len();
+        count += 1 + task.action_history().count() + task.activity().each().len();
     }
     count
 }
 
 /// A local inspection never enters the model's conversation or carries an approval.
 fn inspection(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, MarkedWords)> {
-    use alo_tasks::{Answered, WhoseBlock, words};
+    use alo_tasks::{TaskAction, WhoseBlock, words};
     if !task.inspecting() {
         return Vec::new();
     }
     let say = |word: alo_strings::Word| strings.say(&word.key(), &Filling::nothing()).into_text();
     let account = |text: &str| (WhoseBlock::AnAccount, MarkedWords::as_said(text));
     let mut rows = vec![account(&say(words::CONTROLS))];
-    for (index, (sentence, answer)) in task.answers_given().each().iter().enumerate() {
-        let label = match answer {
-            Answered::AllowedOnce => {
-                let result = match task.answers_given().outcome(index) {
-                    Some(alo_tasks::ActionOutcome::Completed) => words::REPORTED_SUCCESS,
-                    Some(alo_tasks::ActionOutcome::Failed) => words::ACTION_FAILED,
-                    Some(alo_tasks::ActionOutcome::Unknown) | None => words::RESULT_UNKNOWN,
-                };
-                format!("{} · {}", say(words::ALLOWED), say(result))
-            }
-            Answered::Denied => say(words::DENIED),
-            Answered::NothingWasAsked => continue,
+    let result = |outcome| {
+        say(match outcome {
+            alo_tasks::ActionOutcome::Completed => words::REPORTED_SUCCESS,
+            alo_tasks::ActionOutcome::Failed => words::ACTION_FAILED,
+            alo_tasks::ActionOutcome::Unknown => words::RESULT_UNKNOWN,
+        })
+    };
+    for action in task.action_history() {
+        let (sentence, label) = match action {
+            TaskAction::Approved(text, outcome) => (
+                text,
+                format!(
+                    "{} · {}",
+                    say(words::ALLOWED),
+                    result(outcome.unwrap_or(alo_tasks::ActionOutcome::Unknown))
+                ),
+            ),
+            TaskAction::Automatic(text, outcome) => (
+                text,
+                format!("{} · {}", say(words::AUTOMATIC), result(outcome)),
+            ),
+            TaskAction::Declined(text) => (text, say(words::DENIED)),
         };
         rows.push(account(&format!("{label} · {sentence}")));
     }

@@ -171,40 +171,40 @@ pub const DENIED: Word = Word::saying("tasks.control.denied", "Declined")
 pub const DETAILS_HINT: Word = Word::saying("tasks.control.hint", "F7 Task details")
     .noting("A keyboard shortcut beside the invitation in the empty reply box.");
 
-/// An approved action returned success from the daemon. The wider task may still be unfinished.
-pub const REPORTED_SUCCESS: Word = Word::saying(
-    "tasks.result.reported-success",
-    "Reported successful",
-)
-.noting(
-    "An approved action returned success from the daemon. The wider task may still be unfinished.",
-);
-/// The daemon refused an approved action or reported failure. Partial effects are possible.
-pub const ACTION_FAILED: Word = Word::saying("tasks.result.action-failed", "Refused or failed")
-    .noting(
-        "The daemon refused an approved action or reported failure. Partial effects are possible.",
+/// A machine report without a separate approval decision.
+pub const AUTOMATIC: Word = Word::saying("tasks.result.automatic", "Automatic")
+    .noting("An action reported without a separate approval decision.");
+
+/// An action returned success from the daemon. The wider task may still be unfinished.
+pub const REPORTED_SUCCESS: Word =
+    Word::saying("tasks.result.reported-success", "Reported successful").noting(
+        "An action returned success from the daemon. The wider task may still be unfinished.",
     );
-/// No conclusive result for this approval. A lost reply can follow an actual change.
+/// The daemon refused an action or reported failure. Partial effects are possible.
+pub const ACTION_FAILED: Word = Word::saying("tasks.result.action-failed", "Refused or failed")
+    .noting("The daemon refused an action or reported failure. Partial effects are possible.");
+/// No conclusive result for this action. A lost reply can follow an actual change.
 pub const RESULT_UNKNOWN: Word = Word::saying("tasks.result.result-unknown", "Outcome unknown")
-    .noting("No conclusive result for this approval. A lost reply can follow an actual change.");
-/// There are no successful replies for approved actions. This does not rule out side effects.
+    .noting("No conclusive result for this action. A lost reply can follow an actual change.");
+/// There are no successful replies for recorded actions. This does not rule out side effects.
 pub const NO_CONFIRMED_ACTIONS: Word = Word::saying(
     "tasks.result.no-confirmed-actions",
     "No confirmed actions",
 )
 .noting(
-    "There are no successful replies for approved actions. This does not rule out side effects.",
+    "There are no successful replies for recorded actions. This does not rule out side effects.",
 );
-/// The count of approved actions for which the daemon returned a successful result.
+/// The count of actions for which the daemon returned a successful result.
 pub const CONFIRMED_ACTIONS: Word = Word::saying(
     "tasks.result.confirmed-actions",
     "Actions confirmed: {count}",
 )
-.noting("The count of approved actions for which the daemon returned a successful result.");
+.noting("The count of actions for which the daemon returned a successful result.");
 
 /// Every word this crate can say: the task window's, then its card's and
 /// square's in the right-hand panel (`crate::card_words`).
-pub const EVERY_WORD: [Word; 45] = [
+pub const EVERY_WORD: [Word; 46] = [
+    AUTOMATIC,
     REPORTED_SUCCESS,
     ACTION_FAILED,
     RESULT_UNKNOWN,

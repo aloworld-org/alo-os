@@ -14,7 +14,7 @@
 
 use crate::permissions::Answered;
 
-/// What the daemon reported for an approved action. A successful response
+/// What the daemon reported for an action. A successful response
 /// does not establish that the user's wider goal was achieved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionOutcome {
@@ -22,7 +22,7 @@ pub enum ActionOutcome {
     Completed,
     /// The action was refused or returned a failure.
     Failed,
-    /// The reply was lost. This must never authorize a retry.
+    /// The reply was missing or inconclusive. This must never authorize a retry.
     Unknown,
 }
 
