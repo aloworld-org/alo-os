@@ -178,11 +178,11 @@ fn at_one_hundred_the_whole_dock_draws_the_bytes_it_drew_before() {
 /// `#F5F6F7` (`dock_composer_field_tests` holds what changed). It was
 /// `0x4827_adf7_3434_8602`, and the left Dock's below was
 /// `0xc443_f861_4e9e_6c8c`.
-/// Updated for the idle greeting. Check the original bytes separately below.
-const BOTTOM_BEFORE: u64 = 0x59ab_fec5_bf8d_941b;
+/// Updated for the idle greeting and search cue. Check the original bytes separately below.
+const BOTTOM_BEFORE: u64 = 0x0fd8_e717_fed6_7230;
 
 #[test]
-fn the_idle_greeting_is_the_only_change_to_the_bottom_dock() {
+fn the_idle_icons_and_prompt_inset_are_the_only_changes_to_the_bottom_dock() {
     let mut dock = drawn(
         Edge::Bottom,
         SPARSE,
@@ -190,9 +190,23 @@ fn the_idle_greeting_is_the_only_change_to_the_bottom_dock() {
         &crate::what_the_dock_has_open::MORE_APPS,
     );
     let count = dock.inked.len();
+    let search = dock
+        .inked
+        .iter()
+        .find(|item| (item.area.size.w, item.area.size.h) == (20, 20))
+        .unwrap()
+        .area
+        .loc;
     dock.inked
-        .retain(|item| (item.area.size.w, item.area.size.h) != (32, 24));
-    assert_eq!(dock.inked.len() + 1, count);
+        .retain(|item| !matches!((item.area.size.w, item.area.size.h), (32, 24) | (20, 20)));
+    assert_eq!(dock.inked.len() + 2, count);
+    // Reverse the extra 20px icon and 8px gap before comparing the old raster.
+    let prompt = dock
+        .inked
+        .iter_mut()
+        .find(|item| item.area.loc.x == search.x + 28 && item.area.loc.y.abs_diff(search.y) < 10)
+        .unwrap();
+    prompt.area.loc.x -= 28;
     assert_eq!(hashed(&dock), 0x5a40_6f9a_f8ff_268b);
 }
 

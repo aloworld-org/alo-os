@@ -165,7 +165,7 @@ fn the_composers_words_are_written_on_the_fields_colour() {
 }
 
 #[test]
-fn the_wave_fits_beside_the_key_and_yields_to_words() {
+fn composer_icons_fit_beside_the_words_and_yield_to_typing() {
     let strings = alo_strings::Strings::of(
         alo_saying::everything_this_machine_can_say().expect("the vocabulary"),
     );
@@ -180,7 +180,8 @@ fn the_wave_fits_beside_the_key_and_yields_to_words() {
             DisplayScale::of_per_cent(200),
         ] {
             let mut words = crate::the_docks_words::TheDocksWords::said(&strings, open);
-            for (case, expected) in [(0, true), (1, false), (2, false)] {
+            for (case, expected) in [(0, true), (3, true), (1, false), (2, false)] {
+                words.in_the_composer.has_the_keyboard = case == 3;
                 if case == 1 {
                     words.in_the_composer.typed = words.prompt.clone();
                 }
@@ -204,11 +205,16 @@ fn the_wave_fits_beside_the_key_and_yields_to_words() {
                     scale,
                 )
                 .expect("the dock draws");
-                let wave = drawn.inked.iter().find(|item| {
-                    item.area.size.w == scale.px(32) && item.area.size.h == scale.px(24)
-                });
-                assert_eq!(wave.is_some(), expected, "{scheme:?} {scale:?} case {case}");
-                if let Some(mark) = wave {
+                for (width, height, present) in [(32, 24, expected), (20, 20, case == 0)] {
+                    let icon = drawn.inked.iter().find(|item| {
+                        item.area.size.w == scale.px(width) && item.area.size.h == scale.px(height)
+                    });
+                    assert_eq!(
+                        icon.is_some(),
+                        present,
+                        "{scheme:?} {scale:?} case {case} width {width}"
+                    );
+                    let Some(mark) = icon else { continue };
                     let at = crate::painted::on_the_frame(mark.area);
                     assert!(
                         mark.pixels

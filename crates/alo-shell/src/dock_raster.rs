@@ -1546,47 +1546,50 @@ pub(crate) fn picture(
         } else {
             (words.prompt.as_str(), words.key.as_str())
         };
-        let mut prompt_end = field.loc.x + pad;
-        for (what, size, from_the_left) in [(prompt, body, true), (key, small, false)] {
-            if what.is_empty() {
-                continue;
-            }
-            let shaped = crate::painted_text::centred(
-                fonts,
-                what,
-                if typing { room } else { field.size.w },
-                Metrics::new(size as f32, size as f32),
-                // On the field's own colour, which is what is under them.
-                palette.field,
-                palette.ink,
-            );
-            let x = if from_the_left {
-                field.loc.x + pad
-            } else {
-                field.loc.x + field.size.w - pad - shaped.width_of_box
-            };
-            if from_the_left {
-                prompt_end = x + shaped.width_of_box;
-            } else if along && !prompt.is_empty() {
-                // Add the wave only in spare space. The key stays put and typing
-                // still reclaims the entire field, including the greeting.
-                let wide = scale.px(32);
-                let tall = scale.px(24);
-                let left = x - scale.px(6) - wide;
+        use crate::the_docks_own_icons::ComposerMark;
+        let mut shape = |text: &str, size: i32| {
+            (!text.is_empty()).then(|| {
+                crate::painted_text::centred(
+                    fonts,
+                    text,
+                    if typing { room } else { field.size.w },
+                    Metrics::new(size as f32, size as f32),
+                    palette.field,
+                    palette.ink,
+                )
+            })
+        };
+        let prompt = shape(prompt, body);
+        let key = shape(key, small);
+        let mut start = field.loc.x + pad;
+        let end = field.loc.x + field.size.w - pad - key.as_ref().map_or(0, |k| k.width_of_box);
+        if along && let (Some(text), Some(_)) = (&prompt, &key) {
+            // Reserve the words first. Only the unused gap can pay for icons.
+            let mut mark = |art: ComposerMark, left, wide, tall| {
                 let top = field.loc.y + (field.size.h - tall) / 2;
-                if left >= prompt_end + pad
-                    && tall <= field.size.h
+                if tall <= field.size.h
                     && top >= 0
                     && top + tall <= height
-                    && let Some(pixels) =
-                        crate::the_docks_own_icons::greeting(wide, tall, palette.field, palette.ink)
+                    && let Some(pixels) = art.drawn(wide, tall, palette.field, palette.ink)
                 {
                     inked.push(Inked {
                         area: alo_drawing::area::Area::new((left, top).into(), (wide, tall).into()),
                         pixels,
                     });
                 }
+            };
+            let wave = end - scale.px(6) - scale.px(32);
+            let spare = wave - start - text.width_of_box - pad;
+            if spare >= 0 {
+                mark(ComposerMark::Greeting, wave, scale.px(32), scale.px(24));
+                if !shown.has_the_keyboard && spare >= scale.px(28) {
+                    mark(ComposerMark::Search, start, scale.px(20), scale.px(20));
+                    start += scale.px(28);
+                }
             }
+        }
+        for (text, x) in [(prompt, start), (key, end)] {
+            let Some(shaped) = text else { continue };
             let y = field.loc.y + ((field.size.h - shaped.height) / 2).max(0);
             if let Some(drawn) = shaped.placed(x, y, height) {
                 inked.push(drawn);

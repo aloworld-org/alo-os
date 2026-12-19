@@ -120,25 +120,39 @@ impl ADocksOwnIcon {
     }
 }
 
-/// The greeting is part of the idle composer, with no separate hit target.
-/// Keep the translated words and key even if the artwork fails to load.
-pub(crate) fn greeting(
-    width: i32,
-    height: i32,
-    ground: [u8; 3],
-    ink: [u8; 3],
-) -> Option<Vec<[u8; 3]>> {
-    static SHAPE: OnceLock<Option<AShape>> = OnceLock::new();
-    let shape = SHAPE
-        .get_or_init(|| AShape::read(include_str!("../icons/the-dock/hello.svg")).ok())
-        .as_ref()?;
-    Some(
-        shape
-            .coverage(u32::try_from(width).ok()?, u32::try_from(height).ok()?)
-            .into_iter()
-            .map(|alpha| mixed(ground, ink, alpha))
-            .collect(),
-    )
+/// The two marks share the composer hit target and the field's palette.
+#[derive(Clone, Copy)]
+pub(crate) enum ComposerMark {
+    /// Magnifier before the idle prompt.
+    Search,
+    /// Wave beside the shortcut while the field is empty.
+    Greeting,
+}
+impl ComposerMark {
+    /// Read each piece of artwork only once.
+    /// Keep the translated words and key even if the artwork fails to load.
+    pub(crate) fn drawn(
+        self,
+        width: i32,
+        height: i32,
+        ground: [u8; 3],
+        ink: [u8; 3],
+    ) -> Option<Vec<[u8; 3]>> {
+        static SEARCH: OnceLock<Option<AShape>> = OnceLock::new();
+        static GREETING: OnceLock<Option<AShape>> = OnceLock::new();
+        let (slot, source) = match self {
+            Self::Search => (&SEARCH, include_str!("../icons/the-dock/search.svg")),
+            Self::Greeting => (&GREETING, include_str!("../icons/the-dock/hello.svg")),
+        };
+        let shape = slot.get_or_init(|| AShape::read(source).ok()).as_ref()?;
+        Some(
+            shape
+                .coverage(u32::try_from(width).ok()?, u32::try_from(height).ok()?)
+                .into_iter()
+                .map(|alpha| mixed(ground, ink, alpha))
+                .collect(),
+        )
+    }
 }
 
 /// `ink` over `ground`, `covered` 255ths of the way.
