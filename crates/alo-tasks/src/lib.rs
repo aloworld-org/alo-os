@@ -39,7 +39,7 @@ pub mod which_model;
 pub mod words;
 
 pub use activity::{Act, HowItWent, TheActivity};
-pub use answers_given::TheAnswersGiven;
+pub use answers_given::{ActionOutcome, TheAnswersGiven};
 pub use changed::WhatChanged;
 pub use conversation::{TheConversation, Turn, WhoSaidIt};
 pub use conversation_layout::{APlacedBlock, TheBlocks, WhoseBlock};

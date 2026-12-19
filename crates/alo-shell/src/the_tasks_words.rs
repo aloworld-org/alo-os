@@ -446,13 +446,20 @@ fn inspection(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, Ma
     let say = |word: alo_strings::Word| strings.say(&word.key(), &Filling::nothing()).into_text();
     let account = |text: &str| (WhoseBlock::AnAccount, MarkedWords::as_said(text));
     let mut rows = vec![account(&say(words::CONTROLS))];
-    for (sentence, answer) in task.answers_given().each() {
+    for (index, (sentence, answer)) in task.answers_given().each().iter().enumerate() {
         let label = match answer {
-            Answered::AllowedOnce => words::ALLOWED,
-            Answered::Denied => words::DENIED,
+            Answered::AllowedOnce => {
+                let result = match task.answers_given().outcome(index) {
+                    Some(alo_tasks::ActionOutcome::Completed) => words::REPORTED_SUCCESS,
+                    Some(alo_tasks::ActionOutcome::Failed) => words::ACTION_FAILED,
+                    Some(alo_tasks::ActionOutcome::Unknown) | None => words::RESULT_UNKNOWN,
+                };
+                format!("{} · {}", say(words::ALLOWED), say(result))
+            }
+            Answered::Denied => say(words::DENIED),
             Answered::NothingWasAsked => continue,
         };
-        rows.push(account(&format!("{} · {sentence}", say(label))));
+        rows.push(account(&format!("{label} · {sentence}")));
     }
     for act in task.activity().each() {
         rows.push(account(act.said()));

@@ -97,9 +97,9 @@ fn a_stop_on_its_way_is_stopping_with_no_button() {
     );
 }
 
-/// **Stopped · changes kept**: how many, where to undo them, and Open.
+/// A confirmed result does not by itself promise Undo.
 #[test]
-fn a_confirmed_stop_counts_what_it_kept_and_points_at_history() {
+fn a_confirmed_stop_counts_results_without_promising_undo() {
     let mut task = a_task();
     task.stop();
     let mut changed = WhatChanged::nothing();
@@ -111,7 +111,7 @@ fn a_confirmed_stop_counts_what_it_kept_and_points_at_history() {
 
     assert_eq!(card.stands, HowItStands::Stopped { changes_kept: 2 });
     assert_eq!(card.how_far, HowFar::ChangesKept(2));
-    assert_eq!(card.last_approved, LastApproved::UndoIsInHistory);
+    assert_eq!(card.last_approved, LastApproved::Nothing);
     assert_eq!(card.button, TheCardsButton::Open);
     assert!(!card.stands.may_be_stopped());
 }

@@ -2342,6 +2342,11 @@ tasks.rail.name	alo task, {state}: {task}
 tasks.rail.needs-you	Needs you
 tasks.rail.stopped	Stopped
 tasks.rail.working	Working
+tasks.result.action-failed	Refused or failed
+tasks.result.confirmed-actions	Actions confirmed: {count}
+tasks.result.no-confirmed-actions	No confirmed actions
+tasks.result.reported-success	Reported successful
+tasks.result.result-unknown	Outcome unknown
 tasks.speaker.alo	alo
 tasks.speaker.you	You
 tasks.status.complete	Complete

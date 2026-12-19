@@ -72,6 +72,7 @@ fn carried(
     let mut answers = TheAnswersOnTheirWay::default();
     answers.carry(
         WhichTask::numbered(0),
+        0,
         TheAnswerGiven { number: 9, allowed },
         Some(ours),
         goes_on,
@@ -172,6 +173,7 @@ fn nothing_is_told_before_the_daemon_answers_and_the_frame_never_waits() {
     let mut answers = TheAnswersOnTheirWay::default();
     answers.carry(
         WhichTask::numbered(0),
+        0,
         TheAnswerGiven {
             number: 9,
             allowed: true,
@@ -214,6 +216,7 @@ fn the_frame_drains_the_answer_once_it_is_back() {
     let mut answers = TheAnswersOnTheirWay::default();
     answers.carry(
         WhichTask::numbered(3),
+        0,
         TheAnswerGiven {
             number: 4,
             allowed: false,
@@ -237,4 +240,42 @@ fn the_frame_drains_the_answer_once_it_is_back() {
         answers.whatever_they_did().is_empty(),
         "it was handed over twice"
     );
+}
+
+/// A command can run and report failure. Only a successful exit counts.
+#[test]
+fn approval_outcomes_use_the_daemons_typed_result() {
+    use alo_tasks::ActionOutcome::{Completed, Failed, Unknown};
+    assert_eq!(super::outcome_of(None), Unknown);
+    assert_eq!(super::outcome_of(Some(&Answered::Declined)), Failed);
+    assert_eq!(
+        super::outcome_of(Some(&Answered::Refused {
+            told: "Denied".into()
+        })),
+        Failed
+    );
+    assert_eq!(
+        super::outcome_of(Some(&Answered::It(Box::new(Done::Renamed {
+            now_at: None
+        })))),
+        Completed
+    );
+    for (returned, took_too_long, expected) in [
+        (Some(0), false, Completed),
+        (None, false, Failed),
+        (Some(0), true, Failed),
+        (Some(9), false, Failed),
+    ] {
+        let done = Done::RanACommand {
+            returned,
+            took_too_long,
+            said: String::new(),
+            cut_short: false,
+            sent_bytes: Some(0),
+        };
+        assert_eq!(
+            super::outcome_of(Some(&Answered::ItCannotBeUndone(Box::new(done)))),
+            expected
+        );
+    }
 }

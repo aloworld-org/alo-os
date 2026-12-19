@@ -395,7 +395,7 @@ fn task_controls_details_scroll_without_entering_the_conversation() {
     assert!(rows.iter().any(|row| row.words.contains("F8 Stop")));
     assert!(
         rows.iter()
-            .any(|row| row.words == "Allowed once · Rename March")
+            .any(|row| row.words == "Allowed once · Outcome unknown · Rename March")
     );
     assert!(
         rows.iter()
