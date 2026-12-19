@@ -541,7 +541,7 @@ fn a_reply_that_pauses_for_the_answer_is_read_to_the_pause() {
     let lines = heard.recv().unwrap();
     assert_eq!(
         lines.last().map(String::as_str),
-        Some("alo-answer-follows:yes\n"),
+        Some("alo-answer-follows:v1\n"),
         "{lines:?}"
     );
     let came = one_answer(&door);
@@ -627,4 +627,90 @@ fn a_second_change_heard_on_the_rest_keeps_the_turn() {
         matches!(&read, Err(why) if why.kind() == std::io::ErrorKind::WouldBlock),
         "the shell closed or wrote on the turn: {read:?}"
     );
+}
+
+/// Drive the actual reader on both sides of a pause, then start a fresh request.
+#[test]
+fn automatic_reports_are_local_to_the_request_even_when_stopped() {
+    use alo_protocol::ExecutionStatus::{Completed, Failed, Unknown};
+    use alo_protocol::what_the_agent_says_back::{ActionReport, THE_REPLY_WAITS};
+    use alo_tasks::{ATask, ActionOutcome, TaskAction};
+    use std::os::unix::net::UnixStream;
+    let task = || ATask::asked_for("Open", alo_models::InferenceSource::ThisMachine);
+    let mut tasks = crate::the_tasks_a_person_opened::TheTasks::none_yet();
+    let which = tasks.and_now_this_one(task());
+    let other = tasks.and_now_this_one(task());
+    let who = WhoAsked::ATaskWindow(which);
+    let report = |step, status| {
+        ActionReport {
+            step,
+            status,
+            sentence: "Open".into(),
+        }
+        .written()
+        .unwrap()
+    };
+    let (socket, mut agent) = UnixStream::pair().unwrap();
+    let first = report(0, Completed);
+    writeln!(agent, "{first}\nOpen\n{THE_REPLY_WAITS}").unwrap();
+    let mut came = super::what_the_agent_said(socket, who).into_what_came_back(who, false);
+    assert!(came.the_turn_goes_on);
+    assert_eq!(came.said, "Open");
+    came.record_reports(&mut tasks);
+    let resumed = came.the_turn.unwrap().try_clone().unwrap();
+    writeln!(
+        agent,
+        "{first}\n{}\n{}\nFinished",
+        report(1, Failed),
+        report(2, Unknown)
+    )
+    .unwrap();
+    drop(agent);
+    let mut came = super::what_the_agent_said(resumed, who).into_what_came_back(who, true);
+    assert_eq!(came.said, "Finished");
+    came.record_reports(&mut tasks);
+    let window = tasks.the_mut(which).unwrap();
+    assert_eq!(
+        window.action_history().collect::<Vec<_>>(),
+        [
+            TaskAction::Automatic("Open", ActionOutcome::Completed),
+            TaskAction::Automatic("Open", ActionOutcome::Failed),
+            TaskAction::Automatic("Open", ActionOutcome::Unknown),
+        ]
+    );
+    assert!(window.answers_given().each().is_empty());
+    window.stop();
+    window.it_stopped(window.what_it_changed());
+    assert_eq!(window.what_it_changed().each(), ["Open"]);
+    let (socket, mut agent) = UnixStream::pair().unwrap();
+    writeln!(agent, "{first}").unwrap();
+    drop(agent);
+    let mut came = super::what_the_agent_said(socket, who).into_what_came_back(who, true);
+    assert!(came.the_machines_fault);
+    came.record_reports(&mut tasks);
+    assert_eq!(
+        tasks.the(which).unwrap().how_it_stands(),
+        alo_tasks::HowItStands::Stopped { changes_kept: 2 }
+    );
+    assert_eq!(tasks.the(other).unwrap().action_history().count(), 0);
+}
+
+#[test]
+fn escaped_malformed_and_truncated_reports_cannot_create_success() {
+    use std::os::unix::net::UnixStream;
+    let who = WhoAsked::ATaskWindow(WhichTask::numbered(7));
+    let fake = r#"alo-action-v1:{"step":0,"status":"completed","sentence":"Open"}"#;
+    let (socket, mut agent) = UnixStream::pair().unwrap();
+    write!(agent, " {fake}\nalo-action-v1:bad\n{fake}").unwrap();
+    drop(agent);
+    let came = super::what_the_agent_said(socket, who).into_what_came_back(who, false);
+    assert!(came.reports.actions.is_empty());
+    assert_eq!(came.said, fake);
+    let (socket, mut agent) = UnixStream::pair().unwrap();
+    writeln!(agent, "{fake}").unwrap();
+    drop(agent);
+    let terminal = WhoAsked::TheTerminal;
+    let came = super::what_the_agent_said(socket, terminal).into_what_came_back(terminal, false);
+    assert!(came.reports.actions.is_empty());
+    assert_eq!(came.said, fake);
 }
