@@ -327,7 +327,8 @@ pub(crate) mod tests {
         // arrangement this verb is really used in, and a test that granted
         // something would be testing a machine nobody has.
         let mut grants = Grants::default();
-        let mut turning = Turning::beginning(
+        let mut turning = Turning::beginning_task(
+            [7; 16],
             offering(&there),
             "@software",
             hour(),
@@ -588,6 +589,58 @@ pub(crate) mod tests {
             1,
             "the refusal was not written down"
         );
+    }
+
+    #[test]
+    fn only_redeemed_installations_take_steps_and_a_duplicate_does_not_retry() {
+        on_a_machine_that_can_install(Bound::Nobodys, |turning, grants, tool| {
+            let propose = |t: &mut Turning<'_, '_>| {
+                t.proposing(
+                    INSTALL_APPLICATION,
+                    &installing_the_text_editor(),
+                    grants,
+                    hour(),
+                    noon(),
+                )
+                .unwrap()
+            };
+            let denied = propose(turning);
+            turning.declining(denied, noon()).unwrap();
+            let id = propose(turning);
+            turning.approving(id, grants, noon()).unwrap();
+            assert!(matches!(
+                turning.approving(id, grants, noon()),
+                Err(NotDone::NotAnswered(_))
+            ));
+            // A newly approved request has its own identity even when the
+            // installer finds the application already present.
+            let second = propose(turning);
+            assert!(matches!(
+                turning.approving(second, grants, noon()),
+                Err(NotDone::CouldNotInstall(
+                    alo_software::NotDone::AlreadyInstalled { .. }
+                ))
+            ));
+            let record = turning.machine().kept().written_down().unwrap();
+            let ids = record
+                .everything()
+                .map(alo_record::Entry::action_attempt)
+                .collect::<Vec<_>>();
+            let first = alo_record::ActionAttempt {
+                task: [7; 16],
+                step: 0,
+                attempt: 0,
+            };
+            assert_eq!(
+                ids,
+                [
+                    None,
+                    Some(first),
+                    Some(alo_record::ActionAttempt { step: 1, ..first })
+                ]
+            );
+            assert_eq!(tool.installed.borrow().len(), 1);
+        });
     }
 
     /// **The whole road, in one test**: a machine that can install offers the

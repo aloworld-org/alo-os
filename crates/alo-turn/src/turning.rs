@@ -108,6 +108,8 @@ use crate::what_a_verb_did::WhatAVerbDid;
 /// a grant the first had already given back.
 #[derive(Debug)]
 pub struct Turning<'a, 'm> {
+    /// A daemon invocation's next tracked step. Absent for legacy callers.
+    next_attempt: Option<alo_record::ActionAttempt>,
     /// What was offered at the invocation, and the grant it made.
     turn: Turn,
     /// The verbs, the words, the resolver and the record.
@@ -152,6 +154,49 @@ pub struct Turning<'a, 'm> {
 }
 
 impl<'a, 'm> Turning<'a, 'm> {
+    /// Begin a daemon invocation with an opaque identity. A new proposal is a
+    /// new step, even if its wording repeats. No step is retried automatically.
+    ///
+    /// # Errors
+    /// Returns the same invocation grant errors as [`Self::beginning`].
+    pub fn beginning_task(
+        task: [u8; 16],
+        context: Context,
+        agent: &str,
+        lasting: Duration,
+        grants: &mut Grants,
+        machine: &'a mut Machine<'m>,
+    ) -> Result<Self, GrantError> {
+        let mut turning = Self::beginning(context, agent, lasting, grants, machine)?;
+        turning.next_attempt = Some(alo_record::ActionAttempt {
+            task,
+            step: 0,
+            attempt: 0,
+        });
+        Ok(turning)
+    }
+
+    /// Reserve an identity after authorization and before crossing the boundary.
+    /// Refuse to wrap the step counter or silently revert to legacy records.
+    fn take_attempt(&mut self, verb: &str) -> Result<Option<alo_record::ActionAttempt>, NotDone> {
+        if !matches!(
+            verb,
+            alo_software::INSTALL_APPLICATION | alo_applications::OPEN_FILE_IN_APPLICATION
+        ) {
+            return Ok(None);
+        }
+        let Some(next) = &mut self.next_attempt else {
+            return Ok(None);
+        };
+        let current = *next;
+        let Some(step) = next.step.checked_add(1) else {
+            self.closed = true;
+            return Err(NotDone::TurnClosed);
+        };
+        next.step = step;
+        Ok(Some(current))
+    }
+
     /// Begin a turn from what an invocation offered.
     ///
     /// The document the person had open becomes a grant in the machine's own
@@ -179,6 +224,7 @@ impl<'a, 'm> Turning<'a, 'm> {
             turn: Turn::beginning(context, agent, lasting, grants)?,
             machine,
             approvals: Approvals::default(),
+            next_attempt: None,
             closed: false,
             lost_a_thread: false,
             origin: None,
@@ -213,6 +259,7 @@ impl<'a, 'm> Turning<'a, 'm> {
             )?,
             machine,
             approvals: Approvals::default(),
+            next_attempt: None,
             closed: false,
             lost_a_thread: false,
             origin: Some(origin.clone()),
@@ -434,8 +481,13 @@ impl<'a, 'm> Turning<'a, 'm> {
         // **A change that changes nothing here carries no place either** — a
         // publication — so the record never offers *Put back* beside a folder
         // already on the internet (ADR 0110 §2), whatever a caller kept.
+        let attempt = self.take_attempt(authorised.verb())?;
         let changes_here = !alo_publishing::changes_nothing_on_this_computer(authorised.verb());
         let (entry, outcome) = self.inside_a_boundary(authorised, grants, now);
+        let entry = match attempt {
+            Some(identity) => entry.for_attempt(identity),
+            None => entry,
+        };
         // **What ran carries the place kept before it**; a refusal at the
         // boundary changed nothing and carries none.
         let entry = match &self.kept_as {
@@ -1267,6 +1319,30 @@ mod tests {
             ("file", as_given(invoice)),
             ("name", Given::text("march-final.pdf")),
         ]
+    }
+
+    #[test]
+    fn legacy_turns_stay_untagged_and_exhausted_steps_cannot_wrap() {
+        let mut record = Record::default();
+        on_a_machine("attempt-limit", &mut record, |turn, _, _, _| {
+            assert_eq!(
+                turn.take_attempt(alo_software::INSTALL_APPLICATION)
+                    .unwrap(),
+                None
+            );
+            turn.next_attempt = Some(alo_record::ActionAttempt {
+                task: [2; 16],
+                step: u32::MAX,
+                attempt: 0,
+            });
+            assert_eq!(turn.take_attempt("read_file").unwrap(), None);
+            assert!(!turn.is_closed());
+            assert_eq!(
+                turn.take_attempt(alo_applications::OPEN_FILE_IN_APPLICATION),
+                Err(NotDone::TurnClosed)
+            );
+            assert!(turn.is_closed());
+        });
     }
 
     /// **A read answers inside the turn, and the record says it ran.** The

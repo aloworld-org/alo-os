@@ -320,7 +320,8 @@ fn on_a_machine(
         // document a turn is offered never grants the file being opened.
         let elsewhere = crate::testing::a_folder_of_our_own("offered").join("a-note.txt");
         std::fs::write(&elsewhere, "anything").unwrap();
-        let mut turning = Turning::beginning(
+        let mut turning = Turning::beginning_task(
+            [8; 16],
             offering(&elsewhere),
             AGENT,
             hour(),
@@ -379,7 +380,19 @@ fn proposed_and_approved(
 fn an_approved_opening_asks_the_door_once_and_is_recorded_with_where_it_opened() {
     let ran = on_a_machine(
         Arranged::answering(Ok(Opened::InAlosCopy)),
-        |turning, grants, file| proposed_and_approved(turning, grants, EDITOR, file),
+        |turning, grants, file| {
+            let answer = proposed_and_approved(turning, grants, EDITOR, file);
+            let kept = turning.machine().kept().written_down().unwrap();
+            assert_eq!(
+                kept.everything().next().unwrap().action_attempt(),
+                Some(alo_record::ActionAttempt {
+                    task: [8; 16],
+                    step: 0,
+                    attempt: 0
+                })
+            );
+            answer
+        },
     );
     let did = ran.answered.unwrap().unwrap();
     let opened = did.opened().unwrap();
