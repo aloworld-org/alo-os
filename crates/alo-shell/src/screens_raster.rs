@@ -148,6 +148,7 @@ pub(crate) fn picture(
         // draws each screen's Dock in the same units as the screen it sits on.
         crate::display_scale::one_to_one(),
     )?;
+    drawn.monochrome();
     let warming = place.warming();
     for solid in &mut drawn.solids {
         solid.colour = warm(solid.colour, warming);

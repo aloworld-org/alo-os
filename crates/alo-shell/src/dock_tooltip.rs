@@ -104,10 +104,8 @@ pub(crate) fn what_it_says<'a>(
         WhatIsHere::History if crate::dock_history_mark::history_is_a_drawing_on(edge) => {
             Some(&words.history)
         }
-        WhatIsHere::TheComposer
-        | WhatIsHere::ShowAll
-        | WhatIsHere::History
-        | WhatIsHere::TheDivider => None,
+        WhatIsHere::ShowAll => Some(&words.show_all),
+        WhatIsHere::TheComposer | WhatIsHere::History | WhatIsHere::TheDivider => None,
     }
 }
 

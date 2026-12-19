@@ -313,6 +313,7 @@ pub(crate) fn picture(
         fonts,
     );
 
+    dock_picture.monochrome();
     // **Laid out first, shown or not.** The band has to exist before anything
     // can ask whether a window is over it, and `room_beside` below uses it
     // either way so that the two desktop panels get the same room whichever

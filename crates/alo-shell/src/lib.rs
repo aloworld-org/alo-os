@@ -318,6 +318,7 @@ mod dock_history_mark;
 mod dock_raster;
 mod dock_surface;
 mod dock_tooltip;
+mod dock_wave;
 /// The person's answer on that sheet, carried to the grants.
 mod giving_alo_an_application_it_asked_for;
 /// How a rounded panel is lifted off what is behind it — its corner and its
@@ -1288,3 +1289,8 @@ mod the_application_doors_place_tests;
 
 mod lock_battery;
 mod nested_lock_input;
+
+#[cfg(test)]
+extern crate self as alo_shell;
+#[cfg(test)]
+mod dock_wave_tests;

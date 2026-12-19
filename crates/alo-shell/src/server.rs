@@ -310,6 +310,8 @@ pub struct Server {
     pub(crate) when_there_is_no_room: alo_appearance::WhenThereIsNoRoom,
     /// Whether the person asked for less motion (`crate::the_view_glides`).
     pub(crate) motion_is_reduced: bool,
+    /// Start of a short wave while the pointer holds the agent target.
+    pub(crate) wave_started: Option<std::time::Instant>,
     /// The view gliding somewhere, while it is (`crate::the_view_glides`).
     pub(crate) the_glide: Option<crate::the_view_glides::TheGlide>,
     /// Windows the person put aside, travelling to their cards in the panel
@@ -1057,6 +1059,7 @@ impl Server {
             // chose; and full motion, until it says they asked for less.
             when_there_is_no_room: alo_appearance::WhenThereIsNoRoom::default(),
             motion_is_reduced: false,
+            wave_started: None,
             the_glide: None,
             travelling_aside: crate::a_window_travels_aside::TheTravels::none(),
             the_person_opened_these: Vec::new(),

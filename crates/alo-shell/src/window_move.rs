@@ -23,6 +23,11 @@ pub(crate) struct Proposed {
 }
 
 impl Move {
+    /// Only the last release of a primary-button drag can offer a window.
+    pub(crate) fn offered_origin(&self, button: u32) -> Option<Point<i32, Logical>> {
+        (button == 0x110 && self.buttons == [button]).then(|| self.origin.to_i32_round())
+    }
+
     /// The frame this drag holds.
     ///
     /// **An accessor rather than a public field**, because the surface is the one

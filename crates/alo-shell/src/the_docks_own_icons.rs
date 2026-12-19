@@ -127,6 +127,12 @@ pub(crate) enum ComposerMark {
     Search,
     /// Wave beside the shortcut while the field is empty.
     Greeting,
+    /// The hand partway through its swing.
+    Lift,
+    /// The hand at the other end of its swing.
+    Wave,
+    /// The overview of open windows.
+    Overview,
 }
 impl ComposerMark {
     /// Read each piece of artwork only once.
@@ -140,7 +146,13 @@ impl ComposerMark {
     ) -> Option<Vec<[u8; 3]>> {
         static SEARCH: OnceLock<Option<AShape>> = OnceLock::new();
         static GREETING: OnceLock<Option<AShape>> = OnceLock::new();
+        static LIFT: OnceLock<Option<AShape>> = OnceLock::new();
+        static WAVE: OnceLock<Option<AShape>> = OnceLock::new();
+        static GRID: OnceLock<Option<AShape>> = OnceLock::new();
         let (slot, source) = match self {
+            Self::Lift => (&LIFT, include_str!("../icons/the-dock/lift.svg")),
+            Self::Wave => (&WAVE, include_str!("../icons/the-dock/wave.svg")),
+            Self::Overview => (&GRID, include_str!("../icons/the-dock/overview.svg")),
             Self::Search => (&SEARCH, include_str!("../icons/the-dock/search.svg")),
             Self::Greeting => (&GREETING, include_str!("../icons/the-dock/hello.svg")),
         };

@@ -226,6 +226,15 @@ impl Server {
             }
             return Ok(false);
         }
+        // An offer enters the existing window question field. The drop itself
+        // sends no words, grants no access and never doubles as a Place drop.
+        if state == ButtonState::Released && self.offer_drag_to_alo(button) {
+            self.surfaces.window_move_button(button, state);
+            if let Some(at) = self.surfaces.pointer.as_ref().map(|p| p.location) {
+                self.pointer_motion(at.x, at.y, time)?;
+            }
+            return Ok(false);
+        }
         // **Letting go in the World drops the frame onto a tile** — task 3's
         // pointer road. Asked before the release is handled, because the drag has
         // to still be held for there to be a frame to drop; after

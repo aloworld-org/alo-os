@@ -104,6 +104,8 @@ pub struct TheDocksWords {
     /// rather than into a panel in the middle of the screen, so the field
     /// shows their words, and a caret while the keyboard is there.
     pub in_the_composer: TheComposerAsShown,
+    /// Which pose to draw on the display holding the pointer.
+    pub(crate) wave: u8,
 }
 
 /// What the Dock's field shows: what is typed, and whether there is a caret.
@@ -216,6 +218,7 @@ impl TheDocksWords {
             nothing_matches: None,
             // Added by the caller, which holds the composer.
             in_the_composer: TheComposerAsShown::default(),
+            wave: 0,
             picker: open.the_windows_of().map(|picker| {
                 let rows = picker.rows();
                 ThePickersWords {

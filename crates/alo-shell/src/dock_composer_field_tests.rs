@@ -84,7 +84,12 @@ fn the_composers_field_is_the_designs_colour_on_every_dock() {
                 .get(at..at + 4)
                 .unwrap_or_else(|| panic!("no pixel at ({x}, {y})"));
             assert_eq!(
-                pixel, THE_DESIGNS_FIELD,
+                pixel,
+                if edge.runs_across() {
+                    THE_DESIGNS_FIELD
+                } else {
+                    [255; 4]
+                },
                 "{edge:?} at {scale:?}: the composer's field is not the design's #F5F6F7"
             );
         }
@@ -165,7 +170,7 @@ fn the_composers_words_are_written_on_the_fields_colour() {
 }
 
 #[test]
-fn composer_icons_fit_beside_the_words_and_yield_to_typing() {
+fn the_hand_stays_and_the_search_icon_yields_to_typing() {
     let strings = alo_strings::Strings::of(
         alo_saying::everything_this_machine_can_say().expect("the vocabulary"),
     );
@@ -205,7 +210,7 @@ fn composer_icons_fit_beside_the_words_and_yield_to_typing() {
                     scale,
                 )
                 .expect("the dock draws");
-                for (width, height, present) in [(32, 24, expected), (20, 20, case == 0)] {
+                for (width, height, present) in [(40, 30, true), (20, 20, expected)] {
                     let icon = drawn.inked.iter().find(|item| {
                         item.area.size.w == scale.px(width) && item.area.size.h == scale.px(height)
                     });

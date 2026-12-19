@@ -127,9 +127,12 @@ fn a_tooltip_says_the_name_of_what_draws_no_words() {
         what_it_says(&WhatIsHere::TheOverflow, Edge::Bottom, &words),
         Some("Show more apps")
     );
+    assert_eq!(
+        what_it_says(&WhatIsHere::ShowAll, Edge::Bottom, &words),
+        Some(words.show_all.as_str())
+    );
     for drawn_in_words in [
         WhatIsHere::TheComposer,
-        WhatIsHere::ShowAll,
         WhatIsHere::History,
         WhatIsHere::TheDivider,
     ] {

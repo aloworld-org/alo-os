@@ -1148,7 +1148,13 @@ pub(crate) fn picture(
     // answer with the list that rises from the field**, which is why it is
     // `where_this_slot_is` and not worked out here.
     let slot_of = |what: &alo_dock::places::WhatIsHere| where_this_slot_is(&standing, what);
-    let composer = slot_of(&alo_dock::places::WhatIsHere::TheComposer);
+    let greeting = crate::dock_wave::target(&standing);
+    let composer = slot_of(&alo_dock::places::WhatIsHere::TheComposer)
+        .filter(|_| layout.edge().runs_across())
+        .map(|mut field| {
+            field.size.w -= field.size.h + scale.px(6);
+            field
+        });
     let divider = slot_of(&alo_dock::places::WhatIsHere::TheDivider);
 
     let mut panels: Vec<crate::painted::Washed> = Vec::new();
@@ -1176,13 +1182,12 @@ pub(crate) fn picture(
     // **The composer's field is a well**, which is what every rounded ground on
     // a panel is now called: one on the Dock, one in *More apps*, and one per
     // row in a window list. It is already computed above.
-    // Every well on a Dock is `radius/md`; the radius is per well now because
-    // the task window needs three on one panel.
+    // The field shares the bar with a separate, persistent agent mark.
     let wells: Vec<crate::dock_surface::AWell> = composer
         .into_iter()
         .map(|at| crate::dock_surface::AWell {
             at,
-            corner: alo_dock::measures::THE_COMPOSERS_CORNER,
+            corner: alo_dock::measures::THE_COMPOSER_IS_TALL / 2,
         })
         .collect();
     // **The ring round the slot the keyboard is on.**
@@ -1427,6 +1432,19 @@ pub(crate) fn picture(
             alo_dock::places::WhatIsHere::TheComposer
             | alo_dock::places::WhatIsHere::TheDivider => continue,
             alo_dock::places::WhatIsHere::ShowAll => {
+                let side = scale.px(24);
+                if let Some(pixels) =
+                    ComposerMark::Overview.drawn(side, side, palette.dock, palette.ink)
+                {
+                    inked.push(Inked {
+                        area: alo_drawing::area::Area::new(
+                            (left + (its_width - side) / 2, top + (icon - side) / 2).into(),
+                            (side, side).into(),
+                        ),
+                        pixels,
+                    });
+                    continue;
+                }
                 (words.show_all.as_str(), label, palette.dock, palette.ink)
             }
             // **On a Dock down either side, the design's drawing**, centred in
@@ -1494,25 +1512,58 @@ pub(crate) fn picture(
         }
     }
 
-    // **The composer's own two strings**, which the slot loop above skips: they
-    // are not centred in a slot. Measured on both Dock families — the prompt at
-    // the field's left behind its padding, the key at its right behind the same
-    // — so each is placed from its own end rather than centred.
-    //
-    // **What the person typed takes the prompt's place, and the key's**, since
-    // the owner's decision of 2026-11-11 put typing in this field: the end of
-    // it that fits, so the letter just typed is always in view, and a caret
-    // after it while the keyboard is here. A side Dock's field is a 48-wide
-    // slot with no room for a line, so there the list that rises from it
-    // carries the words (`crate::where_the_bars_matches_rise`).
+    use crate::the_docks_own_icons::ComposerMark;
+    if let Some(at) = greeting {
+        let wide = scale.px(40);
+        let tall = scale.px(30);
+        let pose = match words.wave {
+            1 => ComposerMark::Lift,
+            2 => ComposerMark::Wave,
+            _ => ComposerMark::Greeting,
+        };
+        if let Some(pixels) = pose.drawn(wide, tall, palette.dock, palette.ink) {
+            inked.push(Inked {
+                area: alo_drawing::area::Area::new(
+                    (
+                        at.loc.x + (at.size.w - wide) / 2,
+                        at.loc.y + (at.size.h - tall) / 2,
+                    )
+                        .into(),
+                    (wide, tall).into(),
+                ),
+                pixels,
+            });
+        }
+    }
     if let Some(field) = composer {
         let pad = scale.px(alo_dock::measures::BESIDE_A_NAME_IN_A_LIST);
         let body = scale.px(alo_dock::measures::TEXT_AT_ORDINARY);
-        let small = scale.px(alo_dock::measures::A_SMALL_LABEL_IS);
         let shown = &words.in_the_composer;
-        let along = layout.edge().runs_across();
-        let typing = along && !shown.typed.is_empty();
-        let room = field.size.w - 2 * pad;
+        let typing = !shown.typed.is_empty();
+
+        let mut room = field.size.w - 2 * pad;
+        let mut start = field.loc.x + pad;
+        let side = scale.px(20);
+        let inset = scale.px(28);
+        if !typing
+            && !words.prompt.is_empty()
+            && crate::painted_text::how_wide(
+                fonts,
+                &words.prompt,
+                Metrics::new(body as f32, body as f32),
+            ) <= room - inset
+            && let Some(pixels) = ComposerMark::Search.drawn(side, side, palette.field, palette.ink)
+        {
+            inked.push(Inked {
+                area: alo_drawing::area::Area::new(
+                    (start, field.loc.y + (field.size.h - side) / 2).into(),
+                    (side, side).into(),
+                ),
+                pixels,
+            });
+            start += inset;
+            room -= inset;
+        }
         let body_is = Metrics::new(body as f32, body as f32);
         let typed = if typing {
             crate::the_end_that_fits::the_end_that_fits(&shown.typed, room, |text| {
@@ -1521,7 +1572,7 @@ pub(crate) fn picture(
         } else {
             <&str>::default()
         };
-        if along && shown.has_the_keyboard {
+        if shown.has_the_keyboard {
             let caret_is = scale.px(2).max(1);
             let after = if typing {
                 crate::painted_text::how_wide(fonts, typed, body_is) + caret_is / 2
@@ -1532,7 +1583,7 @@ pub(crate) fn picture(
             solids.push(Solid {
                 area: alo_drawing::area::Area::new(
                     (
-                        (field.loc.x + pad + after).min(field.loc.x + field.size.w - pad),
+                        (start + after).min(field.loc.x + field.size.w - pad),
                         field.loc.y + (field.size.h - body - body / 3) / 2,
                     )
                         .into(),
@@ -1541,57 +1592,18 @@ pub(crate) fn picture(
                 colour: palette.ink,
             });
         }
-        let (prompt, key) = if typing {
-            (typed, <&str>::default())
-        } else {
-            (words.prompt.as_str(), words.key.as_str())
-        };
-        use crate::the_docks_own_icons::ComposerMark;
-        let mut shape = |text: &str, size: i32| {
-            (!text.is_empty()).then(|| {
-                crate::painted_text::centred(
-                    fonts,
-                    text,
-                    if typing { room } else { field.size.w },
-                    Metrics::new(size as f32, size as f32),
-                    palette.field,
-                    palette.ink,
-                )
-            })
-        };
-        let prompt = shape(prompt, body);
-        let key = shape(key, small);
-        let mut start = field.loc.x + pad;
-        let end = field.loc.x + field.size.w - pad - key.as_ref().map_or(0, |k| k.width_of_box);
-        if along && let (Some(text), Some(_)) = (&prompt, &key) {
-            // Reserve the words first. Only the unused gap can pay for icons.
-            let mut mark = |art: ComposerMark, left, wide, tall| {
-                let top = field.loc.y + (field.size.h - tall) / 2;
-                if tall <= field.size.h
-                    && top >= 0
-                    && top + tall <= height
-                    && let Some(pixels) = art.drawn(wide, tall, palette.field, palette.ink)
-                {
-                    inked.push(Inked {
-                        area: alo_drawing::area::Area::new((left, top).into(), (wide, tall).into()),
-                        pixels,
-                    });
-                }
-            };
-            let wave = end - scale.px(6) - scale.px(32);
-            let spare = wave - start - text.width_of_box - pad;
-            if spare >= 0 {
-                mark(ComposerMark::Greeting, wave, scale.px(32), scale.px(24));
-                if !shown.has_the_keyboard && spare >= scale.px(28) {
-                    mark(ComposerMark::Search, start, scale.px(20), scale.px(20));
-                    start += scale.px(28);
-                }
-            }
-        }
-        for (text, x) in [(prompt, start), (key, end)] {
-            let Some(shaped) = text else { continue };
+        let text = if typing { typed } else { words.prompt.as_str() };
+        if !text.is_empty() {
+            let shaped = crate::painted_text::centred(
+                fonts,
+                text,
+                room,
+                body_is,
+                palette.field,
+                palette.ink,
+            );
             let y = field.loc.y + ((field.size.h - shaped.height) / 2).max(0);
-            if let Some(drawn) = shaped.placed(x, y, height) {
+            if let Some(drawn) = shaped.placed(start, y, height) {
                 inked.push(drawn);
             }
         }
@@ -3101,7 +3113,7 @@ mod tests {
         );
         assert_eq!(
             drawn.inked.len(),
-            inks(&drawn),
+            inks(&drawn) + 1, // The persistent greeting occupies the composer slot.
             "something other than a slot inked, or a slot did not"
         );
         for letter in &drawn.inked {

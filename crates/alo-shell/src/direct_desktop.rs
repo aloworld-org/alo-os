@@ -1821,7 +1821,7 @@ impl LoopInput for TheDesktopLane<'_> {
         // one filtered list above: *nothing matched* is a fact about the text
         // and the rows together, and asking the two in two places is how a
         // surface comes to say *nothing here matches* over a full grid.
-        let the_docks_words =
+        let mut the_docks_words =
             crate::the_docks_words::TheDocksWords::said(self.strings, &the_dock_has_open)
                 .and_what_they_typed(
                     self.strings,
@@ -1831,6 +1831,7 @@ impl LoopInput for TheDesktopLane<'_> {
                 // **And what is typed in the Dock's own field**, which shows it
                 // since the owner's decision of 2026-11-11.
                 .and_the_composer(server.composer());
+        the_docks_words.wave = server.wave_at(std::time::Instant::now());
         // **What somebody asked for becomes a task, here, once a frame — and
         // before the frame.** Asking the desktop needs it mutably and `now()`
         // borrows it immutably for as long as the frame lives, so this cannot

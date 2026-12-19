@@ -171,53 +171,40 @@ fn at_one_hundred_the_whole_dock_draws_the_bytes_it_drew_before() {
     );
 }
 
-/// The hash of the bottom Dock before this change. See the test above.
-///
-/// **Retaken on 2026-11-20, on purpose and once, from CI's run**: the
-/// composer's field and the ground of its words became the design's
-/// `#F5F6F7` (`dock_composer_field_tests` holds what changed). It was
-/// `0x4827_adf7_3434_8602`, and the left Dock's below was
-/// `0xc443_f861_4e9e_6c8c`.
-/// Updated for the idle greeting and search cue. Check the original bytes separately below.
-const BOTTOM_BEFORE: u64 = 0x0fd8_e717_fed6_7230;
+/// Icon-only greeting and overview, with a separate horizontal input well.
+const BOTTOM_BEFORE: u64 = 0x6664_34e2_79ea_09c8;
+/// The side dock shows only the greeting in the composer slot.
+const LEFT_BEFORE: u64 = 0x435a_4e47_9661_b52e;
 
 #[test]
-fn the_idle_icons_and_prompt_inset_are_the_only_changes_to_the_bottom_dock() {
-    let mut dock = drawn(
-        Edge::Bottom,
-        SPARSE,
-        DisplayScale::ONE,
-        &crate::what_the_dock_has_open::MORE_APPS,
-    );
-    let count = dock.inked.len();
-    let search = dock
-        .inked
-        .iter()
-        .find(|item| (item.area.size.w, item.area.size.h) == (20, 20))
-        .unwrap()
-        .area
-        .loc;
-    dock.inked
-        .retain(|item| !matches!((item.area.size.w, item.area.size.h), (32, 24) | (20, 20)));
-    assert_eq!(dock.inked.len() + 2, count);
-    // Reverse the extra 20px icon and 8px gap before comparing the old raster.
-    let prompt = dock
-        .inked
-        .iter_mut()
-        .find(|item| item.area.loc.x == search.x + 28 && item.area.loc.y.abs_diff(search.y) < 10)
-        .unwrap();
-    prompt.area.loc.x -= 28;
-    assert_eq!(hashed(&dock), 0x5a40_6f9a_f8ff_268b);
+fn the_finished_dock_is_monochrome_at_both_scales() {
+    for scale in [DisplayScale::ONE, two_times()] {
+        for edge in Edge::EVERY {
+            let mut dock = drawn(
+                edge,
+                DENSE,
+                scale,
+                &crate::what_the_dock_has_open::MORE_APPS,
+            );
+            dock.monochrome();
+            for layer in dock.surface.iter().chain(&dock.panels) {
+                for [r, g, b, _] in layer.pixels.as_chunks::<4>().0 {
+                    assert!(r == g && g == b);
+                }
+            }
+            assert!(
+                dock.inked
+                    .iter()
+                    .flat_map(|it| &it.pixels)
+                    .all(|[r, g, b]| r == g && g == b)
+            );
+            assert!(dock.solids.iter().all(|it| {
+                let [r, g, b] = it.colour;
+                r == g && g == b
+            }));
+        }
+    }
 }
-
-/// The hash of the left Dock.
-///
-/// **Retaken on 2026-10-29, on purpose and once**: a Dock down a side now
-/// draws History as the design's line drawing rather than the word
-/// (`crate::dock_history_mark`), so its bytes changed and only there. It was
-/// `0x6225_a4d4_ebf9_1906`; the bottom Dock's hash above, which keeps the
-/// word, did not move.
-const LEFT_BEFORE: u64 = 0x293f_4a2b_2be8_34e7;
 
 /// Whether `dense` is `sparse` doubled, allowing one pixel along the bar.
 ///

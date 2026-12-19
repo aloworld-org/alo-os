@@ -206,7 +206,7 @@ fn with_night_light_off_the_dock_is_drawn_exactly_as_it_was_decided() {
     );
 
     for picture in desk(&screens, &dock, look, &mut fonts()).unwrap() {
-        let undimmed = crate::dock_raster::picture(
+        let mut undimmed = crate::dock_raster::picture(
             &dock,
             look,
             picture.size.across_and_along(),
@@ -226,6 +226,7 @@ fn with_night_light_off_the_dock_is_drawn_exactly_as_it_was_decided() {
             crate::display_scale::DisplayScale::ONE,
         )
         .unwrap();
+        undimmed.monochrome();
         assert_eq!(picture.dock, undimmed, "{:?}", picture.name);
     }
 }
