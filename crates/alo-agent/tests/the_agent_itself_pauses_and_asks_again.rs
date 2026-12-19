@@ -115,6 +115,11 @@ struct ATurn {
 /// a shell that says it tells the answer (`answer_follows`) or one that does
 /// not.
 fn a_turn(answer_follows: bool) -> ATurn {
+    start_turn(answer_follows, false)
+}
+
+/// Start the real agent with the specified response and access settings.
+fn start_turn(answer_follows: bool, full_access: bool) -> ATurn {
     let folder = tempfile::tempdir().unwrap();
     let socket = folder.path().join("agentd.sock");
     let listening = UnixListener::bind(&socket).unwrap();
@@ -139,7 +144,7 @@ fn a_turn(answer_follows: bool) -> ATurn {
         TheConversationSoFar::nothing().written(),
         TheWindowOffered::the_line_for(None),
         ThePersonsFolders::the_line_for(None),
-        alo_instructing::at_full_access::the_line_for(false),
+        alo_instructing::at_full_access::the_line_for(full_access),
         alo_instructing::TheApplicationsInstalled::the_line_for(None),
         the_eighth
     );
@@ -320,4 +325,41 @@ fn without_the_answer_following_there_is_no_pause() {
     assert!(!said.contains(AN_APPLICATION_WAS_REFUSED), "{said:?}");
     assert_eq!(said.trim_end(), "It is open.");
     assert!(agent.wait().unwrap().success());
+}
+
+/// Even if the model gives a generic answer, the shell receives the machine's
+/// automatic action report exactly once, before that answer.
+#[test]
+fn the_agent_reports_an_automatic_action_before_the_model_answer() {
+    let mut turn = start_turn(true, true);
+    let daemon = &mut turn.daemon;
+    assert!(matches!(the_next_request(daemon), FromAnAgent::Ask { .. }));
+    the_daemon_answers(daemon, &the_model_said(OPEN_CODIUM));
+    assert_eq!(
+        the_next_request(daemon),
+        FromAnAgent::read(OPEN_CODIUM).unwrap()
+    );
+    let mut vocabulary = alo_files::file_words().unwrap();
+    alo_capability::declare_into(&mut vocabulary).unwrap();
+    let report = Strings::of(vocabulary).say(
+        &alo_capability::words::DONE_AT_FULL_ACCESS.key(),
+        &Filling::of("sentence", "open VSCodium"),
+    );
+    let opened = alo_protocol::Done::Reached {
+        act: "open".into(),
+        application: "com.vscodium.codium".into(),
+        types_into: None,
+    };
+    the_daemon_answers(
+        daemon,
+        &ToAnAgent::done_without_asking(opened, &report)
+            .written()
+            .unwrap(),
+    );
+    assert!(matches!(the_next_request(daemon), FromAnAgent::Ask { .. }));
+    the_daemon_answers(daemon, &the_model_said(AN_ANSWER));
+    let (said, paused) = what_the_agent_says(&mut turn.output);
+    assert!(!paused);
+    assert!(turn.agent.wait().unwrap().success());
+    assert_eq!(said, format!("{}\nIt is open.\n", report.text()));
 }
