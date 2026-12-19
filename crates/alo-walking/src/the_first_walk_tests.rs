@@ -41,8 +41,8 @@ fn every_picture_has_its_own_name() {
 fn the_screen_reader_checks_read_from_the_press() {
     let steps = the_first_walk().steps().to_vec();
     let Some(started) = steps.iter().position(|step| {
-        matches!(step, Step::ExpectLine { phrase, since: Since::Mark, .. }
-            if phrase == "Started alo-screen-reader.service")
+        matches!(step, Step::ExpectLine { phrase, since: Since::Mark, within, .. }
+            if phrase == "Started alo-screen-reader.service" && *within == std::time::Duration::from_secs(60))
     }) else {
         panic!("the walk does not check that the screen reader started");
     };
