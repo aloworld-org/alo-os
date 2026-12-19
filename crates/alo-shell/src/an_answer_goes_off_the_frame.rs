@@ -175,16 +175,11 @@ fn outcome_of(answer: Option<&Answered>) -> alo_tasks::ActionOutcome {
         None => ActionOutcome::Unknown,
         Some(Answered::Refused { .. } | Answered::Declined) => ActionOutcome::Failed,
         Some(Answered::It(done) | Answered::ItCannotBeUndone(done)) => {
-            if let alo_changing::Done::RanACommand {
-                returned,
-                took_too_long,
-                ..
-            } = done.as_ref()
-                && alo_capability::ItDidNotWork::of(*returned, *took_too_long).is_some()
-            {
-                return ActionOutcome::Failed;
+            match done.execution_status() {
+                alo_protocol::ExecutionStatus::Completed => ActionOutcome::Completed,
+                alo_protocol::ExecutionStatus::Failed => ActionOutcome::Failed,
+                alo_protocol::ExecutionStatus::Unknown => ActionOutcome::Unknown,
             }
-            ActionOutcome::Completed
         }
     }
 }
