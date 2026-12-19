@@ -219,12 +219,8 @@ pub const A_SMALL_LABEL_IS: u32 = 11;
 /// the weight are `crate::painted_text`'s already; this is the size.
 pub const A_LABEL_IS: u32 = 13;
 
-/// How wide the *Show all* control on the bottom Dock is.
-///
-/// Measured at **88 × 44** on `Canvas zoom menu` (`I321:17430;100:3008`). Its
-/// height is a target's, by ADR 0101's normalisation; only its width is its
-/// own, because it holds a word rather than a mark.
-pub const SHOW_ALL_IS_WIDE: u32 = 88;
+/// The overview grid takes one square, like a pinned icon.
+pub const SHOW_ALL_IS_WIDE: u32 = ICON;
 
 /// How long the rule between the applications and the commands is.
 ///

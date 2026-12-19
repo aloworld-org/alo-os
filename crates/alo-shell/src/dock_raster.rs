@@ -1149,12 +1149,8 @@ pub(crate) fn picture(
     // `where_this_slot_is` and not worked out here.
     let slot_of = |what: &alo_dock::places::WhatIsHere| where_this_slot_is(&standing, what);
     let greeting = crate::dock_wave::target(&standing);
-    let composer = slot_of(&alo_dock::places::WhatIsHere::TheComposer)
-        .filter(|_| layout.edge().runs_across())
-        .map(|mut field| {
-            field.size.w -= field.size.h + scale.px(6);
-            field
-        });
+    let composer =
+        slot_of(&alo_dock::places::WhatIsHere::TheComposer).filter(|_| layout.edge().runs_across());
     let divider = slot_of(&alo_dock::places::WhatIsHere::TheDivider);
 
     let mut panels: Vec<crate::painted::Washed> = Vec::new();
@@ -1182,7 +1178,7 @@ pub(crate) fn picture(
     // **The composer's field is a well**, which is what every rounded ground on
     // a panel is now called: one on the Dock, one in *More apps*, and one per
     // row in a window list. It is already computed above.
-    // The field shares the bar with a separate, persistent agent mark.
+    // The well spans the whole composer, including the greeting.
     let wells: Vec<crate::dock_surface::AWell> = composer
         .into_iter()
         .map(|at| crate::dock_surface::AWell {
@@ -1521,7 +1517,12 @@ pub(crate) fn picture(
             2 => ComposerMark::Wave,
             _ => ComposerMark::Greeting,
         };
-        if let Some(pixels) = pose.drawn(wide, tall, palette.dock, palette.ink) {
+        let ground = if composer.is_some() {
+            palette.field
+        } else {
+            palette.dock
+        };
+        if let Some(pixels) = pose.drawn(wide, tall, ground, palette.ink) {
             inked.push(Inked {
                 area: alo_drawing::area::Area::new(
                     (
@@ -1541,7 +1542,9 @@ pub(crate) fn picture(
         let shown = &words.in_the_composer;
         let typing = !shown.typed.is_empty();
 
-        let mut room = field.size.w - 2 * pad;
+        // Reserve the same trailing square for every pose and input state.
+        let end = greeting.map_or(field.loc.x + field.size.w, |at| at.loc.x);
+        let mut room = end - field.loc.x - 2 * pad;
         let mut start = field.loc.x + pad;
         let side = scale.px(20);
         let inset = scale.px(28);

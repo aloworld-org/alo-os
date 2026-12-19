@@ -9,7 +9,7 @@ pub(crate) fn target(dock: &TheDocksPlaces) -> Option<Rectangle<i32, Physical>> 
     let mut at =
         crate::dock_raster::where_this_slot_is(dock, &alo_dock::places::WhatIsHere::TheComposer)?;
     if dock.layout.edge().runs_across() {
-        at.loc.x += at.size.w - at.size.h;
+        at.loc.x += at.size.w - at.size.h - dock.scale.px(6);
         at.size.w = at.size.h;
     }
     Some(at)

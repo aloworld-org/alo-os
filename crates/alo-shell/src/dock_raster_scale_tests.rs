@@ -63,6 +63,14 @@ fn doubled(it: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
     )
 }
 
+/// The one-unit divider makes the bottom dock odd in width. At 100% its
+/// centred left edge rounds down half a pixel. At 200% this pixel is exact.
+fn doubled_on_bottom(it: Rectangle<i32, Physical>) -> Rectangle<i32, Physical> {
+    let mut at = doubled(it);
+    at.loc.x += 1;
+    at
+}
+
 /// The Dock on `edge` of a display of `size` at `scale`, holding five.
 fn placed(edge: Edge, size: (i32, i32), scale: DisplayScale) -> TheDocksPlaces {
     let mut dock = Dock::shipped();
@@ -171,8 +179,8 @@ fn at_one_hundred_the_whole_dock_draws_the_bytes_it_drew_before() {
     );
 }
 
-/// Icon-only greeting and overview, with a separate horizontal input well.
-const BOTTOM_BEFORE: u64 = 0x6664_34e2_79ea_09c8;
+/// Leading overview grid and greeting inside the horizontal input well.
+const BOTTOM_BEFORE: u64 = 0xafdb_92bd_b220_6a27;
 /// The side dock shows only the greeting in the composer slot.
 const LEFT_BEFORE: u64 = 0x435a_4e47_9661_b52e;
 
@@ -209,7 +217,7 @@ fn the_finished_dock_is_monochrome_at_both_scales() {
 /// Whether `dense` is `sparse` doubled, allowing one pixel along the bar.
 ///
 /// **One pixel, along the bar only, and that is centring rather than slack.**
-/// A bar down a side or along the top holds the one-pixel rule before the
+/// Every bar holds the one-pixel rule before the
 /// commands, so it is an odd length; centred on an even edge at 100 it is half
 /// a pixel off centre and rounds one way, and at 200 it is exactly centred. Its
 /// size and its distance from its own edge are exactly twice; only where it
@@ -256,10 +264,10 @@ fn at_two_hundred_the_band_and_every_slot_are_exactly_twice_their_size() {
     }
     // The premise: the band is the measured 76 at 100, so 152 is a doubling
     // and not an accident of the display. And along the bottom, where the bar
-    // is an even length, its place doubles exactly too.
+    // has a divider, check the exact centred position.
     assert_eq!(
         placed(Edge::Bottom, DENSE, two_times()).band,
-        doubled(placed(Edge::Bottom, SPARSE, DisplayScale::ONE).band)
+        doubled_on_bottom(placed(Edge::Bottom, SPARSE, DisplayScale::ONE).band)
     );
     assert_eq!(
         placed(Edge::Bottom, SPARSE, DisplayScale::ONE).thickness,
@@ -313,7 +321,7 @@ fn at_two_hundred_the_drawn_bar_is_twice_the_size() {
             let twice: Vec<_> = sparse
                 .solids
                 .iter()
-                .map(|solid| doubled(crate::painted::on_the_frame(solid.area)))
+                .map(|solid| doubled_on_bottom(crate::painted::on_the_frame(solid.area)))
                 .collect();
             let now: Vec<_> = dense
                 .solids
@@ -415,8 +423,8 @@ fn more_apps_at_two_hundred_is_twice_the_size_and_a_press_chooses_the_same_cell(
     let sparse = drawn(Edge::Bottom, SPARSE, DisplayScale::ONE, open);
     let dense = drawn(Edge::Bottom, DENSE, two_times(), open);
     let (one, two) = (sparse.overflow_list.unwrap(), dense.overflow_list.unwrap());
-    assert_eq!(two.popover, doubled(one.popover));
-    assert_eq!(two.viewport, doubled(one.viewport));
+    assert_eq!(two.popover, doubled_on_bottom(one.popover));
+    assert_eq!(two.viewport, doubled_on_bottom(one.viewport));
     assert_eq!(two.face, one.face, "the same overview, in logical measures");
     assert_eq!(dense.panels.len(), sparse.panels.len());
 

@@ -186,6 +186,7 @@ fn the_hand_stays_and_the_search_icon_yields_to_typing() {
         ] {
             let mut words = crate::the_docks_words::TheDocksWords::said(&strings, open);
             for (case, expected) in [(0, true), (3, true), (1, false), (2, false)] {
+                words.wave = case % 3;
                 words.in_the_composer.has_the_keyboard = case == 3;
                 if case == 1 {
                     words.in_the_composer.typed = words.prompt.clone();
@@ -221,6 +222,18 @@ fn the_hand_stays_and_the_search_icon_yields_to_typing() {
                     );
                     let Some(mark) = icon else { continue };
                     let at = crate::painted::on_the_frame(mark.area);
+                    if width == 40 {
+                        let target =
+                            crate::dock_wave::target(&drawn.standing).expect("drop target");
+                        assert!(target.contains_rect(at));
+                        let field = crate::dock_raster::where_this_slot_is(
+                            &drawn.standing,
+                            &alo_dock::places::WhatIsHere::TheComposer,
+                        )
+                        .expect("composer");
+                        assert!(field.contains_rect(target));
+                        assert!(target.loc.x + target.size.w < field.loc.x + field.size.w);
+                    }
                     assert!(
                         mark.pixels
                             .iter()

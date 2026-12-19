@@ -111,10 +111,8 @@ pub enum WhatIsHere {
 impl WhatIsHere {
     /// How far across the bar this takes.
     ///
-    /// **Four widths and not one**, which is why [`APlace::across`] has always
-    /// been a field rather than a constant: an application's target, the
-    /// composer, the word *Show all* and a hairline are four different things
-    /// and only one of them is a square.
+    /// The grid shares the applications' square target. The field
+    /// and the divider have their own widths.
     #[must_use]
     pub const fn across(&self) -> u32 {
         match self {
@@ -255,6 +253,10 @@ impl Places {
             });
             *at = at.saturating_add(across).saturating_add(GAP);
         };
+        // Keep the overview anchored before pins, even as running apps change.
+        if edge == crate::Edge::Bottom {
+            put(WhatIsHere::ShowAll, &mut from_the_start);
+        }
         for one in showing {
             // **The row says which kind it is and this follows it.** Working
             // the kind out here from anything else — a name, a position, a flag
@@ -276,20 +278,10 @@ impl Places {
                 &mut from_the_start,
             );
         }
-        // **Then the rule, the field and the commands, in the measured order.**
-        // `348:23840` and `348:23874` both end: `Apps / commands divider`, the
-        // composer, `Open History`, `More apps and canvas options`. The bottom
-        // Dock has no rule and puts *Show all* where History is — ADR 0101's
-        // *keep the distinct edge layouts*, with its *preserve the bottom
-        // Dock's composer and system actions*.
-        //
-        // **`More` is last and always there**, in both states of both families.
-        if edge == crate::Edge::Bottom {
-            put(WhatIsHere::TheComposer, &mut from_the_start);
-            put(WhatIsHere::ShowAll, &mut from_the_start);
-        } else {
-            put(WhatIsHere::TheDivider, &mut from_the_start);
-            put(WhatIsHere::TheComposer, &mut from_the_start);
+        // A non-interactive rule separates apps from the command field.
+        put(WhatIsHere::TheDivider, &mut from_the_start);
+        put(WhatIsHere::TheComposer, &mut from_the_start);
+        if edge != crate::Edge::Bottom {
             put(WhatIsHere::History, &mut from_the_start);
         }
         put(WhatIsHere::TheOverflow, &mut from_the_start);
@@ -564,8 +556,7 @@ mod tests {
 
         let places = Places::of(&fitted, Edge::Bottom);
         assert_eq!(applications(&places).len(), 2);
-        // **Last on the bar**, after the composer and *Show all* — measured in
-        // both states of both Dock families on 2026-10-11.
+        // The overflow control follows the composer even when pins overflow.
         let control = place(&places, places.how_many() - 1);
         assert!(control.is_the_overflow());
         assert_eq!(control.app(), None, "the control is not an application");
@@ -584,10 +575,12 @@ mod tests {
             "the control is not one gap after the slot before it"
         );
 
-        // And the two before it really are the applications, so this cannot
-        // pass by everything being a control.
-        assert_eq!(place(&places, 0).app().map(AppId::name), Some("Docs"));
-        assert_eq!(place(&places, 1).app().map(AppId::name), Some("Browser"));
+        assert_eq!(place(&places, 0).what(), &WhatIsHere::ShowAll);
+        assert_eq!(place(&places, 1).app().map(AppId::name), Some("Docs"));
+        assert_eq!(place(&places, 2).app().map(AppId::name), Some("Browser"));
+        assert_eq!(place(&places, 3).what(), &WhatIsHere::TheDivider);
+        assert_eq!(place(&places, 4).what(), &WhatIsHere::TheComposer);
+        assert_eq!(places.how_many(), 6);
     }
 
     /// **The control is there whether or not anything has overflowed.**
@@ -631,7 +624,7 @@ mod tests {
         let fitted = crate::fit(showing(&["Docs", "Browser", "Blender", "Mail"]), 3);
         let places = Places::of(&fitted, Edge::Bottom);
 
-        let last_application = place(&places, 1);
+        let last_application = place(&places, 2);
         let control = place(&places, places.how_many() - 1);
 
         let on_the_control = control.from_the_start() + control.across() / 2;
