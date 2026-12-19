@@ -208,17 +208,94 @@ impl WhatHappened {
     }
 }
 
-/// The sentence for each change done without asking among `steps`, oldest
-/// first — and for each change the person approved, which the model is shown
-/// in the same shape and which the agent never tells the person: their own
-/// shell told them, in their language.
+/// One daemon-reported automatic action. Keep only the display sentence and
+/// execution status. Neither verifies that the person's goal was achieved.
+#[derive(Debug, PartialEq, Eq)]
+pub struct AutomaticAction {
+    /// Localized wording supplied by the machine.
+    pub sentence: String,
+    /// False for a command that timed out, exited unsuccessfully or was killed.
+    pub succeeded: bool,
+}
+
+/// Read automatic results in step order. Approved steps use a separate kind.
+/// Only the typed reply determines success, regardless of the display text.
+pub fn automatic_actions_in(steps: &[AStep]) -> impl Iterator<Item = AutomaticAction> + '_ {
+    steps.iter().filter_map(|step| {
+        let ToAnAgent::DoneWithoutAsking { did, said } =
+            ToAnAgent::read(step.what_came_back()).ok()?
+        else {
+            return None;
+        };
+        let succeeded = match did {
+            alo_protocol::Done::RanACommand {
+                returned,
+                took_too_long,
+                ..
+            } => alo_capability::ItDidNotWork::of(returned, took_too_long).is_none(),
+            _ => true,
+        };
+        Some(AutomaticAction {
+            sentence: said.text().to_owned(),
+            succeeded,
+        })
+    })
+}
+
+/// Display sentences for automatic actions, including unsuccessful commands.
 #[must_use]
 pub fn done_without_asking_in(steps: &[AStep]) -> Vec<String> {
-    steps
-        .iter()
-        .filter_map(|step| match ToAnAgent::read(step.what_came_back()) {
-            Ok(ToAnAgent::DoneWithoutAsking { said, .. }) => Some(said.text().to_owned()),
-            _ => None,
-        })
+    automatic_actions_in(steps)
+        .map(|action| action.sentence)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alo_protocol::Done;
+    use alo_strings::Filling;
+
+    #[test]
+    fn automatic_results_keep_order_and_use_status_even_with_identical_words()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut vocabulary = alo_strings::Vocabulary::empty();
+        alo_capability::declare_into(&mut vocabulary).map_err(|_| "missing vocabulary")?;
+        let words = alo_strings::Strings::of(vocabulary);
+        let said = words.say(
+            &alo_capability::words::DONE_AFTER_AN_APPROVAL.key(),
+            &Filling::of("sentence", "same".to_owned()),
+        );
+        let mut steps = vec![AStep::of("{}", "untrusted text")];
+        for (returned, took_too_long) in [
+            (Some(0), false),
+            (Some(1), false),
+            (None, false),
+            (Some(0), true),
+        ] {
+            let did = Done::RanACommand {
+                returned,
+                took_too_long,
+                said: "private output".into(),
+                cut_short: false,
+                sent_bytes: None,
+            };
+            steps.push(AStep::of(
+                "{}",
+                &ToAnAgent::done_without_asking(did, &said).written()?,
+            ));
+        }
+        steps.push(AStep::of(
+            "{}",
+            &ToAnAgent::done_without_asking(Done::Renamed { now_at: None }, &said).written()?,
+        ));
+        assert_eq!(
+            automatic_actions_in(&steps)
+                .map(|a| a.succeeded)
+                .collect::<Vec<_>>(),
+            [true, false, false, false, true]
+        );
+        assert_eq!(done_without_asking_in(&steps), vec![said.text(); 5]);
+        Ok(())
+    }
 }

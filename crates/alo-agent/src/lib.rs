@@ -62,5 +62,7 @@ pub use the_door::{NotAnswered, TheDoor};
 pub use the_person_may_stop::ThePersonMayStop;
 pub use waiting_for_an_application::{TheGrant, the_persons_grant};
 pub use waiting_for_the_answer::{TheAnswer, the_persons_answer};
-pub use what_happened::{WhatHappened, done_without_asking_in};
+pub use what_happened::{
+    AutomaticAction, WhatHappened, automatic_actions_in, done_without_asking_in,
+};
 pub use what_the_person_sent::{WhatThePersonSent, read_what_the_person_sent};

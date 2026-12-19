@@ -271,10 +271,9 @@ fn run() -> Result<ExitCode, String> {
                 Some(steps) => {
                     eprintln!("alo-agent: the person answered, and the turn goes on");
                     // **The answer is never told to the person from here**: it is
-                    // shown to the model in the shape of a change done without
-                    // asking, and their own shell already told them, in their
-                    // language, what it did.
-                    told_already = alo_agent::done_without_asking_in(&steps).len();
+                    // shown separately to the model. Skip only automatic actions
+                    // already displayed before this continuation.
+                    told_already = alo_agent::automatic_actions_in(&steps).count();
                     after = steps;
                 }
                 None => {
@@ -423,8 +422,8 @@ fn said(happened: &WhatHappened, told_already: usize) -> ExitCode {
 /// on the output the person's window shows, worded by the machine in their
 /// language. Never read as a change waiting, whatever the sentence holds.
 fn tell_what_was_done(happened: &WhatHappened, told_already: usize) {
-    for done in happened.done_without_asking().iter().skip(told_already) {
-        say(done);
+    for done in alo_agent::automatic_actions_in(happened.after()).skip(told_already) {
+        say(&done.sentence);
     }
 }
 
