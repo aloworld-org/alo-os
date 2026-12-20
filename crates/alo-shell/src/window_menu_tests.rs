@@ -23,12 +23,12 @@ fn notes() -> WindowEdge {
 #[test]
 fn the_panel_opens_where_the_design_draws_it() {
     let menu = the_menu_of(&notes(), HowTheWindowIs::default(), roomy()).expect("a panel");
-    assert_eq!(menu.panel.loc, Point::from((802, 322)));
-    assert_eq!(menu.panel.size.w, 348);
-    assert_eq!(menu.heading, Point::from((802 + 22, 322 + 20)));
+    assert_eq!(menu.panel.loc, Point::from((898, 322)));
+    assert_eq!(menu.panel.size.w, 252);
+    assert_eq!(menu.heading, Point::from((898 + 12, 322 + 20)));
     assert_eq!(
         menu.divider,
-        Rectangle::new(Point::from((824, 482)), Size::from((304, 1)))
+        Rectangle::new(Point::from((910, 418)), Size::from((228, 1)))
     );
 }
 
@@ -49,8 +49,8 @@ fn only_what_works_is_in_the_panel_and_nothing_is_on_it_twice() {
     );
 }
 
-/// **The three pictures are 94 square from (22, 50), 10 apart** — Left,
-/// Maximise, Right — and Full screen a 304 × 40 row at (22, 172).
+/// **The three pictures are 72 square from (12, 12), 6 apart** — Left,
+/// Maximise, Right — and Full screen a 228 × 44 row at (12, 104).
 #[test]
 fn the_choices_are_where_the_design_measures_them() {
     let menu = the_menu_of(&notes(), HowTheWindowIs::default(), roomy()).expect("a panel");
@@ -58,13 +58,13 @@ fn the_choices_are_where_the_design_measures_them() {
     assert_eq!(
         rows,
         vec![
-            Rectangle::new(Point::from((824, 372)), Size::from((94, 94))),
-            Rectangle::new(Point::from((928, 372)), Size::from((94, 94))),
-            Rectangle::new(Point::from((1032, 372)), Size::from((94, 94))),
-            Rectangle::new(Point::from((824, 494)), Size::from((304, 40))),
+            Rectangle::new(Point::from((910, 334)), Size::from((72, 72))),
+            Rectangle::new(Point::from((988, 334)), Size::from((72, 72))),
+            Rectangle::new(Point::from((1066, 334)), Size::from((72, 72))),
+            Rectangle::new(Point::from((910, 426)), Size::from((228, 44))),
         ]
     );
-    assert_eq!(menu.panel.size.h, 172 + 40 + 20);
+    assert_eq!(menu.panel.size.h, 104 + 44 + 12);
 }
 
 /// **The words follow the window**: Restore while maximised, Exit full screen
@@ -126,31 +126,31 @@ fn the_panel_is_moved_onto_the_display_rather_than_cut() {
 fn a_point_finds_the_choice_drawn_under_it() {
     let menu = the_menu_of(&notes(), HowTheWindowIs::default(), roomy()).expect("a panel");
     assert_eq!(
-        menu.what_is_under(Point::from((830, 380)))
+        menu.what_is_under(Point::from((920, 380)))
             .map(|it| it.does),
         Some(WhatARowDoes::Left)
     );
     assert_eq!(
-        menu.what_is_under(Point::from((935, 380)))
+        menu.what_is_under(Point::from((1000, 380)))
             .map(|it| it.does),
         Some(WhatARowDoes::Maximise)
     );
     assert_eq!(
-        menu.what_is_under(Point::from((1040, 380)))
+        menu.what_is_under(Point::from((1080, 380)))
             .map(|it| it.does),
         Some(WhatARowDoes::Right)
     );
     assert_eq!(
-        menu.what_is_under(Point::from((923, 380))),
+        menu.what_is_under(Point::from((984, 380))),
         None,
         "the gap between two pictures is neither"
     );
     assert_eq!(
-        menu.what_is_under(Point::from((860, 500)))
+        menu.what_is_under(Point::from((930, 440)))
             .map(|it| it.does),
         Some(WhatARowDoes::FullScreen)
     );
-    assert_eq!(menu.what_is_under(Point::from((805, 330))), None);
+    assert_eq!(menu.what_is_under(Point::from((905, 330))), None);
 }
 
 /// **Help with this window is there only while alo may be asked**: never
@@ -167,7 +167,7 @@ fn help_with_this_window_is_there_only_while_alo_may_be_asked() {
         "alo was offered while it may not be asked"
     );
     assert_eq!(without.before_alo, None);
-    assert_eq!(without.panel.size.h, 172 + 40 + 20);
+    assert_eq!(without.panel.size.h, 104 + 44 + 12);
 
     let how = HowTheWindowIs {
         alo_may_help: true,
@@ -179,21 +179,21 @@ fn help_with_this_window_is_there_only_while_alo_may_be_asked() {
     assert_eq!(
         with.before_alo,
         Some(Rectangle::new(
-            Point::from((824, 322 + 223)),
-            Size::from((304, 1))
+            Point::from((910, 322 + 156)),
+            Size::from((228, 1))
         ))
     );
     assert_eq!(
         help.row,
-        Rectangle::new(Point::from((824, 322 + 240)), Size::from((304, 52)))
+        Rectangle::new(Point::from((910, 322 + 172)), Size::from((228, 46)))
     );
-    assert_eq!(with.panel.size.h, 240 + 52 + 20);
+    assert_eq!(with.panel.size.h, 172 + 46 + 12);
     assert!(
         with.panel.size.h <= 360,
         "the panel no longer fits the smallest display"
     );
     assert_eq!(
-        with.what_is_under(Point::from((860, 322 + 260)))
+        with.what_is_under(Point::from((930, 322 + 190)))
             .map(|it| it.does),
         Some(WhatARowDoes::HelpWithThisWindow)
     );
@@ -219,7 +219,7 @@ fn a_panel_without_full_screen_ends_under_its_pictures() {
             WhatARowDoes::Right
         ]
     );
-    assert_eq!(menu.panel.size.h, 50 + 94 + 20);
+    assert_eq!(menu.panel.size.h, 12 + 72 + 12);
     assert_eq!(
         menu.divider.size,
         Size::from((0, 0)),
@@ -268,7 +268,7 @@ fn canvas_choices_have_distinct_targets_and_collapse_on_short_displays() {
             row.does
         );
     }
-    let short = the_menu_of(&notes(), how, (360, 360).into()).expect("compact");
+    let short = the_menu_of(&notes(), how, (360, 240).into()).expect("compact");
     assert_eq!(short.rows.iter().filter(extra).count(), 0);
 }
 
@@ -285,7 +285,7 @@ fn canvas_panel_clears_the_app_and_keeps_ask_reachable() {
         Decorations::TheShellDraws,
         Decorations::TheApplicationDraws(ItsOwnButtons::NOT_KNOWN),
     ] {
-        for (x, y, w, expected_x) in [(400, 216, 352, 760), (800, 600, 352, 444)] {
+        for (x, y, w, expected_x) in [(400, 216, 352, 760), (800, 600, 352, 540)] {
             let client = Rectangle::new((x, y).into(), (w, 240).into());
             let edge = edge_of(client, style, true, output);
             let menu = the_menu_of(&edge, how, output).expect("panel");

@@ -11,56 +11,56 @@ use smithay::utils::{Logical, Point, Rectangle, Size};
 use crate::window_edge::{OnTheEdge, WindowEdge};
 
 /// How wide the panel is. `11:51`.
-pub const THE_PANEL_IS_WIDE: i32 = 348;
+pub const THE_PANEL_IS_WIDE: i32 = 252;
 
 /// How far below the band the panel opens: `11:51` at `y = 132` in the canvas
 /// under a window at `y = 70` with a 54-tall band — `132 − 70 − 54`.
 pub const BELOW_THE_BAND: i32 = 8;
 
 /// The panel's inset on every side its contents are measured from: the
-/// heading, the pictures, the divider and the rows all start at `x = 22`.
-pub const THE_INSET: i32 = 22;
+/// heading, the pictures, the divider and the rows all start at the same inset.
+pub const THE_INSET: i32 = 12;
 
 /// Where the heading *Window* sits down the panel. `11:52`.
 pub const THE_HEADING_SITS_AT: i32 = 20;
 
 /// Where the row of placement pictures starts down the panel. `11:54`.
-pub const THE_PICTURES_START_AT: i32 = 50;
+pub const THE_PICTURES_START_AT: i32 = 12;
 
 /// How big one placement picture is. `11:55`.
-pub const A_PICTURE_IS: i32 = 94;
+pub const A_PICTURE_IS: i32 = 72;
 
 /// Height of one icon target in the four-row layout.
-const GRID_HEIGHT: i32 = 74;
+const GRID_HEIGHT: i32 = 50;
 
-/// The gap between placement pictures: `11:55` at 22, `11:59` at 126.
-pub const BETWEEN_PICTURES: i32 = 10;
+/// The gap between placement targets.
+pub const BETWEEN_PICTURES: i32 = 6;
 
 /// Where the divider under the pictures is. `11:67`.
-pub const THE_DIVIDER_IS_AT: i32 = 160;
+pub const THE_DIVIDER_IS_AT: i32 = 96;
 
 /// How wide the divider and every row are: `11:67` and `11:68`.
-pub const A_ROW_IS_WIDE: i32 = 304;
+pub const A_ROW_IS_WIDE: i32 = THE_PANEL_IS_WIDE - 2 * THE_INSET;
 
 /// Where the first row under the divider starts. `11:68`.
-pub const THE_ROWS_START_AT: i32 = 172;
+pub const THE_ROWS_START_AT: i32 = 104;
 
 /// How tall a row is. `11:68`.
-pub const A_ROW_IS_TALL: i32 = 40;
+pub const A_ROW_IS_TALL: i32 = 44;
 
 /// What is left below the last thing drawn: `11:80` ends at 377 in a 397-tall
 /// panel.
-pub const BELOW_THE_LAST: i32 = 20;
+pub const BELOW_THE_LAST: i32 = 12;
 
 /// How far below the row above it the divider before alo is: `11:75` at 267
 /// under *Move to…*, which ends at `216 + 40`.
-pub const BEFORE_THE_DIVIDER_TO_ALO: i32 = 11;
+pub const BEFORE_THE_DIVIDER_TO_ALO: i32 = 8;
 
 /// How far below that divider *Help with this window* starts: `11:76` at 284.
-pub const AFTER_THE_DIVIDER_TO_ALO: i32 = 17;
+pub const AFTER_THE_DIVIDER_TO_ALO: i32 = 16;
 
 /// How tall *Help with this window* is. `11:76`.
-pub const THE_ALO_ROW_IS_TALL: i32 = 52;
+pub const THE_ALO_ROW_IS_TALL: i32 = 46;
 
 /// The choice the keyboard lands on when a key opens the panel: the first, as
 /// the pictures and rows are laid out in [`the_menu_of`].

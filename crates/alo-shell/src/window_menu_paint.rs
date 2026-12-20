@@ -67,18 +67,17 @@ const A_PICTURES_CORNER: f32 = 10.0;
 /// A row's corner. `11:68`.
 const A_ROWS_CORNER: f32 = 7.0;
 /// *Help with this window*'s corner. `11:76`.
-const ALOS_ROWS_CORNER: f32 = 26.0;
+const ALOS_ROWS_CORNER: f32 = 23.0;
 /// The shadow: how far down, how soft, how strong. `11:51`'s effect.
-const THE_SHADOW: (f32, f32, f32) = (16.0, 40.0, 0.10);
-/// The outline inside a placement picture: where, and how big. `11:56`.
-const THE_OUTLINE: (i32, i32, i32, i32) = (24, 16, 46, 30);
-/// The placement inside that outline: Maximise `11:61`, 38 × 22 at (4, 4);
-/// Left `11:57`, 18 × 22 at (4, 4); Right 18 × 22 at (24, 4).
+const THE_SHADOW: (f32, f32, f32) = (8.0, 24.0, 0.08);
+/// The same centered monitor outline for halves, thirds and quarters.
+const THE_OUTLINE: (i32, i32) = (36, 24);
+/// Three units of clearance on all four sides.
 const fn the_placement(does: WhatARowDoes) -> (i32, i32, i32, i32) {
     match does {
-        WhatARowDoes::Left => (4, 4, 18, 22),
-        WhatARowDoes::Right => (24, 4, 18, 22),
-        _ => (4, 4, 38, 22),
+        WhatARowDoes::Left => (3, 3, 14, 18),
+        WhatARowDoes::Right => (19, 3, 14, 18),
+        _ => (3, 3, 30, 18),
     }
 }
 /// The full-screen icon, read once.
@@ -145,9 +144,9 @@ pub(crate) fn the_panel_drawn(
                 row.row, row.does, held, scale, fraction,
             ));
         } else if matches!(row.does, WhatARowDoes::Tile(_) | WhatARowDoes::FitAll) {
-            let x = row.row.loc.x + (row.row.size.w - 46) / 2;
-            let y = row.row.loc.y + (row.row.size.h - 30) / 2;
-            let outline = Rectangle::new((x, y).into(), (46, 30).into());
+            let x = row.row.loc.x + (row.row.size.w - THE_OUTLINE.0) / 2;
+            let y = row.row.loc.y + (row.row.size.h - THE_OUTLINE.1) / 2;
+            let outline = Rectangle::new((x, y).into(), THE_OUTLINE.into());
             rasters.extend(a_ring_of(
                 in_pixels(outline, scale),
                 as_f32(3.0 * fraction),
@@ -155,7 +154,7 @@ pub(crate) fn the_panel_drawn(
                 MUTED,
             ));
             let mut draw_part = |dx, dy, w, h| {
-                let part = Rectangle::new((x + 4 + dx, y + 4 + dy).into(), (w, h).into());
+                let part = Rectangle::new((x + 3 + dx, y + 3 + dy).into(), (w, h).into());
                 rasters.extend(a_rounded_fill(
                     in_pixels(part, scale),
                     as_f32(fraction),
@@ -165,15 +164,15 @@ pub(crate) fn the_panel_drawn(
             if let WhatARowDoes::Tile(tile) = row.does {
                 let (col, line, cols, lines) = tile.grid();
                 draw_part(
-                    col * (38 / cols),
-                    line * (22 / lines),
-                    38 / cols,
-                    22 / lines,
+                    col * (30 / cols),
+                    line * (18 / lines),
+                    30 / cols,
+                    18 / lines,
                 );
             } else {
-                draw_part(0, 0, 18, 22);
-                draw_part(20, 0, 18, 10);
-                draw_part(20, 12, 18, 10);
+                draw_part(0, 0, 14, 18);
+                draw_part(16, 0, 14, 8);
+                draw_part(16, 10, 14, 8);
             }
         } else if matches!(row.does,WhatARowDoes::FullScreen|WhatARowDoes::ExitFullScreen)
             // The word *alo* stands where the other rows have a mark.
@@ -181,11 +180,11 @@ pub(crate) fn the_panel_drawn(
         {
             let at = Rectangle::new(
                 (
-                    row.row.loc.x + (row.row.size.w - 28) / 2,
-                    row.row.loc.y + (row.row.size.h - 28) / 2,
+                    row.row.loc.x + (row.row.size.w - 22) / 2,
+                    row.row.loc.y + (row.row.size.h - 22) / 2,
                 )
                     .into(),
-                (28, 28).into(),
+                (22, 22).into(),
             );
             rasters.extend(a_mark(in_pixels(at, scale), mark, INK));
         }
@@ -237,7 +236,11 @@ pub(crate) fn the_panel_drawn(
         .iter()
         .find(|row| row.does == WhatARowDoes::HelpWithThisWindow)
     {
-        let label = row.does.its_own_word().says();
+        // Keep the full contextual name in the accessibility tree.
+        let label = match row.does.its_own_word().says() {
+            "Ask about this window…" => "Ask alo…",
+            translated => translated,
+        };
         let held = in_hand == Some(row.does);
         let (caret, typed_words) = crate::window_field_paint::the_field_drawn(
             fonts,
@@ -337,11 +340,11 @@ fn the_placement_picture(
 ) -> Vec<Washed> {
     let outline = Rectangle::<i32, Logical>::new(
         (
-            picture.loc.x + (picture.size.w - THE_OUTLINE.2) / 2,
-            picture.loc.y + (picture.size.h - THE_OUTLINE.3) / 2,
+            picture.loc.x + (picture.size.w - THE_OUTLINE.0) / 2,
+            picture.loc.y + (picture.size.h - THE_OUTLINE.1) / 2,
         )
             .into(),
-        (THE_OUTLINE.2, THE_OUTLINE.3).into(),
+        (THE_OUTLINE.0, THE_OUTLINE.1).into(),
     );
     let (x, y, w, h) = the_placement(does);
     let placement = Rectangle::<i32, Logical>::new(
