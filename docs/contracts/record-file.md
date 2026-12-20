@@ -506,3 +506,19 @@ taken out of, whatever else went wrong.
 
 What this contract fixes is the file itself, so that whatever writes it and
 whatever reads it later cannot disagree about what it is.
+
+## Pending daemon actions
+
+For each authorized install or file-open with an attempt identity, the daemon
+exclusively creates a private sibling of the record before entering the execution
+boundary. Its suffix is `.pending-<task>-<step>-<attempt>`. The task is 32
+lowercase hexadecimal digits in byte order. Step and attempt are unsigned decimal
+numbers. The only contents are `v1 install` or `v1 open-file` and a newline.
+The daemon syncs both file and parent directory before proceeding. Failure
+closes the turn. Existing records and their readers keep the same format.
+
+A marker alone establishes no outcome or authority. A crash can leave a partial
+marker, an intact marker without a result, or a marker beside a synced result.
+The writer removes the marker only after saving the matching result, then syncs
+the directory. Never replay from a marker. The record's retention pass does
+not process these files. Restart reconciliation is still pending.

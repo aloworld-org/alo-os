@@ -40,6 +40,22 @@ use alo_record::{Entry, Record};
 /// thing that keeps it is the thing that can answer questions about it
 /// afterwards.
 pub trait Kept {
+    /// Reserve storage before an identified action can run. Only an explicitly
+    /// in-memory test record may omit the disk handle.
+    ///
+    /// # Errors
+    /// Storage without write-ahead support fails closed for identified actions.
+    fn begin_action(
+        &mut self,
+        _id: alo_record::ActionAttempt,
+        _kind: alo_keeping::ActionKind,
+    ) -> Result<Option<alo_keeping::PendingAction>, NotKept> {
+        Err(NotKept::NotAddedTo {
+            path: String::new(),
+            why: "durable intent unavailable".to_owned(),
+        })
+    }
+
     /// Write one thing that happened down.
     ///
     /// # Errors
@@ -81,6 +97,14 @@ pub trait Kept {
 /// implementation is for asking what a turn would write rather than for keeping
 /// it.
 impl Kept for Record {
+    fn begin_action(
+        &mut self,
+        _id: alo_record::ActionAttempt,
+        _kind: alo_keeping::ActionKind,
+    ) -> Result<Option<alo_keeping::PendingAction>, NotKept> {
+        Ok(None)
+    }
+
     fn keep(&mut self, entry: Entry) -> Result<(), NotKept> {
         Record::keep(self, entry);
         Ok(())
@@ -99,6 +123,14 @@ impl Kept for Record {
 /// is `alo_keeping::Writing::prune`, reached through [`crate::Shortening`],
 /// which is the larger trait a machine holds and the one a turn is never handed.
 impl Kept for Writing {
+    fn begin_action(
+        &mut self,
+        id: alo_record::ActionAttempt,
+        kind: alo_keeping::ActionKind,
+    ) -> Result<Option<alo_keeping::PendingAction>, NotKept> {
+        Writing::begin_action(self, id, kind).map(Some)
+    }
+
     fn keep(&mut self, entry: Entry) -> Result<(), NotKept> {
         Writing::keep(self, &entry)
     }

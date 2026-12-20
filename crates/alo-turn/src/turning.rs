@@ -178,13 +178,15 @@ impl<'a, 'm> Turning<'a, 'm> {
 
     /// Reserve an identity after authorization and before crossing the boundary.
     /// Refuse to wrap the step counter or silently revert to legacy records.
-    fn take_attempt(&mut self, verb: &str) -> Result<Option<alo_record::ActionAttempt>, NotDone> {
-        if !matches!(
-            verb,
-            alo_software::INSTALL_APPLICATION | alo_applications::OPEN_FILE_IN_APPLICATION
-        ) {
-            return Ok(None);
-        }
+    fn take_attempt(
+        &mut self,
+        verb: &str,
+    ) -> Result<Option<(alo_record::ActionAttempt, alo_keeping::ActionKind)>, NotDone> {
+        let kind = match verb {
+            alo_software::INSTALL_APPLICATION => alo_keeping::ActionKind::Install,
+            alo_applications::OPEN_FILE_IN_APPLICATION => alo_keeping::ActionKind::OpenFile,
+            _ => return Ok(None),
+        };
         let Some(next) = &mut self.next_attempt else {
             return Ok(None);
         };
@@ -194,7 +196,7 @@ impl<'a, 'm> Turning<'a, 'm> {
             return Err(NotDone::TurnClosed);
         };
         next.step = step;
-        Ok(Some(current))
+        Ok(Some((current, kind)))
     }
 
     /// Begin a turn from what an invocation offered.
@@ -482,10 +484,18 @@ impl<'a, 'm> Turning<'a, 'm> {
         // publication — so the record never offers *Put back* beside a folder
         // already on the internet (ADR 0110 §2), whatever a caller kept.
         let attempt = self.take_attempt(authorised.verb())?;
+        let pending = if let Some((identity, kind)) = attempt {
+            self.machine
+                .kept()
+                .begin_action(identity, kind)
+                .inspect_err(|_| self.closed = true)?
+        } else {
+            None
+        };
         let changes_here = !alo_publishing::changes_nothing_on_this_computer(authorised.verb());
         let (entry, outcome) = self.inside_a_boundary(authorised, grants, now);
         let entry = match attempt {
-            Some(identity) => entry.for_attempt(identity),
+            Some((identity, _)) => entry.for_attempt(identity),
             None => entry,
         };
         // **What ran carries the place kept before it**; a refusal at the
@@ -496,6 +506,10 @@ impl<'a, 'm> Turning<'a, 'm> {
         };
         let entry = self.as_the_level_was(entry, grants);
         self.writing_down(entry)?;
+        // A failed result write or unwinding leaves the marker for recovery.
+        if let Some(marker) = pending {
+            marker.recorded().inspect_err(|_| self.closed = true)?;
+        }
         outcome
     }
 
