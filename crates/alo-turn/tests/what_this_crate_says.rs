@@ -1,9 +1,7 @@
 //! What this crate says, against the vocabulary the code actually uses.
 //!
-//! There are five sentences — two about the turn, three about a verb from
-//! another machine — so this file is mostly about the other side of the
-//! bargain: that everything *else* a turn hands a person is somebody else's
-//! string, read out of the one vocabulary a shell has.
+//! Check the turn's own sentences and the messages it borrows from other
+//! crates against the vocabulary a shell uses.
 //!
 //! Finnish, because the sentence is a statement about something that has
 //! already happened and Finnish builds it with cases rather than with the word
@@ -25,11 +23,23 @@ fn not_bounded() -> NotDone {
     ))
 }
 
-/// Finnish, and this crate's five strings in it.
+/// Finnish, and this crate's strings in it.
 fn in_finnish() -> Strings {
     let vocabulary = turn_words().expect("this crate's own words");
     let finnish = Language::written("fi").expect("a language");
     let translation = Translation::into_language(finnish.clone())
+        .says(
+            Key::named("turn.install-present").expect("a key"),
+            "asennusohjelma suoritettiin ja pyydetty sovellus näkyi asennettujen sovellusten luettelossa",
+        )
+        .says(
+            Key::named("turn.install-missing").expect("a key"),
+            "asennusohjelma suoritettiin, mutta pyydetty sovellus puuttui asennettujen sovellusten luettelosta",
+        )
+        .says(
+            Key::named("turn.install-unknown").expect("a key"),
+            "asennusohjelma suoritettiin, mutta en voinut tarkistaa, onko sovellus asennettu",
+        )
         .says(
             Key::named("turn.closed").expect("a key"),
             "tämä vuoro pysäytettiin, koska sen tapahtumia ei voitu kirjata muistiin",
@@ -111,6 +121,22 @@ fn a_turn_that_could_not_be_bounded_says_so_in_the_persons_own_language() {
         NotDone::TurnClosed.said(&strings).text(),
         said.text(),
         "a turn that stopped and a turn that was never bounded say the same thing"
+    );
+}
+
+/// An unavailable inventory does not prove the requested app was missing.
+#[test]
+fn a_missing_app_and_an_unavailable_inventory_stay_distinct_in_translation() {
+    let strings = in_finnish();
+    let missing = NotDone::InstallMissing.said(&strings);
+    let unknown = NotDone::InstallUnknown.said(&strings);
+    assert!(
+        missing.is_translated() && missing.text().contains("puuttui"),
+        "{missing}"
+    );
+    assert!(
+        unknown.is_translated() && unknown.text().contains("en voinut tarkistaa"),
+        "{unknown}"
     );
 }
 
