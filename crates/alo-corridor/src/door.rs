@@ -226,6 +226,9 @@ impl AtTheDoor {
             // there* — and the difference between a rule somebody set and a
             // fault in alo OS is for the person who owns the receiving machine
             // to read in its record, not for a pairing to carry.
+            // No local inventory details cross a pairing. A failed check
+            // cannot establish that the other machine has no installation.
+            NotDone::InstallMissing | NotDone::InstallUnknown => Some(Self::MachineCouldNot),
             NotDone::CouldNotInstall(_) | NotDone::CouldNotInstallHere(_) => {
                 Some(Self::NotInstalledThere)
             }
@@ -363,6 +366,9 @@ mod tests {
             )),
             Some(AtTheDoor::TheWrongDoor)
         );
+        for outcome in [NotDone::InstallMissing, NotDone::InstallUnknown] {
+            assert_eq!(AtTheDoor::of(&outcome), Some(AtTheDoor::MachineCouldNot));
+        }
         assert_eq!(AtTheDoor::of(&NotDone::TurnClosed), None);
         assert_eq!(
             AtTheDoor::of(&NotDone::NotRecorded(NotKept::NotAddedTo {
