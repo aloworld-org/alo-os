@@ -1,4 +1,4 @@
-//! The five type styles a task window is written in, and how tall each thing
+//! The type styles a task window is written in, and how tall each thing
 //! said comes out.
 //!
 //! The design names five, all Manrope, measured off its own frames and recorded
@@ -7,9 +7,10 @@
 //! | style | size / line | where |
 //! |---|---|---|
 //! | Heading/Medium | 22 / 30 | the task's title, a popover's title |
-//! | Label/Medium | 14 / 20 | the status, a speaker's name, a control's label |
+//! | Label/Medium | 14 / 20 | the status, a control's label |
 //! | Label/Small | 11 / 16 | the task's kind, a shared-file count |
-//! | Body/Large | 17 / 27 | what a person and alo said |
+//! | Body/Large | 17 / 27 | the reply field |
+//! | Message | 16 / 24 | what a person and alo said |
 //! | Body/Medium | 14 / 22 | an activity line, an approval's detail |
 //!
 //! The headings and labels are SemiBold and the bodies Regular, as the design's
@@ -56,11 +57,13 @@ const REGULAR: Weight = Weight(400);
 pub(crate) enum AStyle {
     /// The task's title, and a popover's. Heading/Medium, 22 / 30.
     Heading,
-    /// The status, a speaker's name, a control's label. Label/Medium, 14 / 20.
+    /// The status, a control's label. Label/Medium, 14 / 20.
     Label,
     /// The task's kind, a shared-file count. Label/Small, 11 / 16.
     SmallLabel,
-    /// What a person and alo said. Body/Large, 17 / 27.
+    /// Sent messages in the conversation.
+    Message,
+    /// The draft in the reply field.
     Body,
     /// An activity line, an approval's detail. Body/Medium, 14 / 22.
     SmallBody,
@@ -79,6 +82,7 @@ impl AStyle {
             Self::Heading => (22.0, 30.0),
             Self::Label => (14.0, 20.0),
             Self::SmallLabel => (11.0, 16.0),
+            Self::Message => (16.0, 24.0),
             Self::Body => (17.0, 27.0),
             Self::SmallBody => (14.0, 22.0),
             Self::Destination => (12.0, 22.0),
@@ -96,7 +100,7 @@ impl AStyle {
     pub(crate) const fn weight(self) -> Weight {
         match self {
             Self::Heading | Self::Label | Self::SmallLabel | Self::AFilesName => ALOS_OWN_WEIGHT,
-            Self::Body | Self::SmallBody | Self::Destination => REGULAR,
+            Self::Message | Self::Body | Self::SmallBody | Self::Destination => REGULAR,
             // Geist Mono Medium, the design's System/Mono.
             Self::WhereAFileIs => Weight(500),
         }
@@ -166,9 +170,9 @@ pub struct TheWordsInATaskWindow<'a> {
     pub files: &'a [String],
     /// How many files are shared, as a sentence.
     pub how_many_files: &'a str,
-    /// Who said a person's message — *You* — drawn above its words.
+    /// Localized speaker name, retained for nonvisual descriptions.
     pub you: &'a str,
-    /// Who said alo's reply — *alo* — drawn above its words in alo's teal.
+    /// Localized assistant name. The window uses the greeting icon.
     pub alo: &'a str,
 }
 
@@ -176,7 +180,7 @@ pub struct TheWordsInATaskWindow<'a> {
 ///
 /// **Which kind it is decides its side, its width and whether it has a
 /// bubble** — `alo_tasks::WhoseBlock` answers that, and a person's own words
-/// are marked three ways so that somebody who cannot tell a bubble from the
+/// are right aligned and drawn inside a bubble so that somebody who cannot tell a bubble from the
 /// surface behind it still knows whose words they are reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WhatWasSaid<'a> {

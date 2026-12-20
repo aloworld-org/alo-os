@@ -415,16 +415,10 @@ fn the_words_are_drawn_and_an_empty_window_draws_none() {
     // plus a label per chip and one per thing said. Written as the sum because
     // the first version of this test said *eleven* from a miscount of the
     // seven, and a magic total cannot say which part of it moved.
-    // And one speaker's label per message: *You* and *alo*, never an account's.
-    let fixed = 7 + 1; // Seven strings and the greeting.
+    let fixed = 7 + 1; // Seven strings and the composer greeting.
     let labels = said
         .iter()
-        .filter(|one| {
-            matches!(
-                one.whose,
-                alo_tasks::WhoseBlock::ThePersons | alo_tasks::WhoseBlock::Alos
-            )
-        })
+        .filter(|one| one.whose == alo_tasks::WhoseBlock::Alos)
         .count();
     assert_eq!(
         spoken.inked.len(),
@@ -499,11 +493,7 @@ fn no_word_is_drawn_outside_the_window() {
 /// The mark that tells whose words they are without relying on colour, checked
 /// where it finally becomes pixels rather than only in the layout's own tests.
 ///
-/// **Only the conversation is given to the window**, so the inked pieces *are*
-/// the blocks. The first version of this test assumed they were the last three
-/// of eleven and compared alo's reply against the activity block, because the
-/// scope note is written after the conversation — an assertion about positions
-/// in a list nobody promised an order for.
+/// Order the greeting and words by their positions on the page.
 #[test]
 fn a_persons_words_are_drawn_further_right_than_alos() {
     let said = what_was_said();
@@ -538,13 +528,18 @@ fn a_persons_words_are_drawn_further_right_than_alos() {
     )
     .expect("the design's size");
 
+    let mut pieces = drawn.inked;
+    pieces.sort_by_key(|one| one.area.loc.y);
     assert_eq!(
-        drawn.inked.len(),
-        said.len(),
-        "with only the conversation given, the inked pieces must be the blocks"
+        pieces.len(),
+        said.len() + 1,
+        "three blocks and one greeting"
     );
-    let request = drawn.inked.first().expect("a request").area.loc.x;
-    let reply = drawn.inked.get(1).expect("a reply").area.loc.x;
+    let request = pieces.first().expect("a request").area.loc.x;
+    let mark = pieces.get(1).expect("a greeting").area;
+    let reply = pieces.get(2).expect("a reply").area.loc.x;
+    assert_eq!(mark.loc.x, reply);
+    assert_eq!((mark.size.w, mark.size.h), (32, 24));
 
     assert!(
         request > reply,
@@ -871,20 +866,12 @@ fn scrolled_back_the_start_of_the_conversation_is_drawn() {
     )
     .expect("the design's size");
     let (top, _) = the_conversations_view(at);
-    // The request, inside its bubble's padding at the top of the view: its
-    // speaker's label first, since 2026-11-20, and its words under the label.
-    let the_request_starts = top + i32::try_from(alo_tasks::measures::INSIDE_A_BLOCK).expect("16");
+    // The request begins immediately inside the top padding.
     let at_the_top = |picture: &TaskPicture| {
         picture
             .inked
             .iter()
-            .find(|one| one.area.loc.y == the_request_starts)
-            .is_some_and(|label| {
-                picture.inked.iter().any(|words| {
-                    words.area.loc.x == label.area.loc.x
-                        && words.area.loc.y >= label.area.loc.y + label.area.size.h
-                })
-            })
+            .any(|one| one.area.loc.y == top + 10 && one.area.loc.x > at.loc.x + 100)
     };
     assert!(
         !at_the_top(&at_the_newest),
@@ -976,11 +963,8 @@ fn the_cards_ink(drawn: &TaskPicture) -> [&crate::painted::Inked; 5] {
 /// How many pieces of ink start level with `action` or below it: the card's own
 /// and what is under it.
 ///
-/// **Counted from the action, not over the whole window**, for the reason the
-/// test of the row's place gives: a taller card scrolls the conversation, and
-/// since each message carries its speaker's label (2026-11-20) the label of the
-/// message at the top of the view is the first thing scrolled out of it, so a
-/// count of everything drawn changed with the scroll and not with the card.
+/// Count from the action because a taller card can scroll earlier
+/// messages out of view.
 fn from_the_action_on(drawn: &TaskPicture, action: &crate::painted::Inked) -> usize {
     drawn
         .inked

@@ -67,7 +67,7 @@ pub const BESIDE_A_ROW: u32 = 32;
 pub const INSIDE_THE_CONVERSATION: u32 = 32;
 
 /// Between one thing said and the next.
-pub const BETWEEN_WHAT_IS_SAID: u32 = 20;
+pub const BETWEEN_WHAT_IS_SAID: u32 = 24;
 
 /// The gap used between controls, chips and most neighbours.
 pub const GAP: u32 = 8;

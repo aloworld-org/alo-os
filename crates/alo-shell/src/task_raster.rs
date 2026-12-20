@@ -131,13 +131,13 @@ pub(crate) struct TaskPicture {
 
 /// Which style one kind of block is written in.
 ///
-/// A person's words and alo's are both Body/Large — **the same size on purpose**,
+/// A person's words and alo's share the Message style — **the same size on purpose**,
 /// because one speaker's words drawn smaller than the other's says whose words
 /// matter. An account of what was done is Body/Medium, which is the design's own
 /// distinction between what was *said* and what was *done*.
 const fn style_of(whose: alo_tasks::WhoseBlock) -> AStyle {
     match whose {
-        alo_tasks::WhoseBlock::ThePersons | alo_tasks::WhoseBlock::Alos => AStyle::Body,
+        alo_tasks::WhoseBlock::ThePersons | alo_tasks::WhoseBlock::Alos => AStyle::Message,
         alo_tasks::WhoseBlock::AnAccount => AStyle::SmallBody,
     }
 }
@@ -155,49 +155,24 @@ const fn ground_of(whose: alo_tasks::WhoseBlock, palette: &TaskPalette) -> [u8; 
     }
 }
 
-/// Who is speaking, written above a message's words.
-#[derive(Debug, Clone, Copy)]
-struct ASpeakersLabel<'a> {
-    /// *You* or *alo*, in the person's language.
-    words: &'a str,
-    /// The style it is written in.
-    style: AStyle,
-    /// Whether it is alo's, which is written in alo's teal.
-    is_alos: bool,
-    /// The room between it and the words under it.
-    under: u32,
+/// Height of the dock greeting above an assistant reply.
+const GREETING_HEIGHT: u32 = 24;
+
+/// Vertical inset of a message. Approval and activity cards keep their own padding.
+const fn vertical_inset(whose: alo_tasks::WhoseBlock) -> u32 {
+    match whose {
+        alo_tasks::WhoseBlock::ThePersons => 10,
+        alo_tasks::WhoseBlock::AnAccount => m::INSIDE_A_BLOCK,
+        alo_tasks::WhoseBlock::Alos => 0,
+    }
 }
 
-/// **The speaker's label each kind of block carries**, measured on the
-/// conversation of `417:27666` (`417:27689`): *You* in Label/Small inside the
-/// person's bubble, 6 above the words; *alo* in Label/Medium, 8 above the
-/// reply, in `accent/default` in every state because it says who is speaking
-/// (`docs/design/the-ask-alo-task-window.md`, *Teal is conditional*). An
-/// account of what was done has a heading of its own and no speaker.
-///
-/// Every kind named with no catch-all, so a new kind of block is a compile
-/// error here rather than a message drawn without its speaker. A label with no
-/// words — a window given none to say — takes no room.
-fn the_speakers_label<'a>(
-    whose: alo_tasks::WhoseBlock,
-    words: &crate::task_text::TheWordsInATaskWindow<'a>,
-) -> Option<ASpeakersLabel<'a>> {
-    let label = match whose {
-        alo_tasks::WhoseBlock::ThePersons => ASpeakersLabel {
-            words: words.you,
-            style: AStyle::SmallLabel,
-            is_alos: false,
-            under: m::UNDER_YOUR_LABEL,
-        },
-        alo_tasks::WhoseBlock::Alos => ASpeakersLabel {
-            words: words.alo,
-            style: AStyle::Label,
-            is_alos: true,
-            under: m::UNDER_ALOS_LABEL,
-        },
-        alo_tasks::WhoseBlock::AnAccount => return None,
-    };
-    (!label.words.is_empty()).then_some(label)
+/// Reserve the same space in measurement and painting.
+const fn above_message(whose: alo_tasks::WhoseBlock) -> u32 {
+    match whose {
+        alo_tasks::WhoseBlock::Alos => GREETING_HEIGHT + m::UNDER_ALOS_LABEL,
+        _ => 0,
+    }
 }
 
 /// The icon a status's pill draws before its words.
@@ -673,54 +648,21 @@ pub(crate) fn furniture(
         what_each_does.push(lines);
         the_texts_heights.push(heights);
     }
-    // **Each message's speaker, measured as its words are**: how wide and how
-    // tall the label comes out at this text size, for its block to make room
-    // above the words and for the label to be written in a box its own size.
-    // [`None`] for an approved card, whose heading says who is asking, and for
-    // an account of what was done.
-    let the_labels: Vec<Option<(ASpeakersLabel<'_>, u32, u32)>> = said
-        .iter()
-        .zip(&the_cards)
-        .map(|(one, card)| {
-            if card.is_some() {
-                return None;
-            }
-            let label = the_speakers_label(one.whose, words)?;
-            let wide = logical(crate::painted_text::how_wide_as(
-                fonts,
-                label.words,
-                label.style.metrics(measure),
-                &label.style.attrs(),
-            )) + 2;
-            let tall = crate::task_text::how_tall(
-                fonts,
-                crate::task_text::ToWrite {
-                    words: label.words,
-                    marks: &[],
-                    style: label.style,
-                    ground: ground_of(one.whose, &palette),
-                    ink: palette.ink,
-                },
-                px(wide),
-                measure,
-            );
-            Some((
-                label,
-                wide,
-                logical(i32::try_from(tall).unwrap_or(i32::MAX)),
-            ))
-        })
-        .collect();
     let (heights, widths): (Vec<_>, Vec<_>) = said
         .iter()
         .zip(&the_cards)
-        .zip(&the_labels)
-        .map(|((one, card), the_label)| {
+        .map(|(one, card)| {
             if let Some(card) = card {
                 return ((one.whose, card.tall()), None);
             }
             let inside = row_is_wide.saturating_sub(m::INSIDE_THE_CONVERSATION * 2);
             let wide = one.whose.how_wide().min(inside);
+            // Break lines at the same cap used for the right-aligned bubble.
+            let wide = if one.whose == alo_tasks::WhoseBlock::ThePersons {
+                wide.min(inside * 3 / 4)
+            } else {
+                wide
+            };
             // A bubble's padding comes off the width its words get, so a
             // request and a reply of the same length wrap differently — which
             // is what the design draws.
@@ -742,21 +684,10 @@ pub(crate) fn furniture(
                 measure,
             );
             let tall = logical(message.height);
-            // Use the widest shaped line, including emphasis, and leave room
-            // for the localized speaker label and fractional pixel rounding.
-            let fitted = (one.whose == alo_tasks::WhoseBlock::ThePersons && one.answers.is_none())
-                .then(|| {
-                    (logical(message.width) + 2).max(the_label.map_or(0, |(_, w, _)| w))
-                        + 2 * m::INSIDE_A_BLOCK
-                });
-            // A bubble is taller than its words by its padding.
-            let tall = if one.whose.is_in_a_bubble() {
-                tall + m::INSIDE_A_BLOCK * 2
-            } else {
-                tall
-            };
-            // **And a message by its speaker's label** and the room under it.
-            let tall = tall + the_label.map_or(0, |(label, _, high)| high + label.under);
+            // Two pixels of slack avoid a second wrap after fractional scaling.
+            let fitted = (one.whose == alo_tasks::WhoseBlock::ThePersons)
+                .then(|| (logical(message.width) + 2 + 2 * m::INSIDE_A_BLOCK).min(wide));
+            let tall = tall + vertical_inset(one.whose) * 2 + above_message(one.whose);
             // **And a card with answers under it, by the choices row and the
             // gap above it**, so the row is inside the card rather than over
             // whatever is said next.
@@ -1056,7 +987,7 @@ pub(crate) fn furniture(
             .min(the_view.1);
         if bottom <= top
             || (block.whose == alo_tasks::WhoseBlock::ThePersons
-                && bottom - top <= m::INSIDE_A_BLOCK + 2)
+                && bottom - top <= vertical_inset(block.whose))
         {
             continue;
         }
@@ -1064,7 +995,7 @@ pub(crate) fn furniture(
         wells.push(AWell {
             at: Rectangle::new((bx, by).into(), (px(block.wide), px(bottom - top)).into()),
             corner: if block.whose == alo_tasks::WhoseBlock::ThePersons {
-                20
+                22
             } else {
                 m::A_BLOCKS_CORNER
             },
@@ -1404,6 +1335,34 @@ pub(crate) fn furniture(
     }
 
     inked.extend(draft_ink);
+    // Clip the monochrome mark to the same viewport as its reply.
+    for block in &placed {
+        if block.whose != alo_tasks::WhoseBlock::Alos {
+            continue;
+        }
+        let top = top_of_the_column + block.from_the_top;
+        if top + GREETING_HEIGHT <= the_view.0 + scrolled || top >= the_view.1 + scrolled {
+            continue;
+        }
+        let (width, height) = (px(32), px(GREETING_HEIGHT));
+        if let Some(pixels) =
+            crate::the_docks_own_icons::greeting(width, height, palette.surface, palette.ink)
+        {
+            let (x, y) = inside(m::INSIDE_THE_CONVERSATION + block.from_the_left, top);
+            let mark = crate::painted_text::Shaped {
+                width_of_box: width,
+                width,
+                height,
+                pixels,
+            };
+            inked.extend(mark.placed_between(
+                x,
+                y - px(scrolled),
+                inside(0, the_view.0).1,
+                inside(0, the_view.1).1,
+            ));
+        }
+    }
     // **The title keeps to its one line, and ends in an ellipsis when it must.**
     // The design's identity is 680 × 54: one Heading line of 30, a gap of 4 and
     // the kind at 16, so a second line has nowhere to go but over the kind —
@@ -1646,14 +1605,13 @@ pub(crate) fn furniture(
         None,
     );
 
-    for ((((((one, block), the_card), rows_shown), its_lines), heights), the_label) in said
+    for (((((one, block), the_card), rows_shown), its_lines), heights) in said
         .iter()
         .zip(&placed)
         .zip(&the_cards)
         .zip(&the_rows_shown)
         .zip(&what_each_does)
         .zip(&the_texts_heights)
-        .zip(&the_labels)
     {
         if !block.is_in_view(scrolled, view) {
             continue;
@@ -1857,7 +1815,8 @@ pub(crate) fn furniture(
         };
         // The block's place in the content; the writer lifts it by how far the
         // view has scrolled and cuts it to the view.
-        let down = top_of_the_column + block.from_the_top + padding;
+        let vertical = vertical_inset(block.whose);
+        let down = top_of_the_column + block.from_the_top + vertical;
         // **The words keep to the space above the answers.** They are centred in
         // the band they are given, so a band that included the row would put
         // the sentence on top of the buttons.
@@ -1866,29 +1825,8 @@ pub(crate) fn furniture(
         } else {
             0
         };
-        // **Who said it, above the words**, at their left and on their ground:
-        // alo's in alo's teal in every state of the window, the person's in
-        // the window's ink. The words then start under it and its room.
         let left = m::INSIDE_THE_CONVERSATION + block.from_the_left + padding;
-        let above = the_label.map_or(0, |(label, _, high)| high + label.under);
-        if let Some((label, wide, high)) = *the_label {
-            write(
-                label.words,
-                &[],
-                label.style,
-                ground_of(block.whose, &palette),
-                if label.is_alos {
-                    palette.alo
-                } else {
-                    palette.ink
-                },
-                left,
-                (down, high),
-                wide.min(block.wide.saturating_sub(padding * 2)),
-                false,
-                Some((scrolled, the_view)),
-            );
-        }
+        let above = above_message(block.whose);
         write(
             one.words,
             one.marks,
@@ -1898,7 +1836,7 @@ pub(crate) fn furniture(
             left,
             (
                 down + above,
-                block.tall.saturating_sub(padding * 2 + below + above),
+                block.tall.saturating_sub(vertical * 2 + below + above),
             ),
             block.wide.saturating_sub(padding * 2),
             false,
@@ -2014,7 +1952,7 @@ mod icons_tests;
 #[path = "task_raster_closing_tests.rs"]
 mod closing_tests;
 
-/// Every message in a conversation, with its speaker's label.
+/// Message alignment, fitted bubbles and the assistant greeting.
 #[cfg(test)]
 #[path = "task_raster_speaker_tests.rs"]
 mod speaker_tests;
