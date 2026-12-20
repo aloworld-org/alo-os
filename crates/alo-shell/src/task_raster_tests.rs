@@ -39,12 +39,15 @@ pub(super) fn two_files() -> Vec<String> {
 /// in exactly as `the_docks_words` hands the Dock's.
 pub(super) fn the_words(files: &[String]) -> crate::task_text::TheWordsInATaskWindow<'_> {
     crate::task_text::TheWordsInATaskWindow {
+        chats: None,
         title: "Prepare the launch presentation",
         kind: "alo task \u{b7} Work",
         status: "alo is working",
         status_is: alo_tasks::TheStatus::AloIsWorking,
         model: "SmolLM2 1.7B",
         destination: "On this computer",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "Reply to alo or change the direction\u{2026}",
         scope_note: "Permissions and model choices apply to this task.",
         files,
@@ -177,24 +180,14 @@ fn the_middle_of_an_empty_window_is_its_surface() {
     );
 }
 
-/// **The reply field is outlined, not filled.**
-///
-/// The design gives it `bg/surface` with a `border/default` hairline, and the
-/// panel behind it is already that colour — so what makes it a field is its
-/// edge.
-///
-/// **This test asserted the opposite until 2026-10-13**, when a picture of a
-/// real draw showed what a cool fill costs: the field read as a grey slab and
-/// the three composer controls, which are `bg/cool` themselves, vanished into
-/// it. The test had encoded the bug, which is why changing the code broke it —
-/// a test can be wrong, and the way to tell is to look at the thing.
+/// The field and controls share a single quiet ground.
 #[test]
-fn the_reply_field_is_outlined_rather_than_filled() {
+fn the_reply_field_has_a_white_interior() {
     let drawn = as_drawn();
     let palette = crate::task_look::TaskPalette::of(a_look()).expect("a palette");
     let rows = alo_tasks::layout::TheRows::of(1040, 800).expect("the design's size");
 
-    // Well inside the field, which must be the window's own surface.
+    // Between the text and the row of icons.
     let inside_it = rows.composer.from_the_top
         + alo_tasks::measures::ABOVE_THE_FIELD
         + alo_tasks::measures::THE_FIELD_IS_TALL / 2;
@@ -205,16 +198,8 @@ fn the_reply_field_is_outlined_rather_than_filled() {
     );
     let [r, g, b, _] = pixel(&drawn, x, y);
 
-    assert_eq!(
-        [r, g, b],
-        palette.surface,
-        "the reply field is filled rather than outlined"
-    );
-    assert_ne!(
-        [r, g, b],
-        palette.cool,
-        "the field is cool, which is what hid the controls that sit on it"
-    );
+    assert_eq!([r, g, b], palette.surface);
+    assert_ne!([r, g, b], palette.cool);
 }
 
 /// **The one button is drawn in the ink colour**, which is the inversion that
@@ -378,12 +363,15 @@ fn the_words_are_drawn_and_an_empty_window_draws_none() {
     let at = Rectangle::new((120, 80).into(), (1040, 800).into());
 
     let nothing = crate::task_text::TheWordsInATaskWindow {
+        chats: None,
         title: "",
         kind: "",
         status: "",
         status_is: alo_tasks::TheStatus::Complete,
         model: "",
         destination: "",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "",
         scope_note: "",
         files: &[],
@@ -429,21 +417,11 @@ fn the_words_are_drawn_and_an_empty_window_draws_none() {
     // plus a label per chip and one per thing said. Written as the sum because
     // the first version of this test said *eleven* from a miscount of the
     // seven, and a magic total cannot say which part of it moved.
-    // And one speaker's label per message: *You* and *alo*, never an account's.
-    let fixed = 7;
-    let labels = said
-        .iter()
-        .filter(|one| {
-            matches!(
-                one.whose,
-                alo_tasks::WhoseBlock::ThePersons | alo_tasks::WhoseBlock::Alos
-            )
-        })
-        .count();
+    let fixed = 7 + 1; // Seven strings and the composer greeting.
     assert_eq!(
         spoken.inked.len(),
-        fixed + files.len() + said.len() + labels,
-        "the window drew {} pieces and {fixed} + {} + {} + {labels} were given to it",
+        fixed + files.len() + said.len(),
+        "the window drew {} pieces and {fixed} + {} + {} were given to it",
         spoken.inked.len(),
         files.len(),
         said.len()
@@ -469,6 +447,7 @@ fn no_word_is_drawn_outside_the_window() {
     let at = Rectangle::new((120, 80).into(), (1040, 800).into());
 
     let long = crate::task_text::TheWordsInATaskWindow {
+        chats: None,
         title: "Prepare the launch presentation and then also summarise every \
                 single one of the attached documents in considerable detail",
         ..the_words(&files)
@@ -513,22 +492,21 @@ fn no_word_is_drawn_outside_the_window() {
 /// The mark that tells whose words they are without relying on colour, checked
 /// where it finally becomes pixels rather than only in the layout's own tests.
 ///
-/// **Only the conversation is given to the window**, so the inked pieces *are*
-/// the blocks. The first version of this test assumed they were the last three
-/// of eleven and compared alo's reply against the activity block, because the
-/// scope note is written after the conversation — an assertion about positions
-/// in a list nobody promised an order for.
+/// Order the words by their positions on the page.
 #[test]
 fn a_persons_words_are_drawn_further_right_than_alos() {
     let said = what_was_said();
     let mut fonts = cosmic_text::FontSystem::new();
     let silent = crate::task_text::TheWordsInATaskWindow {
+        chats: None,
         title: "",
         kind: "",
         status: "",
         status_is: alo_tasks::TheStatus::Complete,
         model: "",
         destination: "",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "",
         scope_note: "",
         files: &[],
@@ -550,14 +528,11 @@ fn a_persons_words_are_drawn_further_right_than_alos() {
     )
     .expect("the design's size");
 
-    assert_eq!(
-        drawn.inked.len(),
-        said.len(),
-        "with only the conversation given, the inked pieces must be the blocks"
-    );
-    let request = drawn.inked.first().expect("a request").area.loc.x;
-    let reply = drawn.inked.get(1).expect("a reply").area.loc.x;
-
+    let mut pieces = drawn.inked;
+    pieces.sort_by_key(|one| one.area.loc.y);
+    assert_eq!(pieces.len(), said.len(), "one text block per message");
+    let request = pieces.first().expect("a request").area.loc.x;
+    let reply = pieces.get(1).expect("a reply").area.loc.x;
     assert!(
         request > reply,
         "a person's request was drawn at x {request} and alo's reply at x \
@@ -793,10 +768,12 @@ fn the_conversations_view(at: Rectangle<i32, smithay::utils::Physical>) -> (i32,
     let inside = |of: u32| i32::try_from(of).expect("a small figure");
     let top = at.loc.y
         + inside(alo_tasks::measures::BORDER)
-        + inside(rows.conversation.from_the_top + alo_tasks::measures::INSIDE_THE_CONVERSATION);
+        + inside(rows.shared_files.from_the_top + alo_tasks::measures::INSIDE_THE_CONVERSATION);
     let tall = rows
         .conversation
         .tall
+        .saturating_add(rows.shared_files.tall)
+        .saturating_add(23) // one-line composer reclaims 23 logical pixels
         .saturating_sub(alo_tasks::measures::INSIDE_THE_CONVERSATION * 2);
     (top, top + inside(tall))
 }
@@ -881,20 +858,12 @@ fn scrolled_back_the_start_of_the_conversation_is_drawn() {
     )
     .expect("the design's size");
     let (top, _) = the_conversations_view(at);
-    // The request, inside its bubble's padding at the top of the view: its
-    // speaker's label first, since 2026-11-20, and its words under the label.
-    let the_request_starts = top + i32::try_from(alo_tasks::measures::INSIDE_A_BLOCK).expect("16");
+    // The request begins immediately inside the top padding.
     let at_the_top = |picture: &TaskPicture| {
         picture
             .inked
             .iter()
-            .find(|one| one.area.loc.y == the_request_starts)
-            .is_some_and(|label| {
-                picture.inked.iter().any(|words| {
-                    words.area.loc.x == label.area.loc.x
-                        && words.area.loc.y >= label.area.loc.y + label.area.size.h
-                })
-            })
+            .any(|one| one.area.loc.y == top + 10 && one.area.loc.x > at.loc.x + 100)
     };
     assert!(
         !at_the_top(&at_the_newest),
@@ -916,6 +885,7 @@ fn a_long_title_keeps_to_one_line_and_ends_in_an_ellipsis() {
     let mut fonts = cosmic_text::FontSystem::new();
     let at = Rectangle::new((120, 80).into(), (1040, 800).into());
     let long = crate::task_text::TheWordsInATaskWindow {
+        chats: None,
         title: "rename /home/alo/Documents/march-invoice.pdf to invoice-march.pdf and then \
                 tell me what else is in that folder",
         ..the_words(&files)
@@ -986,11 +956,8 @@ fn the_cards_ink(drawn: &TaskPicture) -> [&crate::painted::Inked; 5] {
 /// How many pieces of ink start level with `action` or below it: the card's own
 /// and what is under it.
 ///
-/// **Counted from the action, not over the whole window**, for the reason the
-/// test of the row's place gives: a taller card scrolls the conversation, and
-/// since each message carries its speaker's label (2026-11-20) the label of the
-/// message at the top of the view is the first thing scrolled out of it, so a
-/// count of everything drawn changed with the scroll and not with the card.
+/// Count from the action because a taller card can scroll earlier
+/// messages out of view.
 fn from_the_action_on(drawn: &TaskPicture, action: &crate::painted::Inked) -> usize {
     drawn
         .inked
@@ -1234,7 +1201,7 @@ fn the_file_a_change_touches_has_a_row_between_the_action_and_the_answers() {
         64 + 12,
         "the answers did not move down from the action by the row"
     );
-    const COOL: [u8; 3] = [0xEE, 0xF2, 0xF4];
+    const COOL: [u8; 3] = [241; 3];
     assert!(
         where_it_is.pixels.contains(&COOL) && name.pixels.contains(&COOL),
         "the row's words are not on its bg/cool"
@@ -1372,4 +1339,152 @@ fn a_tick_is_drawn_before_each_line() {
         without.panel.pixels, with.panel.pixels,
         "nothing was drawn in the panel for the two lines"
     );
+}
+
+#[test]
+fn the_composer_keeps_its_greeting_and_only_a_distinct_title_gets_a_heading() {
+    use crate::display_scale::DisplayScale;
+    let said = what_was_said();
+    let mut fonts = crate::WindowControlLabels::new()
+        .expect("bundled fonts")
+        .fonts;
+    for percent in [100, 150, 200] {
+        let scale = DisplayScale::of_per_cent(percent);
+        let mut draw = |title| {
+            let mut words = the_words(&[]);
+            words.title = title;
+            furniture(
+                Rectangle::new((0, 0).into(), (scale.px(840), scale.px(620)).into()),
+                a_look(),
+                0,
+                &words,
+                &said,
+                alo_tasks::TheScroll::at_the_newest(),
+                alo_tasks::TheOneButton::Stop,
+                false,
+                &mut fonts,
+                scale,
+            )
+            .expect("a task window")
+        };
+        let repeated = draw(said.first().expect("a request").words);
+        let distinct = draw("A distinct heading");
+        assert_eq!(distinct.inked.len(), repeated.inked.len() + 1);
+        let mark = repeated.inked.first().expect("the greeting").area;
+        assert_eq!((mark.size.w, mark.size.h), (scale.px(32), scale.px(24)));
+        assert!(
+            repeated.inked.iter().any(|piece| {
+                let middle = mark.loc.y + mark.size.h / 2;
+                piece.area.loc.x >= mark.loc.x + mark.size.w + scale.px(10)
+                    && (piece.area.loc.y..piece.area.loc.y + piece.area.size.h).contains(&middle)
+            }),
+            "the prompt must sit alongside the greeting"
+        );
+    }
+}
+
+#[test]
+fn the_draft_grows_to_four_lines_then_scrolls_without_moving_the_toolbar() {
+    let files = vec![String::from("Launch brief.pdf")];
+    let mut fonts = crate::WindowControlLabels::new().expect("fonts").fonts;
+    let mut draw = |draft: &str, scroll| {
+        let mut words = the_words(&files);
+        words.draft = draft;
+        words.draft_scroll = scroll;
+        furniture(
+            Rectangle::new((0, 0).into(), (840, 620).into()),
+            a_look(),
+            1,
+            &words,
+            &[],
+            alo_tasks::TheScroll::at_the_newest(),
+            alo_tasks::TheOneButton::Send,
+            false,
+            &mut fonts,
+            crate::display_scale::DisplayScale::ONE,
+        )
+        .expect("a window")
+    };
+    let mut scroll = alo_tasks::TheScroll::at_the_newest();
+    let empty = draw("", scroll);
+    assert_eq!(empty.draft_view, (0, 27));
+    let long = "A long sentence with plenty of words to wrap across the field. ".repeat(18);
+    let newest = draw(&long, scroll);
+    let (overflow, height) = newest.draft_view;
+    assert!(overflow > 0);
+    assert_eq!(height, 108);
+    assert_eq!(empty.the_conversation.1 - newest.the_conversation.1, 81);
+    scroll.the_frame_measured(overflow, height);
+    assert!(scroll.scrolled(i32::MAX, 0));
+    let oldest = draw(&long, scroll);
+    assert_eq!(oldest.draft_view, newest.draft_view);
+    assert_eq!(oldest.panel.pixels, newest.panel.pixels);
+    let newest_text = newest.inked.get(1).expect("visible draft");
+    let oldest_text = oldest.inked.get(1).expect("visible draft");
+    assert_eq!(newest_text.area, oldest_text.area);
+    assert_ne!(newest_text.pixels, oldest_text.pixels);
+    let multiline = draw("first\nsecond\nthird", scroll);
+    assert_eq!(multiline.draft_view, (0, 81));
+}
+
+/// Only the title band supplies upper corners. A long draft grows upwards
+/// without moving the Send target or leaking into the history column.
+#[test]
+fn native_chat_joins_the_band_and_keeps_drafts_clear_of_the_button() {
+    let list = crate::task_text::OpenChats {
+        compact_reply: true,
+        wave: 0,
+        heading: "Open chats".into(),
+        current: 0,
+        rows: Some(vec![(0, "Chat".into(), "Complete".into())]),
+        tools: Default::default(),
+        offset: 0,
+    };
+    let mut fonts = cosmic_text::FontSystem::new();
+    let at = Rectangle::new((60, 104).into(), (1032, 710).into());
+    let scale = crate::display_scale::DisplayScale::ONE;
+    let button =
+        crate::a_press_on_the_one_button::the_one_buttons_place(at, scale).expect("send target");
+    let draft = "What should I bring for the walk back? ".repeat(20);
+    let mut words = the_words(&[]);
+    words.chats = Some(&list);
+    words.status_is = alo_tasks::TheStatus::Complete;
+    words.draft = &draft;
+    let pic = furniture(
+        at,
+        a_look(),
+        0,
+        &words,
+        &[],
+        alo_tasks::TheScroll::at_the_newest(),
+        alo_tasks::TheOneButton::Send,
+        false,
+        &mut fonts,
+        scale,
+    )
+    .expect("chat");
+    assert!(pic.draft_view.0 > 0);
+    for x in [0, at.size.w / 2, at.size.w - 1] {
+        let (x, y) = in_the_raster(&pic, x, 0);
+        assert_eq!(pixel(&pic, x, y - 1)[3], 0);
+        assert_eq!(pixel(&pic, x, y)[3], 255);
+    }
+    let mark = &pic.inked.first().expect("mascot").area;
+    assert!(mark.loc.x > at.loc.x + 200);
+    let text = &pic.inked.get(1).expect("draft").area;
+    assert!(text.loc.x >= mark.loc.x + mark.size.w);
+    assert!(text.loc.x + text.size.w < button.loc.x);
+}
+
+#[test]
+fn the_compact_composer_never_hides_a_paired_destination() {
+    let mut task = alo_tasks::ATask::asked_for(
+        "Draft a checklist",
+        alo_models::InferenceSource::PairedMachine {
+            machine: "Studio".into(),
+        },
+    );
+    task.alo_says(alo_tasks::conversation::Turn::from_alo("Here it is."));
+    assert_eq!(task.its_status(), alo_tasks::TheStatus::Complete);
+    assert!(!super::compact_reply(&task));
 }

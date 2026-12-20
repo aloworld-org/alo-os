@@ -125,8 +125,8 @@ fn at_one_hundred_the_window_draws_the_bytes_it_drew_before() {
     );
 }
 
-/// The hash of the window before this change. See the test above.
-const BEFORE: u64 = 0xb564_1717_1a62_b5d1;
+/// The neutral panel with the greeting in the composer. See the test above.
+const BEFORE: u64 = 0xa2b5_e526_08b8_edfa;
 
 /// **At 200 the panel and its shadow are exactly twice**, the window measures
 /// the same conversation in the same logical units, and every word is there
@@ -179,14 +179,14 @@ fn placed(size: (i32, i32), per_cent: u16) -> (TheTasks, Rectangle<i32, Physical
 }
 
 /// **At 200 a task window asks for twice the pixels**, on a display with twice
-/// the pixels each way — the design's 1040 × 800 becomes 2080 × 1600 — and it
+/// the pixels each way — 840 × 620 becomes 1680 × 1240 — and it
 /// still leaves room above it for its edge at that scale.
 #[test]
 fn at_two_hundred_a_task_window_is_placed_twice_the_size() {
     let (_, sparse) = placed((1920, 1080), 100);
     let (_, dense) = placed((3840, 2160), 200);
-    assert_eq!((sparse.size.w, sparse.size.h), (1040, 800));
-    assert_eq!((dense.size.w, dense.size.h), (2080, 1600));
+    assert_eq!((sparse.size.w, sparse.size.h), (840, 620));
+    assert_eq!((dense.size.w, dense.size.h), (1680, 1240));
     let edge = 2 * crate::window_edge::THE_REGION_IS_TALL;
     assert!(
         dense.loc.y >= edge,
@@ -225,12 +225,11 @@ fn a_press_inside_a_window_at_two_hundred_finds_it() {
 fn two_displays_at_two_scales_each_get_a_window_of_their_own() {
     let (_, laptop) = placed((2560, 1600), 200);
     let (_, monitor) = placed((1920, 1080), 100);
-    assert_eq!(monitor.size.w, 1040);
+    assert_eq!(monitor.size.w, 840);
     assert_eq!(laptop.size.w, 2 * monitor.size.w);
     let on_the_laptop = drawn(laptop, two_times());
     let on_the_monitor = drawn(monitor, DisplayScale::ONE);
-    let (Some(big), Some(small)) = (on_the_laptop.inked.first(), on_the_monitor.inked.first())
-    else {
+    let (Some(big), Some(small)) = (on_the_laptop.inked.get(2), on_the_monitor.inked.get(2)) else {
         unreachable!("a window with a title drew no words");
     };
     let ratio = f64::from(big.area.size.h) / f64::from(small.area.size.h);

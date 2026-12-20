@@ -1058,12 +1058,15 @@ fn an_open_application_in_more_apps_has_a_mark_in_the_raster() {
 /// the wording.
 fn a_tasks_words() -> crate::task_text::TheWordsInATaskWindow<'static> {
     crate::task_text::TheWordsInATaskWindow {
+        chats: None,
         title: "Prepare the launch presentation",
         kind: "alo task",
         status: "alo is working",
         status_is: alo_tasks::TheStatus::AloIsWorking,
         model: "SmolLM2 1.7B",
         destination: "On this computer",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "Reply to alo\u{2026}",
         scope_note: "Permissions and model choices apply to this task.",
         files: &[],

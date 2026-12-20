@@ -158,3 +158,69 @@ fn mixed(ground: [u8; 3], ink: [u8; 3], covered: u8) -> [u8; 3] {
 #[cfg(test)]
 #[path = "the_docks_own_icons_tests.rs"]
 mod tests;
+
+/// Sample on normal desktop frames. No timer or extra repaint when idle.
+pub(crate) fn chat_wave(reduced: bool) -> i32 {
+    static START: OnceLock<std::time::Instant> = OnceLock::new();
+    hand_angle(
+        START
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis(),
+        reduced,
+    )
+}
+
+/// Two small waves followed by a rest. Angles are slopes in sixteenths.
+pub(crate) fn hand_angle(ms: u128, reduced: bool) -> i32 {
+    if reduced {
+        return 0;
+    }
+    let beat = i32::try_from((ms % 6400) / 54).unwrap_or_default();
+    if beat >= 24 {
+        return 0;
+    }
+    3 - ((beat + 3) % 12 - 6).abs()
+}
+
+/// Keep the face fixed and pivot the fingers about the wrist.
+pub(crate) fn chat_mark(
+    w: i32,
+    h: i32,
+    bg: [u8; 3],
+    fg: [u8; 3],
+    angle: i32,
+) -> Option<Vec<[u8; 3]>> {
+    let mut pixels = greeting(w, h, bg, fg)?;
+    if angle != 0 {
+        let start = usize::try_from(w * 2 / 3).ok()?;
+        for (y, row) in pixels
+            .chunks_exact_mut(usize::try_from(w).ok()?)
+            .enumerate()
+        {
+            let shift = (h * 2 / 3 - i32::try_from(y).ok()?).max(0) * angle / 16;
+            let hand = row.get_mut(start..)?;
+            let n = usize::try_from(shift.unsigned_abs()).ok()?.min(hand.len());
+            if shift > 0 {
+                hand.rotate_right(n);
+                hand.get_mut(..n)?.fill(bg);
+            } else {
+                hand.rotate_left(n);
+                let end = hand.len() - n;
+                hand.get_mut(end..)?.fill(bg);
+            }
+        }
+    }
+    Some(pixels)
+}
+
+#[test]
+fn the_chat_wave_rests_and_respects_reduced_motion() {
+    let mark = |ms, reduced| chat_mark(32, 24, [255; 3], [0; 3], hand_angle(ms, reduced));
+    let idle = mark(0, false);
+    assert!(idle.is_some());
+    assert_ne!(idle, mark(162, false));
+    assert_ne!(mark(162, false), mark(486, false));
+    assert_eq!(idle, mark(162, true));
+    assert_eq!(idle, mark(1500, false));
+}

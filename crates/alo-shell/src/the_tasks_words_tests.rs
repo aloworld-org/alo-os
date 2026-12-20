@@ -18,9 +18,11 @@ use crate::a_change_waiting_reaches_the_person::WhichAnswer;
 
 /// A machine's whole vocabulary, in English.
 fn words() -> alo_strings::Strings {
-    alo_strings::Strings::of(
-        alo_saying::everything_this_machine_can_say().expect("the machine's vocabulary"),
-    )
+    let mut vocabulary =
+        alo_saying::everything_this_machine_can_say().expect("the machine's vocabulary");
+    crate::the_providers_words::declare_the_providers_words(&mut vocabulary)
+        .expect("provider control labels");
+    alo_strings::Strings::of(vocabulary)
 }
 
 /// A task somebody asked for, with alo working in it.
@@ -130,12 +132,7 @@ fn where_it_happens_is_the_sentence_alo_models_already_says() {
     );
 }
 
-/// **The model's chip says the name the person chose, exactly as they wrote
-/// it, and nothing where they chose none** — *what the person configured;
-/// nothing is branded* (the owner, 2026-10-31).
-///
-/// Until that day this test asserted the chip was empty, because a task carried
-/// no model's name, and it was written to fail on the day one did.
+/// A generic control label never invents a model or a provider.
 #[test]
 fn the_models_chip_says_the_name_the_person_chose() {
     let strings = words();
@@ -149,10 +146,10 @@ fn the_models_chip_says_the_name_the_person_chose() {
     let drawn = said.as_displayed();
 
     assert_eq!(drawn.first().expect("two windows").words.model, "gpt-4o");
-    assert!(
-        drawn.get(1).expect("two windows").words.model.is_empty(),
-        "a task whose person named no model was given a name"
-    );
+    let unnamed = &drawn.get(1).expect("two windows").words;
+    assert_eq!(unnamed.model, "Model");
+    assert!(unnamed.scope_note.contains("F7"));
+    assert!(!unnamed.invitation.contains("F7"));
 }
 
 /// **What was said keeps its order and its speaker.**

@@ -62,7 +62,45 @@ impl crate::Server {
         frame: &AxisFrame,
     ) -> Option<bool> {
         let which = self.the_task_window_under(at)?;
-        Some(self.the_conversation_scrolled(which, how_far_back(frame)))
+        let back = how_far_back(frame);
+        if let Some(moved) = self.chat_panel_scroll(at, back) {
+            return Some(moved);
+        }
+        if let Some(height) = self.tasks().the(which)?.draft_scroll().overflowing_view() {
+            let point = self.the_plane_point_under(at);
+            let scale = crate::display_scale::DisplayScale::of_per_cent(
+                self.the_scale_edges_are_measured_at,
+            );
+            let window = self
+                .the_task_windows_on_the_plane()
+                .into_iter()
+                .find(|(id, _)| *id == which)?
+                .1;
+            if let Some(button) =
+                crate::a_press_on_the_one_button::the_one_buttons_place(window, scale)
+            {
+                let inset = scale.px(alo_tasks::measures::BESIDE_A_ROW);
+                // In the compact layout the final line sits beside Send.
+                let draft = if crate::task_raster::compact_reply(self.tasks().the(which)?) {
+                    button.loc.y - scale.px(height.saturating_sub(27) + 8)
+                        ..button.loc.y + button.size.h
+                } else {
+                    button.loc.y - scale.px(height + 12)..button.loc.y
+                };
+                if draft.contains(&point.y)
+                    && (window.loc.x + inset..window.loc.x + window.size.w - inset)
+                        .contains(&point.x)
+                {
+                    return Some(
+                        self.tasks_mut()
+                            .the_mut(which)?
+                            .draft_scroll_mut()
+                            .scrolled(back, 0),
+                    );
+                }
+            }
+        }
+        Some(self.the_conversation_scrolled(which, back))
     }
 
     /// Page Up or Page Down in the task window holding the keyboard.
@@ -103,6 +141,8 @@ impl crate::Server {
             let (the_most, the_view) = picture.the_conversation;
             if let Some(task) = self.tasks_mut().at_its_place(picture.place) {
                 task.scroll_mut().the_frame_measured(the_most, the_view);
+                let (overflow, height) = picture.draft_view;
+                task.draft_scroll_mut().the_frame_measured(overflow, height);
             }
         }
     }

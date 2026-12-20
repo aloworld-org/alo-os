@@ -29,16 +29,20 @@ use smithay::utils::{Logical, Physical, Point, Rectangle};
 use crate::the_tasks_a_person_opened::WhichTask;
 
 impl crate::Server {
-    /// Every task window on the Place being looked at, oldest first, on the
+    /// Every task window on the Place being looked at, back to front, on the
     /// plane.
     #[must_use]
     pub(crate) fn the_task_windows_on_the_plane(
         &self,
     ) -> Vec<(WhichTask, Rectangle<i32, Physical>)> {
-        self.tasks().each_open_window_on(self.the_place_now())
+        let mut windows = self.tasks().each_open_window_on(self.the_place_now());
+        if let Some(front) = self.tasks().chats.raised {
+            windows.sort_by_key(|(id, _)| *id == front);
+        }
+        windows
     }
 
-    /// Every task window on the Place being looked at, oldest first, where
+    /// Every task window on the Place being looked at, back to front, where
     /// the camera draws it on the screen.
     #[must_use]
     pub(crate) fn the_task_windows_on_the_screen(

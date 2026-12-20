@@ -88,6 +88,7 @@ impl crate::Server {
         let window_actions = edge
             .the_control(OnTheEdge::WindowActions)
             .map(|it| it.target);
+        let transient = self.layout_hover.pin(&band);
         match where_it_landed(&menu, window_actions, at) {
             ThePress::Chose(does) => {
                 if let Some(row) = menu.rows.iter().copied().find(|it| it.does == does) {
@@ -101,7 +102,7 @@ impl crate::Server {
                 self.the_menu_was_dismissed_on_the_band(&band, ByWhat::ThePointer);
                 true
             }
-            ThePress::OnWindowActions => false,
+            ThePress::OnWindowActions => transient,
         }
     }
 
@@ -146,6 +147,7 @@ impl crate::Server {
     pub(crate) fn how_this_window_is(&self, surface: &WlSurface) -> HowTheWindowIs {
         let mode = self.surfaces.requested_window_mode(surface);
         HowTheWindowIs {
+            on_canvas: true,
             // **A window on a half reads Restore too**: a share cannot be
             // dragged, so Restore is how it goes back to the size and place
             // it had.
@@ -170,7 +172,8 @@ impl crate::Server {
         let done = match does {
             WhatARowDoes::Maximise => self.set_window_maximized(surface, true).is_ok(),
             WhatARowDoes::Restore => self.set_window_maximized(surface, false).is_ok(),
-            WhatARowDoes::Left | WhatARowDoes::Right => does
+            WhatARowDoes::FitAll => self.show_all_on_the_canvas().is_some(),
+            WhatARowDoes::Left | WhatARowDoes::Right | WhatARowDoes::Tile(_) => does
                 .the_side()
                 .is_some_and(|side| self.put_this_window_on(surface, side).is_ok()),
             WhatARowDoes::FullScreen => self.set_window_full_screen(surface, true).is_ok(),

@@ -146,3 +146,37 @@ fn the_panel_and_the_chord_agree_on_the_half() {
         )
     );
 }
+
+#[test]
+fn odd_shifted_tiles_meet_and_reserve_the_band_before_checking_minimums() {
+    use crate::window_menu::Tile::*;
+    let room = a_room(-1300, 81, 1331, 789);
+    for (tile, x, y, w, h) in [
+        (LeftThird, -1300, 81, 443, 789),
+        (MiddleThird, -857, 81, 444, 789),
+        (RightThird, -413, 81, 444, 789),
+        (TopLeft, -1300, 81, 665, 394),
+        (TopRight, -635, 81, 666, 394),
+        (BottomLeft, -1300, 475, 665, 395),
+        (BottomRight, -635, 475, 666, 395),
+    ] {
+        let side = OneSide::Tile(tile);
+        let half = the_half(room, side, any()).expect("outline");
+        assert_eq!(half.outline, Rectangle::new((x, y).into(), (w, h).into()));
+        let share = half.share.expect("fits");
+        assert_eq!(share.at, (x, y + 54));
+        assert_eq!(share.size, (w, h - 54));
+    }
+    assert_eq!(
+        the_half(room, OneSide::Tile(TopLeft), at_least(665, 341))
+            .expect("outline")
+            .share,
+        Err(NoRoom::TooShort)
+    );
+    assert_eq!(
+        the_half(room, OneSide::Tile(LeftThird), at_least(444, 1))
+            .expect("outline")
+            .share,
+        Err(NoRoom::TooNarrow)
+    );
+}

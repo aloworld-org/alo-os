@@ -62,10 +62,10 @@ use crate::display_scale::DisplayScale;
 /// How large a task window asks to be, in logical pixels, before the display
 /// has its say.
 ///
-/// The size the design draws it at. **A request, not a guarantee** — rule 6:
+/// A compact starting size for a conversation on the canvas. **A request, not a guarantee** — rule 6:
 /// *use the application's requested initial size, constrained by the usable
 /// display area and its supported minimum size.*
-pub(crate) const AS_LARGE_AS_THE_DESIGN_DRAWS_IT: (u32, u32) = (1040, 800);
+pub(crate) const AS_LARGE_AS_THE_DESIGN_DRAWS_IT: (u32, u32) = (840, 620);
 
 /// What size a task window asks for on a display this big, drawn at `scale`.
 ///

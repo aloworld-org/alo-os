@@ -115,6 +115,7 @@ impl Server {
         let Some((edge, menu)) = self.the_band_and_its_panel(&band) else {
             return WhatTheEdgeKeyDid::Nothing;
         };
+        self.layout_hover.pin(&band);
         let did = self.this_band_was_told_a_key(&band, key, &edge, menu.as_ref());
         match did {
             // **The one road every band's controls take**

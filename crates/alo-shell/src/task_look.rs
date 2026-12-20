@@ -59,17 +59,17 @@
 //! | on | ratio | AA 4.5 |
 //! |---|---|---|
 //! | `#0F6B72` on white | **6.24:1** | passes |
-//! | `#0F6B72` on `bg/cool` | **5.54:1** | passes |
-//! | `#274C68` on white | 9.05:1 | passes |
-//! | `#596B78` on white | 5.53:1 | passes |
-//! | `#596B78` on `bg/cool` | **4.91:1** | passes, and is the narrowest here |
+//! | `#0F6B72` on `bg/cool` | **5.53:1** | passes |
+//! | `#464646` on white | 9.44:1 | passes |
+//! | `#686868` on white | 5.57:1 | passes |
+//! | `#686868` on `bg/cool` | **4.93:1** | passes, and is the narrowest here |
 //!
-//! Measured on 2026-10-12 with the WCAG relative-luminance formula. Teal fails
+//! Measured with the WCAG relative-luminance formula. Teal fails
 //! AAA at 7.0 and that is accepted: substituting the ink for it would remove
 //! the one mark that says **alo is acting** rather than make it easier to read,
 //! and a signal nobody can distinguish is worse than one that meets AA.
 //!
-//! `#596B78` on `bg/cool` at 4.91:1 is the narrowest pair in the window — the
+//! `#686868` on `bg/cool` at 4.93:1 is the narrowest pair in the window — the
 //! shared-file count on a chip. It passes, and it is named here because it is
 //! the first thing a change to either role would break.
 //!
@@ -138,25 +138,31 @@ impl TaskPalette {
     /// whose appearance file is not valid.
     pub(crate) fn of(look: DesktopLook) -> Result<Self, AccentError> {
         let desktop: DesktopPalette = look.palette()?;
+        // Keep semantic colours for activity and warnings. Neutral furniture
+        // follows the chosen light, dark and high-contrast palette.
+        let neutral = |[r, g, b]: [u8; 3]| {
+            let value = (54 * u32::from(r) + 183 * u32::from(g) + 19 * u32::from(b) + 128) / 256;
+            [u8::try_from(value).unwrap_or(u8::MAX); 3]
+        };
         Ok(Self {
             // **`dock`, not `ground`** — see the note above. This is a panel's
             // own white surface, which is what the design calls `bg/surface`.
-            surface: desktop.dock,
+            surface: neutral(desktop.dock),
             // `bg/cool` and the fallback badge's ground are the same role, and
             // `DesktopPalette` already makes the high-contrast substitution.
-            cool: desktop.badge,
-            edge: desktop.edge,
-            ink: desktop.ink,
-            // **Not substituted at high contrast**, because 9.05:1 on white is
+            cool: neutral(desktop.badge),
+            edge: neutral(desktop.edge),
+            ink: neutral(desktop.ink),
+            // **Not substituted at high contrast**, because 9.44:1 on white is
             // already past AAA — there is nothing for a substitution to gain.
-            ink_secondary: rgb_of(Role::TextSecondary),
-            ink_quiet: desktop.ink_quiet,
+            ink_secondary: neutral(rgb_of(Role::TextSecondary)),
+            ink_quiet: neutral(desktop.ink_quiet),
             // **The reserved token, read directly.** Never `desktop.accent`.
             alo: rgb_of(Role::AccentDefault),
             alo_soft: rgb_of(Role::AccentSoft),
             positive: rgb_of(Role::StatusPositive),
-            the_one_button: desktop.ink,
-            on_the_one_button: desktop.dock,
+            the_one_button: neutral(desktop.ink),
+            on_the_one_button: neutral(desktop.dock),
             canvas: desktop.ground,
             warning: rgb_of(Role::StatusWarning),
         })

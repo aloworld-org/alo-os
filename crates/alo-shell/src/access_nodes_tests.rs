@@ -304,8 +304,8 @@ fn every_open_window_carries_the_controls_of_its_edge() {
         .into_iter()
         .map(|control| said(&strings, control.name))
         .collect();
-    // three since 2026-11-09: Window actions, Minimise and Close.
-    assert_eq!(expected, vec!["Window actions", "Minimise", "Close"]);
+    // three since 2026-11-09: Minimise, Window actions and Close.
+    assert_eq!(expected, vec!["Minimise", "Window actions", "Close"]);
 
     let list = tree
         .the_windows_open()
@@ -328,7 +328,7 @@ fn every_open_window_carries_the_controls_of_its_edge() {
 }
 
 /// **Each window is told its own controls**: a window whose application
-/// draws only Close is told Window actions and Minimise, and the shell-drawn
+/// draws only Close is told Minimise and Window actions, and the shell-drawn
 /// window beside it all three. The owner, 2026-11-12: alo adds only the
 /// controls an application does not show.
 #[test]
@@ -365,10 +365,10 @@ fn each_window_is_told_the_controls_alo_adds_to_it() {
     assert_eq!(
         under,
         vec![
-            vec!["Window actions".to_owned(), "Minimise".to_owned()],
+            vec!["Minimise".to_owned(), "Window actions".to_owned()],
             vec![
-                "Window actions".to_owned(),
                 "Minimise".to_owned(),
+                "Window actions".to_owned(),
                 "Close".to_owned()
             ],
         ]

@@ -41,7 +41,7 @@ fn the_band_is_fifty_four_and_all_of_it_is_drawn() {
 }
 
 /// **The three controls are where `11:41` draws them**: 140 wide at 898, y 5,
-/// each 44 and 4 apart — Window actions at 898, Minimise at 946, Close at 994.
+/// each 44 and 4 apart — Minimise at 898, Window actions at 946, Close at 994.
 #[test]
 fn the_three_controls_are_where_the_design_draws_them() {
     let edge = shown(specimen());
@@ -53,8 +53,8 @@ fn the_three_controls_are_where_the_design_draws_them() {
     assert_eq!(
         at,
         vec![
-            (OnTheEdge::WindowActions, 898, 5),
-            (OnTheEdge::Minimise, 946, 5),
+            (OnTheEdge::Minimise, 898, 5),
+            (OnTheEdge::WindowActions, 946, 5),
             (OnTheEdge::Close, 994, 5),
         ]
     );
@@ -132,7 +132,7 @@ fn an_application_with_its_own_header_gets_the_controls_it_lacks() {
     });
     let edge = edge_of(specimen(), close_only, true, roomy());
     let does: Vec<OnTheEdge> = edge.controls.iter().map(|it| it.does).collect();
-    assert_eq!(does, vec![OnTheEdge::WindowActions, OnTheEdge::Minimise]);
+    assert_eq!(does, vec![OnTheEdge::Minimise, OnTheEdge::WindowActions]);
     assert!(edge.title.is_some());
     // The last one ends where the shell's Close ends: the trailing inset.
     assert_eq!(
@@ -192,8 +192,8 @@ fn alos_windows_carry_what_their_panels_can_reach() {
             .collect()
     };
     let all_three = vec![
-        OnTheEdge::WindowActions,
         OnTheEdge::Minimise,
+        OnTheEdge::WindowActions,
         OnTheEdge::Close,
     ];
     assert_eq!(does(Decorations::ATaskWindow), all_three);

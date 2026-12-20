@@ -126,7 +126,7 @@ fn the_greyed_states_draw_their_own_icon() {
 
 /// How much ink is on a stretch of the control row, `x` to `x + wide`
 /// logical pixels across: the sum, over every pixel, of how far its colour is
-/// from the cool ground.
+/// from the surface.
 ///
 /// **A sum of ink, not a count of pixels.** A 2-pixel stroke at 100 per cent
 /// has smoothed edges a pixel wide on each side, so counting touched pixels
@@ -143,7 +143,7 @@ fn ink_in(window: &TaskPicture, scale: DisplayScale, x: u32, wide: u32) -> u64 {
     let left = window.at.loc.x + scale.px(alo_tasks::measures::BORDER + x);
     let top = window.at.loc.y + scale.px(alo_tasks::measures::BORDER + controls.from_the_top);
     let (wide, tall) = (scale.px(wide), scale.px(alo_tasks::measures::A_CONTROL_IS));
-    let cool = palette().cool;
+    let surface = palette().surface;
     let margin = scale.px(4);
     (left..left + wide)
         .flat_map(|x| (top + margin..top + tall - margin).map(move |y| (x, y)))
@@ -151,7 +151,7 @@ fn ink_in(window: &TaskPicture, scale: DisplayScale, x: u32, wide: u32) -> u64 {
         .map(|colour| {
             colour
                 .iter()
-                .zip(cool)
+                .zip(surface)
                 .map(|(one, other)| u64::from(one.abs_diff(other)))
                 .sum::<u64>()
         })
@@ -184,9 +184,9 @@ fn attach_and_permissions_carry_their_icons_at_every_scale() {
             alo_tasks::measures::A_CONTROL_IS,
         );
         // The ink of at least thirty fully inked pixels.
-        let navy_on_cool = ink_in_one_pixel();
+        let ink_on_surface = ink_in_one_pixel();
         assert!(
-            at_one > 30 * navy_on_cool,
+            at_one > 30 * ink_on_surface,
             "{named} is an empty box: {at_one} of ink"
         );
         #[expect(
@@ -201,13 +201,13 @@ fn attach_and_permissions_carry_their_icons_at_every_scale() {
     }
 }
 
-/// The ink of one pixel fully inked in `text/primary` on the cool ground.
+/// The ink of one pixel fully inked in `text/primary` on the surface.
 fn ink_in_one_pixel() -> u64 {
     let palette = palette();
     palette
         .ink
         .iter()
-        .zip(palette.cool)
+        .zip(palette.surface)
         .map(|(one, other)| u64::from(one.abs_diff(other)))
         .sum()
 }

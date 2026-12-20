@@ -13,24 +13,22 @@ fn roomy() -> Size<i32, Logical> {
 }
 
 /// The Notes window of `11:24`, placed where the canvas puts it: at (112, 314)
-/// in the frame, so its band is at y 260 and Window actions at x 1010.
+/// in the frame, so its band is at y 260 and Window actions at x 1058.
 fn notes() -> WindowEdge {
     let window = Rectangle::new(Point::from((112, 314)), Size::from((1056, 466)));
     edge_of(window, Decorations::TheShellDraws, true, roomy())
 }
 
-/// **Where `11:51` draws it**: the frame puts the panel at (842, 322) — the
-/// canvas at 56, 190 plus 786, 132 — 348 wide, 8 below the band and 168 before
-/// Window actions.
+/// The panel ends directly beneath the last control, eight below the band.
 #[test]
 fn the_panel_opens_where_the_design_draws_it() {
     let menu = the_menu_of(&notes(), HowTheWindowIs::default(), roomy()).expect("a panel");
-    assert_eq!(menu.panel.loc, Point::from((842, 322)));
+    assert_eq!(menu.panel.loc, Point::from((802, 322)));
     assert_eq!(menu.panel.size.w, 348);
-    assert_eq!(menu.heading, Point::from((842 + 22, 322 + 20)));
+    assert_eq!(menu.heading, Point::from((802 + 22, 322 + 20)));
     assert_eq!(
         menu.divider,
-        Rectangle::new(Point::from((864, 482)), Size::from((304, 1)))
+        Rectangle::new(Point::from((824, 482)), Size::from((304, 1)))
     );
 }
 
@@ -60,10 +58,10 @@ fn the_choices_are_where_the_design_measures_them() {
     assert_eq!(
         rows,
         vec![
-            Rectangle::new(Point::from((864, 372)), Size::from((94, 94))),
-            Rectangle::new(Point::from((968, 372)), Size::from((94, 94))),
-            Rectangle::new(Point::from((1072, 372)), Size::from((94, 94))),
-            Rectangle::new(Point::from((864, 494)), Size::from((304, 40))),
+            Rectangle::new(Point::from((824, 372)), Size::from((94, 94))),
+            Rectangle::new(Point::from((928, 372)), Size::from((94, 94))),
+            Rectangle::new(Point::from((1032, 372)), Size::from((94, 94))),
+            Rectangle::new(Point::from((824, 494)), Size::from((304, 40))),
         ]
     );
     assert_eq!(menu.panel.size.h, 172 + 40 + 20);
@@ -128,31 +126,31 @@ fn the_panel_is_moved_onto_the_display_rather_than_cut() {
 fn a_point_finds_the_choice_drawn_under_it() {
     let menu = the_menu_of(&notes(), HowTheWindowIs::default(), roomy()).expect("a panel");
     assert_eq!(
-        menu.what_is_under(Point::from((870, 380)))
+        menu.what_is_under(Point::from((830, 380)))
             .map(|it| it.does),
         Some(WhatARowDoes::Left)
     );
     assert_eq!(
-        menu.what_is_under(Point::from((975, 380)))
+        menu.what_is_under(Point::from((935, 380)))
             .map(|it| it.does),
         Some(WhatARowDoes::Maximise)
     );
     assert_eq!(
-        menu.what_is_under(Point::from((1080, 380)))
+        menu.what_is_under(Point::from((1040, 380)))
             .map(|it| it.does),
         Some(WhatARowDoes::Right)
     );
     assert_eq!(
-        menu.what_is_under(Point::from((963, 380))),
+        menu.what_is_under(Point::from((923, 380))),
         None,
         "the gap between two pictures is neither"
     );
     assert_eq!(
-        menu.what_is_under(Point::from((900, 500)))
+        menu.what_is_under(Point::from((860, 500)))
             .map(|it| it.does),
         Some(WhatARowDoes::FullScreen)
     );
-    assert_eq!(menu.what_is_under(Point::from((845, 330))), None);
+    assert_eq!(menu.what_is_under(Point::from((805, 330))), None);
 }
 
 /// **Help with this window is there only while alo may be asked**: never
@@ -181,13 +179,13 @@ fn help_with_this_window_is_there_only_while_alo_may_be_asked() {
     assert_eq!(
         with.before_alo,
         Some(Rectangle::new(
-            Point::from((864, 322 + 223)),
+            Point::from((824, 322 + 223)),
             Size::from((304, 1))
         ))
     );
     assert_eq!(
         help.row,
-        Rectangle::new(Point::from((864, 322 + 240)), Size::from((304, 52)))
+        Rectangle::new(Point::from((824, 322 + 240)), Size::from((304, 52)))
     );
     assert_eq!(with.panel.size.h, 240 + 52 + 20);
     assert!(
@@ -195,7 +193,7 @@ fn help_with_this_window_is_there_only_while_alo_may_be_asked() {
         "the panel no longer fits the smallest display"
     );
     assert_eq!(
-        with.what_is_under(Point::from((900, 322 + 260)))
+        with.what_is_under(Point::from((860, 322 + 260)))
             .map(|it| it.does),
         Some(WhatARowDoes::HelpWithThisWindow)
     );
@@ -228,4 +226,48 @@ fn a_panel_without_full_screen_ends_under_its_pictures() {
         "a divider over nothing"
     );
     assert_eq!(menu.before_alo, None);
+}
+
+#[test]
+fn the_panel_tracks_the_last_visible_control_even_with_client_buttons() {
+    use crate::window_edge::ItsOwnButtons;
+    for decorations in [
+        Decorations::TheShellDraws,
+        Decorations::ATaskWindow,
+        Decorations::AlosOwnWindowThatIsPlaced,
+        Decorations::TheApplicationDraws(ItsOwnButtons::NOT_KNOWN),
+        Decorations::TheApplicationDraws(ItsOwnButtons {
+            minimise: false,
+            close: true,
+        }),
+    ] {
+        let window = Rectangle::new(Point::from((112, 314)), Size::from((1056, 466)));
+        let edge = edge_of(window, decorations, true, roomy());
+        let last = edge.controls.last().expect("last").target;
+        let menu = the_menu_of(&edge, HowTheWindowIs::default(), roomy()).expect("menu");
+        assert_eq!(
+            menu.panel.loc.x + menu.panel.size.w,
+            last.loc.x + last.size.w
+        );
+    }
+}
+
+#[test]
+fn canvas_choices_have_distinct_targets_and_collapse_on_short_displays() {
+    let how = HowTheWindowIs {
+        on_canvas: true,
+        ..Default::default()
+    };
+    let menu = the_menu_of(&notes(), how, roomy()).expect("panel");
+    let extra = |row: &&MenuRow| matches!(row.does, WhatARowDoes::Tile(_) | WhatARowDoes::FitAll);
+    assert_eq!(menu.rows.iter().filter(extra).count(), 8);
+    for row in &menu.rows {
+        assert!(menu.panel.contains_rect(row.row));
+        assert_eq!(
+            menu.what_is_under(row.row.loc).expect("target").does,
+            row.does
+        );
+    }
+    let short = the_menu_of(&notes(), how, (360, 360).into()).expect("compact");
+    assert_eq!(short.rows.iter().filter(extra).count(), 0);
 }

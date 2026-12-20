@@ -1,5 +1,5 @@
 //! A task window as the design draws it — two files shared, three things said,
-//! alo working — held to the pixels it drew before the UI kit moved anything
+//! alo working — with the neutral panel and the greeting in the composer
 //! (`crate::the_desktops_pictures_pinned`).
 //!
 //! **Its own words rather than `crate::task_raster`'s test fixtures**, which
@@ -49,12 +49,15 @@ fn what_was_said() -> Vec<WhatWasSaid<'static>> {
 fn a_task_window_draws_the_pixels_it_drew_before() {
     let files = vec!["Launch brief.pdf".to_owned(), "Product notes.md".to_owned()];
     let words = TheWordsInATaskWindow {
+        chats: None,
         title: "Prepare the launch presentation",
         kind: "alo task \u{b7} Work",
         status: "alo is working",
         status_is: alo_tasks::TheStatus::AloIsWorking,
         model: "SmolLM2 1.7B",
         destination: "On this computer",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "Reply to alo or change the direction\u{2026}",
         scope_note: "Permissions and model choices apply to this task.",
         files: &files,
@@ -120,31 +123,31 @@ const BEFORE: [Drawn; 6] = [
     Drawn {
         scale: 100,
         text: 100,
-        hash: 0xb564_1717_1a62_b5d1,
+        hash: 0xa2b5_e526_08b8_edfa,
     },
     Drawn {
         scale: 100,
         text: 125,
-        hash: 0x8892_2a2c_c2da_8325,
+        hash: 0x7362_365b_5037_4baa,
     },
     Drawn {
         scale: 150,
         text: 100,
-        hash: 0xbabb_d3ba_6cd9_731f,
+        hash: 0xd7dc_96c9_864f_a90d,
     },
     Drawn {
         scale: 150,
         text: 125,
-        hash: 0xfb31_faee_c567_fee8,
+        hash: 0x300e_43c4_77b7_010a,
     },
     Drawn {
         scale: 200,
         text: 100,
-        hash: 0x6e9f_23e8_504d_595f,
+        hash: 0x7d6a_2546_6153_c580,
     },
     Drawn {
         scale: 200,
         text: 125,
-        hash: 0x4099_5737_7ca1_7796,
+        hash: 0x6826_d49e_81f8_78d3,
     },
 ];

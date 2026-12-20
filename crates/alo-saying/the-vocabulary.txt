@@ -56,6 +56,22 @@ access.the-recovery-screen	getting this machine started again
 access.the-status-area	what this machine is doing
 access.the-window-panel	Window
 access.the-windows-open	the windows that are open
+access.tile-bottom-left	Bottom left
+access.tile-bottom-left-preview	Bottom left · preview
+access.tile-bottom-right	Bottom right
+access.tile-bottom-right-preview	Bottom right · preview
+access.tile-fit-all	Fit all
+access.tile-left-third	Left third
+access.tile-left-third-preview	Left third · preview
+access.tile-middle-third	Middle third
+access.tile-middle-third-preview	Middle third · preview
+access.tile-right-third	Right third
+access.tile-right-third-preview	Right third · preview
+access.tile-too-small	This window needs more room
+access.tile-top-left	Top left
+access.tile-top-left-preview	Top left · preview
+access.tile-top-right	Top right
+access.tile-top-right-preview	Top right · preview
 access.what-can-be-changed	what can be changed
 access.what-happened	what has happened
 access.what-is-running	the version of this machine you are running
@@ -2327,6 +2343,24 @@ tasks.card.stopped-changes-kept	Stopped · changes kept
 tasks.card.stopped-nothing-changed	Stopped · nothing changed
 tasks.card.undo-in-history	Undo is in History
 tasks.card.waiting-to-confirm	Waiting for alo to confirm
+tasks.chat.archive	Archive
+tasks.chat.archived	Archived
+tasks.chat.busy	Finish the task first
+tasks.chat.cancel	Cancel
+tasks.chat.chats	Chats
+tasks.chat.confirm	Delete chat
+tasks.chat.delete	Delete…
+tasks.chat.edit	Enter to save
+tasks.chat.empty	No chats here
+tasks.chat.keep	Actions stay recorded.
+tasks.chat.pin	Pin
+tasks.chat.pinned	Pinned
+tasks.chat.remove	Delete messages and draft?
+tasks.chat.rename	Rename
+tasks.chat.restore	Unarchive
+tasks.chat.search	Search
+tasks.chat.unpin	Unpin
+tasks.composer.ask	Ask alo…
 tasks.composer.invitation	Reply to alo or change the direction…
 tasks.control.allowed	Allowed once
 tasks.control.controls	F5 Edit last request · F6 Pause or resume approvals and replies · F7 Details · F8 Stop
@@ -2357,6 +2391,7 @@ tasks.status.stopping	Stopping…
 tasks.status.waiting	Waiting for your permission
 tasks.status.working	alo is working
 tasks.window.kind	alo task
+tasks.window.open-chats	Open chats
 tasks.window.scope	Permissions and model choices apply to this task.
 telling.carry-on	You can carry on. Nothing else on this machine depends on the agent, and nothing here is waiting for you to do anything about this
 telling.runs-them-anyway	That is said once: alo OS will run these weights whenever you choose them, and will not mention their size again by itself

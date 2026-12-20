@@ -208,6 +208,8 @@ impl Server {
         if !(0x110..=0x117).contains(&button) {
             return Err(InputError::InvalidPointer);
         }
+        self.layout_hover
+            .button(button, state == ButtonState::Pressed);
         self.surfaces.prune_pointer_focus();
         self.surfaces.prune_window_move();
         // **`⊞` and a press take hold of the canvas from anywhere**, a window
@@ -365,6 +367,9 @@ impl Server {
                 }
                 // **The one button, when it shows Stop** (ADR 0139), before the
                 // window it sits in takes the press for the keyboard.
+                if self.chat_click(on_the_screen, button, time) {
+                    return Ok(false);
+                }
                 if self.a_press_on_a_one_button(on_the_screen) {
                     return Ok(false);
                 }
@@ -813,6 +818,7 @@ impl Server {
     /// Native presentation/focus retire and execution cancels even without a pointer;
     /// its matching primary release remains owned by the native transaction.
     pub fn pointer_leave(&mut self) -> Result<(), InputError> {
+        self.layout_hover.buttons = 0;
         self.retire_window_controls();
         self.surfaces.dismiss_popup_grab();
         self.surfaces.clear_pointer()

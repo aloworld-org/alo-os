@@ -31,6 +31,10 @@ use crate::task_text::{TheWordsInATaskWindow, WhatWasSaid};
 /// One task window's words, owned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ATasksWords {
+    /// Local conversation with no outstanding actions.
+    compact_reply: bool,
+    /// Sidebar rows, only for the open panel.
+    chats: Option<crate::task_text::OpenChats>,
     /// Where its window is on this display.
     at: Rectangle<i32, Physical>,
     /// Its place in the list of tasks.
@@ -55,6 +59,10 @@ struct ATasksWords {
     destination: String,
     /// The invitation in the empty reply field.
     invitation: String,
+    /// Unsent text for this task only.
+    draft: String,
+    /// Which part of the unsent draft to display.
+    draft_scroll: alo_tasks::TheScroll,
     /// How far the choices in it reach.
     scope_note: String,
     /// Each shared file's label.
@@ -135,6 +143,8 @@ impl TheTasksWords {
             .filter_map(|(place, (task, at))| {
                 let at = (*at)?;
                 Some(ATasksWords {
+                    compact_reply: crate::task_raster::compact_reply(task),
+                    chats: None,
                     at,
                     place,
                     scroll: task.scroll(),
@@ -154,26 +164,28 @@ impl TheTasksWords {
                     // wrote it** — *what the person configured; nothing is
                     // branded*, the owner's decision of 2026-10-31. Recorded on
                     // the task when it was asked (`ATask::the_models_name`),
-                    // and empty where the person named none, as for a machine
-                    // down the corridor: printing the place's name in the slot
-                    // the design gives to a model would be a window telling a
-                    // person something it does not know.
-                    model: task.the_models_name().unwrap_or_default().to_owned(),
+                    // with a generic control label if the model is unnamed.
+                    model: task
+                        .the_models_name()
+                        .filter(|name| !name.is_empty())
+                        .map_or_else(|| say(crate::the_providers_words::ITS_MODEL), str::to_owned),
                     // **`alo-models`' own sentence**, which words all four
                     // sources and fills in a provider and a region. Not this
                     // crate's to say: two sentences about where a person's data
                     // goes is the one duplication law 1 cannot afford.
                     destination: task.model().answering().said(strings).into_text(),
-                    invitation: format!(
+                    draft: task.the_draft().to_owned(),
+                    draft_scroll: task.draft_scroll(),
+                    invitation: say(alo_tasks::words::REPLY_TO_ALO),
+                    scope_note: format!(
                         "{} · {}",
-                        say(alo_tasks::words::REPLY_TO_ALO),
+                        say(alo_tasks::words::WHAT_THIS_TASK_REACHES),
                         say(if task.paused() {
                             alo_tasks::words::ON_HOLD
                         } else {
                             alo_tasks::words::DETAILS_HINT
                         })
                     ),
-                    scope_note: say(alo_tasks::words::WHAT_THIS_TASK_REACHES),
                     // Nothing shares a file with a task yet: attachments are
                     // their own promise and are not built, so this is empty
                     // rather than invented.
@@ -317,6 +329,70 @@ impl TheTasksWords {
         self
     }
 
+    /// Only placed tasks on this Place enter the switcher. Keep the task
+    /// numbers stable even when a selection changes the drawing order.
+    pub(crate) fn with_chats(
+        mut self,
+        nav: &crate::chat_sidebar::Navigation,
+        strings: &Strings,
+        hover: Option<usize>,
+        wave: i32,
+    ) -> Self {
+        let heading = strings
+            .say(&alo_tasks::words::OPEN_CHATS.key(), &Filling::nothing())
+            .into_text();
+        for one in &mut self.each {
+            if let Some(title) = nav.title(one.place) {
+                one.title = title.to_owned();
+            }
+        }
+        let mut rows = nav.open.and_then(|id| {
+            self.each.iter().any(|one| one.place == id.at()).then(|| {
+                let mut visible: Vec<_> = self
+                    .each
+                    .iter()
+                    .rev()
+                    .filter(|one| nav.visible(one.place, &one.title))
+                    .map(|one| {
+                        (
+                            one.place,
+                            crate::chat_sidebar::short_title(&one.title),
+                            one.status.clone(),
+                        )
+                    })
+                    .collect();
+                visible.sort_by_key(|row| !nav.pinned(row.0));
+                visible
+            })
+        });
+        for one in &mut self.each {
+            one.invitation = strings
+                .say(&alo_tasks::words::ASK_ALO.key(), &Filling::nothing())
+                .into_text();
+            one.chats = Some(crate::task_text::OpenChats {
+                compact_reply: one.compact_reply,
+                wave,
+                heading: heading.clone(),
+                tools: if nav.open.is_some_and(|id| id.at() == one.place) {
+                    nav.tools(strings, hover)
+                } else {
+                    Default::default()
+                },
+                current: one.place,
+                offset: nav.offset,
+                rows: if nav.open.is_some_and(|id| id.at() == one.place) {
+                    rows.take()
+                } else {
+                    None
+                },
+            });
+        }
+        if let Some(front) = nav.raised {
+            self.each.sort_by_key(|one| one.place == front.at());
+        }
+        self
+    }
+
     /// The task windows a frame draws, borrowing these words.
     pub(crate) fn as_displayed(&self) -> Vec<ATaskOnTheDisplay<'_>> {
         self.each
@@ -329,6 +405,7 @@ impl TheTasksWords {
                 a_provider_answers: one.a_provider_answers,
                 how_many_files: one.files.len(),
                 words: TheWordsInATaskWindow {
+                    chats: one.chats.as_ref(),
                     title: &one.title,
                     kind: &one.kind,
                     status: &one.status,
@@ -336,6 +413,8 @@ impl TheTasksWords {
                     model: &one.model,
                     destination: &one.destination,
                     invitation: &one.invitation,
+                    draft: &one.draft,
+                    draft_scroll: one.draft_scroll,
                     scope_note: &one.scope_note,
                     files: &one.files,
                     how_many_files: &one.how_many_files,

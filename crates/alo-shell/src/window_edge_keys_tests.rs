@@ -44,7 +44,7 @@ fn a_band_nothing_has_reached_shows_no_focus_ring_and_holds_nothing() {
     );
 }
 
-/// **Reaching the band lands on Window actions**, the first control.
+/// **Reaching the band lands on Window actions**.
 #[test]
 fn reaching_the_band_lands_on_window_actions() {
     let mut keyboard = TheKeyboardOnTheEdge::default();
@@ -66,14 +66,14 @@ fn the_keys_walk_the_three_controls_in_drawn_order_and_wrap() {
     assert_eq!(
         walked,
         vec![
-            WhatTheEdgeKeyDid::TheKeyboardIsOn(OnTheEdge::Minimise),
             WhatTheEdgeKeyDid::TheKeyboardIsOn(OnTheEdge::Close),
+            WhatTheEdgeKeyDid::TheKeyboardIsOn(OnTheEdge::Minimise),
             WhatTheEdgeKeyDid::TheKeyboardIsOn(OnTheEdge::WindowActions),
         ]
     );
     assert_eq!(
         keyboard.told(AnEdgeKey::Previous, &band, None),
-        WhatTheEdgeKeyDid::TheKeyboardIsOn(OnTheEdge::Close)
+        WhatTheEdgeKeyDid::TheKeyboardIsOn(OnTheEdge::Minimise)
     );
 }
 
@@ -105,7 +105,7 @@ fn pressing_minimise_or_close_answers_the_control() {
     let band = a_band();
     let mut keyboard = TheKeyboardOnTheEdge::default();
     let _ = keyboard.reached(&band);
-    let _ = keyboard.told(AnEdgeKey::Next, &band, None);
+    let _ = keyboard.told(AnEdgeKey::First, &band, None);
     assert_eq!(
         keyboard.told(AnEdgeKey::Press, &band, None),
         WhatTheEdgeKeyDid::ItRuns(OnTheEdge::Minimise)

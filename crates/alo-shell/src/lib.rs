@@ -311,6 +311,7 @@ mod display_resources;
 use alo_drawing::display_scale;
 /// A turn paused for an application, and told what the person answered.
 mod a_paused_turn_is_told;
+mod chat_sidebar;
 mod division_raster;
 /// The Dock's own surface: a rounded panel with a hairline and a shadow,
 /// rasterised with alpha because neither is a rectangle.
@@ -758,6 +759,7 @@ mod an_answer_goes_off_the_frame;
 /// Closing alo's terminal: at once when idle, after a question when a command
 /// is running.
 mod closing_the_terminal;
+mod layout_hover;
 /// The row that asks alo, fitted to its one line.
 mod the_ask_rows_line;
 mod the_bands_drawn_are_said;

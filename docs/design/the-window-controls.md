@@ -106,27 +106,32 @@ whole title is shown on hover or keyboard focus (the 2026-10-10 ruling, kept).
 
 ### Revealed (`11:24`)
 
-Exactly **three** controls, at the trailing end of the band, each a 44 × 44
-target:
+The monochrome title bar keeps the original marks and hit targets. All three
+marks appear directly on white. Hovering over Window actions or Minimise adds
+a light grey background. Each background is 32 × 32 with an 8-unit corner
+radius, centered in a 44 × 44 target. A separate keyboard focus ring surrounds
+the full target. The measurements below preserve the original design colours.
 
-1. **Window actions** — the layout mark, no word on it; tooltip and accessible
-   name *Window actions*; pressing it opens and closes the window panel, and
-   while the panel is open it wears the open look (navy square, white mark).
-2. **Minimise** — puts this window aside, travelling toward the panel of
-   put-aside windows on the right; restoring returns it to its Place and its
-   size.
-3. **Close** — asks this window to close; the application handles unsaved work;
-   never forced. A restrained red on hover and press. It sits on the far side of
-   Minimise from the panel, so the pointer that opened the panel does not land
-   on it.
+The three controls sit at the trailing end of the band. The layout panel aligns with the last visible control and stays within the display.
+
+1. **Minimise** puts the window aside in the right panel. Restoring it returns
+   it to its Place and size.
+2. **Window actions** opens the layout panel for Maximise, Restore and tiling.
+   Its mark turns white on charcoal while open. Keyboard entry prefers this
+   control, so Enter opens the panel. Home moves to the first visible control.
+3. **Close** asks the application to close, leaving unsaved work to the
+   application. Hover shows a white cross on charcoal.
 
 **There is no full-screen button on the band.** Full screen is in the panel.
 
 **When they appear:** as the pointer enters **anywhere in the band** — on an
 inactive window too, **without activating or raising it**. They stay while the
 pointer is in the band or on a control, while the panel or anything it opened is
-open, and while the keyboard is on them. Pointing at Window actions does not
-open the panel; pressing it does. **Always show window controls** in Settings
+open, and while the keyboard is on them. Pausing on Window actions for 450 ms reveals the panel when
+it fits clear of the band. It stays open across the gap and dismisses after
+240 ms away. A click on the trigger pins it open. Keyboard interaction takes
+over from hover. Dragging never opens the panel. An explicit press still opens
+it immediately, including when space is tight. **Always show window controls** in Settings
 keeps them shown. A control that cannot be seen cannot be pressed, and the
 keyboard never rests on one that cannot be seen.
 
@@ -149,6 +154,10 @@ Heading **Window**, then:
 
 - three placement choices drawn as pictures — **Left**, **Maximise** (which
   reads **Restore** while the window is maximised) and **Right**;
+- On canvas windows with room for four more rows, choose a **third** or
+  **corner** of the work area. **Fit all** adjusts the canvas view to show
+  the windows together and leaves their sizes and positions unchanged.
+  Full-screen windows and short displays keep the compact panel.
 - **Full screen** (reads **Exit full screen** while it is);
 - **Move to…** — the person's Places, and displays only when more than one is
   connected;
@@ -159,7 +168,7 @@ No promotional text and no duplicates: Minimise and Close are on the band and
 are not repeated here. **A choice that does not work yet is not drawn** — not
 greyed, not shown as coming soon.
 
-**Left and Right** preview where the window would go when pointed at or reached
+**Halves, thirds and corners** preview where the window would go when pointed at or reached
 by keyboard (`11:84`: a 2-wide navy outline of the destination with *Left half ·
 preview* in its corner). **The preview never moves or resizes the real
 window.** Click or Enter commits; Escape or dismissing cancels. Other windows

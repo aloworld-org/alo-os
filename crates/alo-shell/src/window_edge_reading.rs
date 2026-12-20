@@ -84,8 +84,8 @@ pub fn what_a_reader_is_told(decorations: Decorations) -> Vec<Control> {
 pub fn the_controls_of(decorations: Decorations) -> Vec<OnTheEdge> {
     match decorations {
         Decorations::TheShellDraws => vec![
-            OnTheEdge::WindowActions,
             OnTheEdge::Minimise,
+            OnTheEdge::WindowActions,
             OnTheEdge::Close,
         ],
         // **Window actions, and only what the application does not show.**
@@ -95,8 +95,8 @@ pub fn the_controls_of(decorations: Decorations) -> Vec<OnTheEdge> {
         // are added where the application has none of its own, and never a
         // second one beside its own.
         Decorations::TheApplicationDraws(its_own) => [
-            Some(OnTheEdge::WindowActions),
             (!its_own.minimise).then_some(OnTheEdge::Minimise),
+            Some(OnTheEdge::WindowActions),
             (!its_own.close).then_some(OnTheEdge::Close),
         ]
         .into_iter()
@@ -108,8 +108,8 @@ pub fn the_controls_of(decorations: Decorations) -> Vec<OnTheEdge> {
         // it (`crate::alos_window_placed`). Minimising puts either in the
         // right-hand panel, still running.
         Decorations::ATaskWindow | Decorations::AlosOwnWindowThatIsPlaced => vec![
-            OnTheEdge::WindowActions,
             OnTheEdge::Minimise,
+            OnTheEdge::WindowActions,
             OnTheEdge::Close,
         ],
         // **Minimise and Close** on Settings and the record: minimising puts
@@ -125,8 +125,8 @@ pub fn the_controls_of(decorations: Decorations) -> Vec<OnTheEdge> {
 #[must_use]
 pub fn every_word_this_band_says() -> Vec<alo_strings::Word> {
     [
-        OnTheEdge::WindowActions,
         OnTheEdge::Minimise,
+        OnTheEdge::WindowActions,
         OnTheEdge::Close,
     ]
     .into_iter()
