@@ -303,10 +303,18 @@ pub(crate) mod tests {
         bound: Bound,
         doing: impl FnOnce(&mut Turning<'_, '_>, &mut Grants, &TwoPlaces) -> T,
     ) -> T {
+        with_record(bound, &mut Record::default(), doing)
+    }
+
+    /// Inject a disk-backed record for failures around the installer call.
+    fn with_record<T>(
+        bound: Bound,
+        record: &mut dyn crate::Shortening,
+        doing: impl FnOnce(&mut Turning<'_, '_>, &mut Grants, &TwoPlaces) -> T,
+    ) -> T {
         let strings = in_english();
         let tool = TwoPlaces::default();
         let mut indicator = Indicator::default();
-        let mut record = Record::default();
         let mut bounding = crate::testing::NothingIsBounded;
         let folder = crate::testing::a_folder_of_our_own("installing");
         let there = folder.join("a-note.txt");
@@ -318,7 +326,7 @@ pub(crate) mod tests {
             bound,
             &mut bounding,
             &mut indicator,
-            &mut record,
+            record,
         )
         .unwrap();
         // No grant for anything. `install_application` declares
@@ -589,6 +597,129 @@ pub(crate) mod tests {
             1,
             "the refusal was not written down"
         );
+    }
+
+    /// A real marker store that can fail specifically on the result write.
+    struct ResultDisk {
+        /// The single writer for this fixture.
+        writer: alo_keeping::Writing,
+        /// Simulate running out of space after the installer returned.
+        fail: bool,
+    }
+
+    impl crate::Kept for ResultDisk {
+        fn begin_action(
+            &mut self,
+            id: alo_record::ActionAttempt,
+            kind: alo_keeping::ActionKind,
+        ) -> Result<Option<alo_keeping::PendingAction>, alo_keeping::NotKept> {
+            self.writer.begin_action(id, kind).map(Some)
+        }
+
+        fn keep(&mut self, entry: alo_record::Entry) -> Result<(), alo_keeping::NotKept> {
+            if self.fail {
+                return Err(alo_keeping::NotKept::NotAddedTo {
+                    path: "record".to_owned(),
+                    why: "full".to_owned(),
+                });
+            }
+            self.writer.keep(&entry)
+        }
+
+        fn written_down(&self) -> Result<Record, alo_keeping::NotKept> {
+            self.writer.written_down()
+        }
+    }
+
+    impl crate::Shortening for ResultDisk {
+        fn shorten(
+            &mut self,
+            rule: alo_keeping::Keeping,
+            now: std::time::SystemTime,
+        ) -> Result<crate::Shortened, alo_keeping::NotKept> {
+            self.writer.shorten(rule, now)
+        }
+    }
+
+    #[test]
+    fn only_a_saved_result_retires_the_install_marker() {
+        for fail in [false, true] {
+            let folder = crate::testing::a_folder_of_our_own("install-result");
+            let path = folder.join("record");
+            let mut disk = ResultDisk {
+                writer: alo_keeping::Writing::opening(&path).unwrap(),
+                fail,
+            };
+            with_record(Bound::Nobodys, &mut disk, |turn, grants, tool| {
+                let proposal = turn
+                    .proposing(
+                        INSTALL_APPLICATION,
+                        &installing_the_text_editor(),
+                        grants,
+                        hour(),
+                        noon(),
+                    )
+                    .unwrap();
+                let result = turn.approving(proposal, grants, noon());
+                if fail {
+                    assert!(matches!(result, Err(NotDone::NotRecorded(_))));
+                    assert!(matches!(
+                        turn.approving(proposal, grants, noon()),
+                        Err(NotDone::TurnClosed)
+                    ));
+                } else {
+                    result.unwrap();
+                }
+                assert_eq!(tool.installed.borrow().len(), 1);
+            });
+            drop(disk);
+            assert_eq!(
+                std::fs::read_dir(&folder).unwrap().count(),
+                1 + usize::from(fail)
+            );
+            assert_eq!(
+                alo_keeping::Reading::at(&path).unwrap().into_record().len(),
+                usize::from(!fail)
+            );
+            std::fs::remove_dir_all(folder).unwrap();
+        }
+    }
+
+    #[test]
+    fn interrupted_intent_prevents_installation_and_closes_the_turn() {
+        let folder = crate::testing::a_folder_of_our_own("blocked-install");
+        let mut disk = alo_keeping::Writing::opening(&folder.join("record")).unwrap();
+        let id = alo_record::ActionAttempt {
+            task: [7; 16],
+            step: 0,
+            attempt: 0,
+        };
+        drop(
+            disk.begin_action(id, alo_keeping::ActionKind::Install)
+                .unwrap(),
+        );
+        with_record(Bound::Nobodys, &mut disk, |turn, grants, tool| {
+            let proposal = turn
+                .proposing(
+                    INSTALL_APPLICATION,
+                    &installing_the_text_editor(),
+                    grants,
+                    hour(),
+                    noon(),
+                )
+                .unwrap();
+            assert!(matches!(
+                turn.approving(proposal, grants, noon()),
+                Err(NotDone::NotRecorded(_))
+            ));
+            assert!(matches!(
+                turn.approving(proposal, grants, noon()),
+                Err(NotDone::TurnClosed)
+            ));
+            assert!(tool.installed.borrow().is_empty());
+        });
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
