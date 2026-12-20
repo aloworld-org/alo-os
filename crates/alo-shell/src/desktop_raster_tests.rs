@@ -1228,3 +1228,30 @@ fn a_task_window_too_small_is_left_out_rather_than_refusing_the_frame() {
         "the Dock is gone, so the person cannot reach the window that failed"
     );
 }
+
+#[test]
+fn canvas_controls_hold_the_dock_still_across_zoom_levels() {
+    use std::os::unix::fs::PermissionsExt;
+    let rt = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(rt.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let mut server = crate::Server::bind(rt.path(), "canvas-controls").unwrap();
+    server.the_motion_is_reduced(true);
+    let mut labels = WindowControlLabels::new().unwrap();
+    let mut original = None;
+    for (x, expected) in [(1012, 350), (1108, 1000), (1108, 1750), (1060, 1000)] {
+        let mut desktop = drawn(
+            &Dock::shipped(),
+            noon_look(&an_appearance(), Direction::LeftToRight),
+            &RunningWindow::closed(),
+            &FillingWindow::closed(),
+            (1152, 864),
+        )
+        .unwrap();
+        server.draw_canvas_views("", &mut desktop, &mut labels, 100);
+        let band = desktop.dock.as_ref().unwrap().band;
+        assert_eq!(*original.get_or_insert(band), band);
+        assert!(!server.on_canvas_view(band.loc));
+        assert!(server.press_canvas_view((x, 822).into(), std::time::Instant::now()));
+        assert_eq!(server.the_camera().zoom().thousandths(), expected);
+    }
+}

@@ -101,6 +101,9 @@ impl crate::Server {
     /// Whether a fixed surface — something drawn over the canvas that does not
     /// move with it — is at this point on the screen.
     pub(crate) fn a_fixed_surface_is_at(&self, at: Point<i32, Physical>) -> bool {
+        if self.on_canvas_view(at) {
+            return true;
+        }
         // **The bands the draw recorded for this point's display**: the Dock,
         // the put-aside panel's column and the egress indicator. Not the top
         // controls' room: it is reserved and nothing is painted in it yet, so a
@@ -209,6 +212,16 @@ impl crate::Server {
             self.let_go_of_the_canvas(time);
             return false;
         }
+        let Some(display) = self
+            .surfaces
+            .pointer
+            .as_ref()
+            .and_then(|p| p.canvas_held.as_ref())
+            .map(|held| held.display.clone())
+        else {
+            return false;
+        };
+        let camera = self.surfaces.camera_of(&display);
         let Some(pointer) = self.surfaces.pointer.as_mut() else {
             return false;
         };
@@ -218,10 +231,13 @@ impl crate::Server {
         let Some(held) = pointer.canvas_held.as_mut() else {
             return false;
         };
-        let wanted = (held.unspent.0 + moved.0, held.unspent.1 + moved.1);
+        let wanted = (
+            held.unspent.0 + moved.0 / crate::scene::drawn_at(camera),
+            held.unspent.1 + moved.1 / crate::scene::drawn_at(camera),
+        );
         let (across, down) = (wanted.0.trunc(), wanted.1.trunc());
         held.unspent = (wanted.0 - across, wanted.1 - down);
-        let display = held.display.clone();
+
         let (Ok(across), Ok(down)) = (i32::try_from(across as i64), i32::try_from(down as i64))
         else {
             return true;
@@ -229,7 +245,7 @@ impl crate::Server {
         if across == 0 && down == 0 {
             return true;
         }
-        match self.surfaces.camera_of(&display).panned_by(across, down) {
+        match crate::canvas_pan::by_plane_units(camera, across, down) {
             Some(camera) => self.set_the_camera_of(&display, camera),
             // **Refused at the plane's edge, and nothing kept**, for
             // `crate::canvas_pan`'s reason: held movement would be spent the

@@ -32,7 +32,7 @@
 
 use std::time::{Duration, Instant};
 
-use alo_canvas::{At, Place};
+use alo_canvas::{At, Camera, Place, Zoom};
 
 use crate::ease_in_and_out::eased;
 
@@ -53,9 +53,9 @@ pub(crate) struct TheGlide {
     /// The Place it is moving across.
     place: Place,
     /// Where the view's corner was when it began.
-    from: At,
+    from: Camera,
     /// Where the view's corner is going.
-    to: At,
+    to: Camera,
     /// When it began.
     began: Instant,
     /// How long it lasts.
@@ -68,7 +68,7 @@ impl TheGlide {
     /// Eased in and out, so it starts and stops gently rather than at full
     /// speed. At the end it is **exactly** where it was going, never a unit
     /// short from rounding.
-    fn at(&self, now: Instant) -> (At, bool) {
+    fn at(&self, now: Instant) -> (Camera, bool) {
         let gone = now.saturating_duration_since(self.began);
         if self.lasts.is_zero() || gone >= self.lasts {
             return (self.to, true);
@@ -84,16 +84,25 @@ impl TheGlide {
             (f64::from(from) + moved.round()) as i32
         };
         let at = At::checked(
-            between(self.from.x, self.to.x),
-            between(self.from.y, self.to.y),
+            between(self.from.at().x, self.to.at().x),
+            between(self.from.at().y, self.to.at().y),
         )
-        .unwrap_or(self.to);
-        (at, false)
-    }
-
-    /// Where it is going.
-    pub(crate) const fn going_to(&self) -> At {
-        self.to
+        .unwrap_or(self.to.at());
+        // Interpolate visible span (inverse zoom) with the origin. A point
+        // shared by both viewport centres then stays centred throughout.
+        let span = |camera: Camera| 1.0 / f64::from(camera.zoom().thousandths());
+        let inverse = span(self.from) * (1.0 - eased) + span(self.to) * eased;
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "the reciprocal is bounded by the two legal zooms"
+        )]
+        let zoom = Zoom::of(inverse.recip().round() as u32).unwrap_or(self.to.zoom());
+        let camera = self
+            .from
+            .zoomed_to(zoom, (0, 0))
+            .and_then(|c| c.looking_at(at));
+        (camera.unwrap_or(self.to), false)
     }
 }
 
@@ -126,12 +135,17 @@ impl crate::Server {
     /// jumping, where the person asked for less motion. Answers whether the
     /// view is moving, which is false where it is already there.
     pub(crate) fn the_view_glides_to(&mut self, to: At, now: Instant) -> bool {
+        self.the_camera()
+            .looking_at(to)
+            .is_some_and(|target| self.glide_camera(target, now))
+    }
+
+    /// Retarget from the last presented camera, including a partial zoom.
+    pub(crate) fn glide_camera(&mut self, to: Camera, now: Instant) -> bool {
         let camera = self.the_camera();
-        if camera.at() == to {
-            return false;
-        }
-        if self.motion_is_reduced {
-            return self.look_at_the_canvas(to).is_some();
+        if camera == to || self.motion_is_reduced {
+            self.set_the_camera(to);
+            return camera != to;
         }
         // Anything still in flight is replaced from where the view is now, so
         // two windows opened in quick succession glide on from the first
@@ -139,7 +153,7 @@ impl crate::Server {
         self.the_glide = Some(TheGlide {
             display: self.the_display_being_worked_on(),
             place: self.the_place_now(),
-            from: camera.at(),
+            from: camera,
             to,
             began: now,
             lasts: THE_GLIDE_LASTS,
@@ -177,20 +191,15 @@ impl crate::Server {
     pub(crate) fn the_camera_after_the_glide(&self) -> alo_canvas::Camera {
         let camera = self.the_camera();
         match &self.the_glide {
-            Some(glide) if glide.display == self.the_display_being_worked_on() => {
-                camera.looking_at(glide.going_to()).unwrap_or(camera)
-            }
+            Some(glide) if glide.display == self.the_display_being_worked_on() => glide.to,
             _ => camera,
         }
     }
 
     /// The one write a glide makes, which is the one camera write that does not
     /// end a glide — every other goes through `set_the_camera`, which does.
-    fn the_glide_writes(&mut self, glide: &TheGlide, at: At) {
-        let camera = self.surfaces.camera_of(&glide.display);
-        if let Some(moved) = camera.looking_at(at) {
-            self.surfaces.cameras.insert(glide.display.clone(), moved);
-        }
+    fn the_glide_writes(&mut self, glide: &TheGlide, camera: Camera) {
+        self.surfaces.cameras.insert(glide.display.clone(), camera);
     }
 }
 

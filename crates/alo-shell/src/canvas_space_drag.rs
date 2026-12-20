@@ -61,6 +61,8 @@ impl crate::Server {
         if !self.space_is_held() {
             return false;
         }
+        let camera = self.the_camera();
+        let zoom = crate::scene::drawn_at(camera);
         let Some(pointer) = self.surfaces.pointer.as_mut() else {
             return false;
         };
@@ -69,8 +71,8 @@ impl crate::Server {
         // dragging a sheet of paper does.
         let moved = (pointer.location.x - to.x, pointer.location.y - to.y);
         let wanted = (
-            pointer.unspent_space.0 + moved.0,
-            pointer.unspent_space.1 + moved.1,
+            pointer.unspent_space.0 + moved.0 / zoom,
+            pointer.unspent_space.1 + moved.1 / zoom,
         );
         let (across, down) = (wanted.0.trunc(), wanted.1.trunc());
         pointer.unspent_space = (wanted.0 - across, wanted.1 - down);
@@ -81,7 +83,9 @@ impl crate::Server {
         if across == 0 && down == 0 {
             return false;
         }
-        if self.pan_the_canvas(across, down).is_none() {
+        if let Some(next) = crate::canvas_pan::by_plane_units(camera, across, down) {
+            self.set_the_camera(next);
+        } else {
             // A refused pan keeps nothing, for `canvas_pan`'s reason: the person
             // is at the plane's edge and holding their movement would spend it
             // the moment they turned round.

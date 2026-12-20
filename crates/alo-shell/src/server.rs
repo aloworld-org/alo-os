@@ -312,6 +312,8 @@ pub struct Server {
     pub(crate) motion_is_reduced: bool,
     /// The view gliding somewhere, while it is (`crate::the_view_glides`).
     pub(crate) the_glide: Option<crate::the_view_glides::TheGlide>,
+    /// Fixed canvas controls last drawn for each display.
+    pub(crate) canvas_views: std::collections::BTreeMap<String, crate::canvas_views::Control>,
     /// Windows the person put aside, travelling to their cards in the panel
     /// (`crate::a_window_travels_aside`). **Never pruned against what is
     /// showing**: every window here has just been hidden.
@@ -1058,6 +1060,7 @@ impl Server {
             when_there_is_no_room: alo_appearance::WhenThereIsNoRoom::default(),
             motion_is_reduced: false,
             the_glide: None,
+            canvas_views: std::collections::BTreeMap::new(),
             travelling_aside: crate::a_window_travels_aside::TheTravels::none(),
             the_person_opened_these: Vec::new(),
             what_was_typed_into_more_apps: alo_dock::WhatTheyTyped::nothing(),

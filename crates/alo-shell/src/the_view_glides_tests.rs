@@ -189,3 +189,50 @@ fn a_glide_to_where_the_view_is_does_nothing_and_the_destination_is_known() {
         "the control: it has not moved yet"
     );
 }
+
+#[test]
+fn canvas_zoom_glide_keeps_the_anchor_and_honours_reduced_motion() {
+    let (_directory, mut server) = server("canvas-zoom");
+    let start = server.the_camera();
+    let center = (576, 432);
+    let target = start
+        .zoomed_to(alo_canvas::Zoom::of(350).expect("overview"), center)
+        .expect("in bounds");
+    let now = Instant::now();
+    assert!(server.glide_camera(target, now));
+    assert!(server.the_glide_moves_on(now + THE_GLIDE_LASTS / 2));
+    let middle = server.the_camera();
+    assert!((351..1000).contains(&middle.zoom().thousandths()));
+    let anchor = middle.plane_of(center).expect("anchor");
+    assert!(anchor.x.abs_diff(center.0) <= 2 && anchor.y.abs_diff(center.1) <= 2);
+    assert!(!server.the_glide_moves_on(now + THE_GLIDE_LASTS));
+    assert_eq!(server.the_camera(), target);
+    server.the_motion_is_reduced(true);
+    assert!(server.glide_camera(start, now));
+    assert_eq!(server.the_camera(), start);
+    assert!(!server.the_view_is_gliding());
+}
+
+#[test]
+fn canvas_slow_scroll_at_focus_retains_partial_plane_units() {
+    use smithay::{backend::input::Axis, input::pointer::AxisFrame};
+    let directory = tempfile::tempdir().expect("private directory");
+    std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o700))
+        .expect("permissions");
+    let mut server = Server::bind_keyboard(
+        directory.path(),
+        "canvas-scroll",
+        smithay::input::keyboard::XkbConfig::default(),
+    )
+    .expect("seat");
+    server.enable_pointer().expect("pointer");
+    let focus = server
+        .the_camera()
+        .zoomed_to(alo_canvas::Zoom::of(1750).expect("focus"), (0, 0))
+        .expect("in bounds");
+    server.set_the_camera(focus);
+    for _ in 0..8 {
+        server.pan_the_plane_by_scroll(&AxisFrame::new(0).value(Axis::Vertical, 1.));
+    }
+    assert_eq!(server.the_camera().at(), at(0, 4));
+}

@@ -45,12 +45,14 @@ impl crate::Server {
     /// two callers would be two remainders, and a canvas that lost a third of a
     /// person's gesture depending on which road it came down.
     pub(crate) fn pan_the_plane_by_scroll(&mut self, frame: &AxisFrame) -> bool {
+        let camera = self.the_camera();
+        let zoom = crate::scene::drawn_at(camera);
         let Some(pointer) = self.surfaces.pointer.as_mut() else {
             return false;
         };
         let wanted = (
-            pointer.unspent_scroll.0 + frame.axis.0,
-            pointer.unspent_scroll.1 + frame.axis.1,
+            pointer.unspent_scroll.0 + frame.axis.0 / zoom,
+            pointer.unspent_scroll.1 + frame.axis.1 / zoom,
         );
         // `trunc` rather than `round`, so the remainder never changes sign: a
         // rounded-up pixel would be a pan the person has not made yet, and it
@@ -68,7 +70,9 @@ impl crate::Server {
         }
         // A refused pan keeps nothing: the person is at the edge of the plane, and
         // holding their scroll would spend it the moment they turned round.
-        if self.pan_the_canvas(across, down).is_none() {
+        if let Some(next) = crate::canvas_pan::by_plane_units(camera, across, down) {
+            self.set_the_camera(next);
+        } else {
             if let Some(pointer) = self.surfaces.pointer.as_mut() {
                 pointer.unspent_scroll = (0.0, 0.0);
             }
@@ -76,4 +80,14 @@ impl crate::Server {
         }
         true
     }
+}
+
+/// Fractional input is accumulated in plane units before truncation. Applying
+/// the zoom a second time here would lose single-pixel drags at 175%.
+pub(crate) fn by_plane_units(
+    camera: alo_canvas::Camera,
+    x: i32,
+    y: i32,
+) -> Option<alo_canvas::Camera> {
+    camera.looking_at(camera.at().moved_by(x, y)?)
 }
