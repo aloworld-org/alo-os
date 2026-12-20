@@ -179,7 +179,7 @@ fn the_middle_of_an_empty_window_is_its_surface() {
 
 /// The field and controls share a single quiet ground.
 #[test]
-fn the_reply_field_is_one_continuous_well() {
+fn the_reply_field_has_a_white_interior() {
     let drawn = as_drawn();
     let palette = crate::task_look::TaskPalette::of(a_look()).expect("a palette");
     let rows = alo_tasks::layout::TheRows::of(1040, 800).expect("the design's size");
@@ -195,8 +195,8 @@ fn the_reply_field_is_one_continuous_well() {
     );
     let [r, g, b, _] = pixel(&drawn, x, y);
 
-    assert_eq!([r, g, b], palette.cool);
-    assert_ne!([r, g, b], palette.surface);
+    assert_eq!([r, g, b], palette.surface);
+    assert_ne!([r, g, b], palette.cool);
 }
 
 /// **The one button is drawn in the ink colour**, which is the inversion that

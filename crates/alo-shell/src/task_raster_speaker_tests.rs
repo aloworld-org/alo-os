@@ -172,106 +172,68 @@ fn every_message_in_a_task_conversation_carries_its_speakers_label() {
             inked.len()
         );
 
-        // **Each piece of ink, grouped by where it starts across**: a label
-        // starts where its own message's words start, and the three kinds of
-        // block start in three different places.
-        let mut by_where: Vec<(i32, Vec<&Inked>)> = Vec::new();
-        for one in &inked {
-            let x = one.area.loc.x;
-            match by_where.iter_mut().find(|(at, _)| (*at - x).abs() <= 2) {
-                Some((_, group)) => group.push(one),
-                None => by_where.push((x, vec![one])),
-            }
-        }
-        for (_, group) in &mut by_where {
-            group.sort_by_key(|one| one.area.loc.y);
-        }
-
-        for kind in [
-            WhoseBlock::ThePersons,
-            WhoseBlock::Alos,
-            WhoseBlock::AnAccount,
-        ] {
-            let how_many = said.iter().filter(|one| one.whose == kind).count();
-            let wanted = if is_a_message(kind) {
-                how_many * 2
-            } else {
-                how_many
-            };
-            // **Told apart by side as well as by count**: the person's two
-            // messages and alo's two make columns of the same size, and the
-            // first version of this test took whichever came first. A
-            // person's request is on the right, alo's reply on the left.
-            let columns = by_where
-                .iter()
-                .filter(|(_, group)| group.len() == wanted && wanted > 0);
-            let column = if kind == WhoseBlock::ThePersons {
-                columns.max_by_key(|(at, _)| *at)
-            } else {
-                columns.min_by_key(|(at, _)| *at)
-            };
-            let group = column.map(|(_, group)| group).unwrap_or_else(|| {
-                panic!(
-                    "at {scale:?}: no column of {wanted} pieces for {kind:?}; the columns \
-                         hold {:?}",
-                    by_where
-                        .iter()
-                        .map(|(_, group)| group.len())
-                        .collect::<Vec<_>>()
-                )
-            });
+        // A shorter message starts farther right. Match by reading order.
+        let mut pieces = inked.iter();
+        let mut requests = Vec::new();
+        for one in &said {
+            let kind = one.whose;
+            let label = pieces.next().expect("a label or an account");
             if !is_a_message(kind) {
-                assert!(
-                    group.iter().all(|one| !teal(one, kind)),
-                    "at {scale:?}: an account of what was done carries alo's label"
-                );
+                assert!(!teal(label, kind));
                 continue;
             }
-            for pair in group.chunks(2) {
-                let [label, words] = pair else {
-                    panic!("at {scale:?}: {kind:?}'s column does not pair up");
-                };
-                assert!(
-                    label.area.loc.y + label.area.size.h <= words.area.loc.y,
-                    "at {scale:?}: {kind:?}'s label at {:?} is not above its words at {:?}",
-                    label.area,
-                    words.area
-                );
-                assert!(
-                    label.area.size.w < words.area.size.w,
-                    "at {scale:?}: {kind:?}'s first piece at {:?} is as wide as its words at \
-                     {:?}, so it is not a label",
-                    label.area,
-                    words.area
-                );
-                assert_eq!(
-                    teal(label, kind),
-                    kind == WhoseBlock::Alos,
-                    "at {scale:?}: {kind:?}'s label is {}teal, and only alo's is",
-                    if teal(label, kind) { "" } else { "not " }
-                );
-                assert!(
-                    !teal(words, kind),
-                    "at {scale:?}: {kind:?}'s words are drawn in teal"
-                );
-                // **The room under it is the design's**: 6 under *You*, 8
-                // under *alo*, measured on `417:27691` and `417:27694`.
-                let under = scale.px(if kind == WhoseBlock::Alos {
-                    alo_tasks::measures::UNDER_ALOS_LABEL
-                } else {
-                    alo_tasks::measures::UNDER_YOUR_LABEL
-                });
-                assert_eq!(
-                    words.area.loc.y - (label.area.loc.y + label.area.size.h),
-                    under,
-                    "at {scale:?}: {kind:?}'s label at {:?} and its words at {:?} are not the \
-                     design's room apart",
-                    label.area,
-                    words.area
-                );
-                labels_tall.push((kind, label.area.size.h));
+            let words = pieces.next().expect("the message under the label");
+            assert_eq!(label.area.loc.x, words.area.loc.x);
+            if kind == WhoseBlock::ThePersons {
+                requests.push(words.area);
+            } else {
+                assert!(words.area.loc.x < scale.px(100));
             }
+            assert!(
+                label.area.loc.y + label.area.size.h <= words.area.loc.y,
+                "at {scale:?}: {kind:?}'s label at {:?} is not above its words at {:?}",
+                label.area,
+                words.area
+            );
+            assert!(
+                label.area.size.w < words.area.size.w,
+                "at {scale:?}: {kind:?}'s first piece at {:?} is as wide as its words at \
+                     {:?}, so it is not a label",
+                label.area,
+                words.area
+            );
+            assert_eq!(
+                teal(label, kind),
+                kind == WhoseBlock::Alos,
+                "at {scale:?}: {kind:?}'s label is {}teal, and only alo's is",
+                if teal(label, kind) { "" } else { "not " }
+            );
+            assert!(
+                !teal(words, kind),
+                "at {scale:?}: {kind:?}'s words are drawn in teal"
+            );
+            // **The room under it is the design's**: 6 under *You*, 8
+            // under *alo*, measured on `417:27691` and `417:27694`.
+            let under = scale.px(if kind == WhoseBlock::Alos {
+                alo_tasks::measures::UNDER_ALOS_LABEL
+            } else {
+                alo_tasks::measures::UNDER_YOUR_LABEL
+            });
+            assert_eq!(
+                words.area.loc.y - (label.area.loc.y + label.area.size.h),
+                under,
+                "at {scale:?}: {kind:?}'s label at {:?} and its words at {:?} are not the \
+                     design's room apart",
+                label.area,
+                words.area
+            );
+            labels_tall.push((kind, label.area.size.h));
         }
+        let [long, short] = requests.as_slice() else {
+            panic!("two requests")
+        };
+        assert!(short.loc.x > long.loc.x + scale.px(100));
+        assert!(((long.loc.x + long.size.w) - (short.loc.x + short.size.w)).abs() <= 2);
         // **And the two labels are the two styles**: *You* in Label/Small,
         // shorter than *alo* in Label/Medium.
         let tallest = |of: WhoseBlock| {

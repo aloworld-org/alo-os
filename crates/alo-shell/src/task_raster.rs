@@ -429,13 +429,6 @@ pub(crate) fn furniture(
         (px(field_is_wide), px(m::THE_FIELD_IS_TALL)).into(),
     );
 
-    // One continuous surface under the prompt and all composer controls.
-    // The underlying keyboard and pointer targets keep their full size.
-    wells.push(AWell {
-        at: field,
-        corner: m::THE_FIELDS_CORNER,
-    });
-
     // **The one button is a circle**, not a well: its radius is half its side,
     // and `circles` is the shape that draws one with an edge rather than a
     // staircase.
@@ -644,13 +637,13 @@ pub(crate) fn furniture(
             ))
         })
         .collect();
-    let heights: Vec<(alo_tasks::WhoseBlock, u32)> = said
+    let (heights, widths): (Vec<_>, Vec<_>) = said
         .iter()
         .zip(&the_cards)
         .zip(&the_labels)
         .map(|((one, card), the_label)| {
             if let Some(card) = card {
-                return (one.whose, card.tall());
+                return ((one.whose, card.tall()), None);
             }
             let inside = row_is_wide.saturating_sub(m::INSIDE_THE_CONVERSATION * 2);
             let wide = one.whose.how_wide().min(inside);
@@ -662,7 +655,7 @@ pub(crate) fn furniture(
             } else {
                 wide
             };
-            let tall = crate::task_text::how_tall(
+            let message = crate::task_text::shaped(
                 fonts,
                 crate::task_text::ToWrite {
                     words: one.words,
@@ -674,7 +667,14 @@ pub(crate) fn furniture(
                 px(for_words),
                 measure,
             );
-            let tall = logical(i32::try_from(tall).unwrap_or(i32::MAX));
+            let tall = logical(message.height);
+            // Use the widest shaped line, including emphasis, and leave room
+            // for the localized speaker label and fractional pixel rounding.
+            let fitted = (one.whose == alo_tasks::WhoseBlock::ThePersons && one.answers.is_none())
+                .then(|| {
+                    (logical(message.width) + 2).max(the_label.map_or(0, |(_, w, _)| w))
+                        + 2 * m::INSIDE_A_BLOCK
+                });
             // A bubble is taller than its words by its padding.
             let tall = if one.whose.is_in_a_bubble() {
                 tall + m::INSIDE_A_BLOCK * 2
@@ -691,9 +691,9 @@ pub(crate) fn furniture(
             } else {
                 tall
             };
-            (one.whose, tall)
+            ((one.whose, tall), fitted)
         })
-        .collect();
+        .unzip();
 
     let blocks = alo_tasks::TheBlocks::stacked(&heights, row_is_wide);
     // **Opened at the newest thing said**, which is where a conversation has to
@@ -707,6 +707,14 @@ pub(crate) fn furniture(
     // `alo_tasks::TheScroll` holds and which returns to the newest when
     // something new is said.
     let the_newest = blocks.scrolled_to_the_newest(view);
+    let mut placed = blocks.each().to_vec();
+    for (block, width) in placed.iter_mut().zip(widths) {
+        if let Some(width) = width {
+            let inset = block.wide.saturating_sub(width);
+            block.from_the_left += inset;
+            block.wide -= inset;
+        }
+    }
     let scrolled = scroll.the_view_starts(the_newest, said.len());
     let top_of_the_column = rows.conversation.from_the_top + m::INSIDE_THE_CONVERSATION;
     // **The conversation's own view, and nothing in it is drawn outside it.**
@@ -727,13 +735,11 @@ pub(crate) fn furniture(
     // `text/primary`; Deny is its border, drawn as a ring like the reply
     // field's; and the answer the keyboard is on has the navy outline.
     let mut the_answers: Vec<AWell> = Vec::new();
-    let mut rings = Vec::new();
-    if look.contrast() == crate::Contrast::High {
-        rings.push(field);
-    }
+    // A single outline keeps the conversation and reply surfaces distinct.
+    let mut rings = vec![field];
     let mut outlines: Vec<Rectangle<i32, Physical>> = Vec::new();
     let mut where_the_answers_are: Option<TheAnswersPlace> = None;
-    for ((one, block), the_card) in said.iter().zip(blocks.each()).zip(&the_cards) {
+    for ((one, block), the_card) in said.iter().zip(&placed).zip(&the_cards) {
         let Some(answers) = one.answers else {
             continue;
         };
@@ -854,7 +860,7 @@ pub(crate) fn furniture(
     let mut grounds: Vec<crate::dock_surface::AGround> = Vec::new();
     for (((one, block), the_card), heights) in said
         .iter()
-        .zip(blocks.each())
+        .zip(&placed)
         .zip(&the_cards)
         .zip(&the_texts_heights)
     {
@@ -960,7 +966,7 @@ pub(crate) fn furniture(
         }
     }
 
-    for (block, the_card) in blocks.each().iter().zip(&the_cards) {
+    for (block, the_card) in placed.iter().zip(&the_cards) {
         if !block.whose.is_in_a_bubble() || !block.is_in_view(scrolled, view) || the_card.is_some()
         {
             continue;
@@ -980,7 +986,11 @@ pub(crate) fn furniture(
         let (bx, by) = inside(m::INSIDE_THE_CONVERSATION + block.from_the_left, top);
         wells.push(AWell {
             at: Rectangle::new((bx, by).into(), (px(block.wide), px(bottom - top)).into()),
-            corner: m::A_BLOCKS_CORNER,
+            corner: if block.whose == alo_tasks::WhoseBlock::ThePersons {
+                20
+            } else {
+                m::A_BLOCKS_CORNER
+            },
         });
     }
 
@@ -1089,8 +1099,8 @@ pub(crate) fn furniture(
     // **The model's name and its arrow, centred together in their control** —
     // the design's `Model` is a row with 8 inside each end and 8 between, its
     // contents centred. The name is measured here, while the font system is
-    // free, so the arrow can sit right after it. With no name, which is every
-    // task today (`crate::the_tasks_words` says why), the arrow is centred.
+    // free, so the arrow can sit right after it. With no label
+    // in the fixture, the arrow is centred.
     let the_names_room = m::THE_MODEL_CONTROL_IS_WIDE.saturating_sub(m::GAP * 3 + m::A_CHEVRON);
     let the_names_width = if words.model.is_empty() {
         0
@@ -1100,7 +1110,7 @@ pub(crate) fn furniture(
             crate::task_text::ToWrite {
                 words: words.model,
                 style: AStyle::Label,
-                ground: palette.cool,
+                ground: palette.surface,
                 ink: palette.ink,
                 marks: &[],
             },
@@ -1171,7 +1181,7 @@ pub(crate) fn furniture(
 
     // **alo's mark on each approval card**, beside *alo is asking to* and
     // centred on that line — drawn whole or not at all, as the answers are.
-    for (block, the_card) in blocks.each().iter().zip(&the_cards) {
+    for (block, the_card) in placed.iter().zip(&the_cards) {
         let Some(the_card) = the_card else {
             continue;
         };
@@ -1198,7 +1208,7 @@ pub(crate) fn furniture(
 
     // **The file icon in each row's tile**, at the tile's 20 and in its
     // proportions, drawn whole or not at all.
-    for ((one, block), the_card) in said.iter().zip(blocks.each()).zip(&the_cards) {
+    for ((one, block), the_card) in said.iter().zip(&placed).zip(&the_cards) {
         let (Some(the_card), Some(answers)) = (the_card, one.answers) else {
             continue;
         };
@@ -1256,7 +1266,7 @@ pub(crate) fn furniture(
         reason = "a line of text is a few dozen pixels at any text size"
     )]
     let a_line = logical(AStyle::SmallBody.metrics(measure).line_height.round() as i32);
-    for ((block, the_card), lines) in blocks.each().iter().zip(&the_cards).zip(&what_each_does) {
+    for ((block, the_card), lines) in placed.iter().zip(&the_cards).zip(&what_each_does) {
         let Some(the_card) = the_card else {
             continue;
         };
@@ -1304,7 +1314,7 @@ pub(crate) fn furniture(
     // Share the dock's vector mark. It is decorative here, never a button.
     let greeting_room = if !words.invitation.is_empty()
         && let Some(pixels) =
-            crate::the_docks_own_icons::greeting(px(36), px(27), palette.cool, palette.ink)
+            crate::the_docks_own_icons::greeting(px(36), px(27), palette.surface, palette.ink)
     {
         let (x, y) = inside(
             m::BESIDE_A_ROW + m::INSIDE_THE_FIELD,
@@ -1535,7 +1545,7 @@ pub(crate) fn furniture(
         words.invitation,
         &[],
         AStyle::Body,
-        palette.cool,
+        palette.surface,
         palette.ink_quiet,
         m::BESIDE_A_ROW + m::INSIDE_THE_FIELD + greeting_room,
         (
@@ -1550,11 +1560,12 @@ pub(crate) fn furniture(
         words.model,
         &[],
         AStyle::Label,
-        palette.cool,
+        palette.surface,
         palette.ink,
         the_name_starts,
         (controls.from_the_top, m::A_CONTROL_IS),
-        the_names_room,
+        // Keep the opaque label raster clear of the dropdown arrow.
+        (the_names_width + 2).min(the_names_room),
         false,
         None,
     );
@@ -1569,7 +1580,7 @@ pub(crate) fn furniture(
         words.destination,
         &[],
         AStyle::Destination,
-        palette.cool,
+        palette.surface,
         palette.ink_quiet,
         controls.destination + the_words_start,
         (controls.from_the_top, m::A_CONTROL_IS),
@@ -1580,7 +1591,7 @@ pub(crate) fn furniture(
 
     for ((((((one, block), the_card), rows_shown), its_lines), heights), the_label) in said
         .iter()
-        .zip(blocks.each())
+        .zip(&placed)
         .zip(&the_cards)
         .zip(&the_rows_shown)
         .zip(&what_each_does)

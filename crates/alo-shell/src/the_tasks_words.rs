@@ -154,26 +154,26 @@ impl TheTasksWords {
                     // wrote it** — *what the person configured; nothing is
                     // branded*, the owner's decision of 2026-10-31. Recorded on
                     // the task when it was asked (`ATask::the_models_name`),
-                    // and empty where the person named none, as for a machine
-                    // down the corridor: printing the place's name in the slot
-                    // the design gives to a model would be a window telling a
-                    // person something it does not know.
-                    model: task.the_models_name().unwrap_or_default().to_owned(),
+                    // with a generic control label if the model is unnamed.
+                    model: task
+                        .the_models_name()
+                        .filter(|name| !name.is_empty())
+                        .map_or_else(|| say(crate::the_providers_words::ITS_MODEL), str::to_owned),
                     // **`alo-models`' own sentence**, which words all four
                     // sources and fills in a provider and a region. Not this
                     // crate's to say: two sentences about where a person's data
                     // goes is the one duplication law 1 cannot afford.
                     destination: task.model().answering().said(strings).into_text(),
-                    invitation: format!(
+                    invitation: say(alo_tasks::words::REPLY_TO_ALO),
+                    scope_note: format!(
                         "{} · {}",
-                        say(alo_tasks::words::REPLY_TO_ALO),
+                        say(alo_tasks::words::WHAT_THIS_TASK_REACHES),
                         say(if task.paused() {
                             alo_tasks::words::ON_HOLD
                         } else {
                             alo_tasks::words::DETAILS_HINT
                         })
                     ),
-                    scope_note: say(alo_tasks::words::WHAT_THIS_TASK_REACHES),
                     // Nothing shares a file with a task yet: attachments are
                     // their own promise and are not built, so this is empty
                     // rather than invented.
