@@ -269,27 +269,20 @@ impl EdgePicture {
                     output.1,
                 ));
             }
-            // **A tooltip: a control's name while it is pointed at or the
-            // keyboard is on it, or else the whole of a cut title.**
+            // Only a clipped title can expand. Control names belong to
+            // the accessibility tree, including while focused or hovered.
             let tooltip = over.showing.and_then(|because| {
-                let control = window
-                    .controls
-                    .pointing
-                    .hovered
-                    .or(window.controls.pointing.focused);
-                match control {
-                    Some(does) => crate::window_edge_tooltip::the_name_of_a_control(
-                        edge,
-                        does,
-                        crate::window_edge_reading::what_it_is_called(does).says(),
-                        because,
-                        fonts,
-                        output,
-                    ),
-                    None => fitted.as_ref().and_then(|fitted| {
-                        crate::window_edge_tooltip::tooltip_of(edge, fitted, because, fonts, output)
-                    }),
+                let pointing = window.controls.pointing;
+                if pointing.hovered.is_some() || pointing.focused.is_some() {
+                    return None;
                 }
+                crate::window_edge_tooltip::tooltip_of(
+                    edge,
+                    fitted.as_ref()?,
+                    because,
+                    fonts,
+                    output,
+                )
             });
             if let Some(shown) = tooltip {
                 draw_a_tooltip(&shown, fonts, scale, output, &mut solids, &mut inked);

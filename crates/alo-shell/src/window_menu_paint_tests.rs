@@ -51,9 +51,9 @@ fn the_body_is_drawn_first_and_holds_the_whole_panel() {
     );
 }
 
-/// **The heading and one word per choice are written**, and nothing else.
+/// The panel keeps action names off the screen.
 #[test]
-fn the_heading_and_each_choice_are_written() {
+fn layout_actions_are_icon_only() {
     let menu = a_panel();
     let (_, words) = the_panel_drawn(
         &menu,
@@ -63,7 +63,7 @@ fn the_heading_and_each_choice_are_written() {
         100,
         (4000, 3000),
     );
-    assert_eq!(words.len(), 1 + menu.rows.len());
+    assert!(words.is_empty());
 }
 
 /// **The choice in hand is the keyboard's before the pointer's**, so a person
@@ -112,10 +112,10 @@ fn the_full_screen_mark_reads() {
     assert!(the_full_screen_mark().is_some());
 }
 
-/// **A placement preview is an outline and its words, drawn under the panel**
+/// **A placement preview is an outline, drawn under the panel**
 /// — `11:84` — and nothing of it is drawn when no Left or Right is in hand.
 #[test]
-fn a_preview_is_drawn_under_the_panel_with_its_words() {
+fn a_preview_is_drawn_without_a_caption() {
     let menu = a_panel();
     let outline = Rectangle::new(Point::from((0, 84)), Size::from((640, 700)));
     let (rasters, words) = the_panel_drawn(
@@ -138,7 +138,7 @@ fn a_preview_is_drawn_under_the_panel_with_its_words() {
         crate::painted::drawn_at(in_pixels(outline, 100)),
         "the outline is drawn first, so the panel stays readable over it"
     );
-    assert_eq!(words.len(), 2 + menu.rows.len(), "the preview says where");
+    assert!(words.is_empty());
     let (plain, _) = the_panel_drawn(
         &menu,
         PointingAtTheMenu::default(),
@@ -147,71 +147,49 @@ fn a_preview_is_drawn_under_the_panel_with_its_words() {
         100,
         (4000, 3000),
     );
-    assert_eq!(
-        plain.len() + 2,
-        rasters.len(),
-        "an outline and a ground for its words, and nothing else"
-    );
+    assert_eq!(plain.len() + 1, rasters.len(), "only the preview outline");
 }
 
-/// Which family and weight drew the first letter of `words`, read back off the
-/// glyph rather than off the ask.
-fn what_drew(fonts: &mut FontSystem, words: &str, attrs: &Attrs<'_>) -> (String, u16) {
-    let mut buffer = cosmic_text::Buffer::new(fonts, Metrics::new(12.0, 16.0));
-    buffer.set_size(fonts, None, None);
-    buffer.set_text(fonts, words, attrs, cosmic_text::Shaping::Advanced);
-    buffer.shape_until_scroll(fonts, false);
-    let id = buffer
-        .layout_runs()
-        .flat_map(|run| run.glyphs.iter())
-        .map(|glyph| glyph.font_id)
-        .next()
-        .expect("a glyph");
-    let face = fonts.db().face(id).expect("a face");
-    (
-        face.families.first().expect("a family").0.clone(),
-        face.weight.0,
-    )
-}
-
-/// **Every choice's label is drawn in Manrope, at the weight the design
-/// gives it** — read back off the glyph, through the font system the machine
-/// draws with rather than this file's own one-face [`fonts`].
-///
-/// A booted machine on 2026-11-09 drew *Left*, *Maximise* and *Right* in Geist
-/// Mono: Medium had no Manrope face, so cosmic-text left the family and took
-/// the only face at 500. [`fonts`] holds Manrope alone, which is why every test
-/// above passed while the machine drew the wrong face.
+/// Full canvas controls retain accessible names even without painted captions.
 #[test]
-fn a_choices_label_is_drawn_in_manrope() {
-    let mut machines = crate::window_control_label::WindowControlLabels::new()
-        .expect("the shell's own fonts")
-        .fonts;
-    let both = the_menu_of(
-        &edge_of(
-            Rectangle::new(Point::from((112, 314)), Size::from((1056, 466))),
-            Decorations::TheShellDraws,
-            true,
-            Size::from((4000, 3000)),
-        ),
+fn the_grid_is_icon_only_and_keeps_refusals_readable() {
+    let edge = edge_of(
+        Rectangle::new((112, 314).into(), (1056, 466).into()),
+        Decorations::TheShellDraws,
+        true,
+        (1152, 864).into(),
+    );
+    let menu = the_menu_of(
+        &edge,
         HowTheWindowIs {
-            maximised: true,
-            full_screen: true,
-            ..HowTheWindowIs::default()
+            on_canvas: true,
+            ..Default::default()
         },
-        Size::from((4000, 3000)),
+        (1152, 864).into(),
     )
-    .expect("a panel");
-    for row in a_panel().rows.iter().chain(both.rows.iter()) {
-        let weight = the_labels_weight(row.does);
-        let attrs = crate::painted_text::alos_own_text().weight(weight);
+    .expect("grid");
+    assert_eq!(menu.rows.len(), 12);
+    for row in &menu.rows {
+        assert!(!row.does.its_own_word().says().is_empty());
+        assert_eq!(row.row.size, (94, 74).into());
+    }
+    let mut fonts = fonts();
+    for says in [
+        alo_access::words::LEFT_HALF_PREVIEW,
+        alo_access::words::NO_ROOM_IN_HALF,
+    ] {
+        let pointing = PointingAtTheMenu {
+            focused: Some(WhatARowDoes::Left),
+            preview: Some(ThePreview {
+                outline: Rectangle::new((0, 0).into(), (576, 864).into()),
+                says,
+            }),
+            ..Default::default()
+        };
+        let (_, words) = the_panel_drawn(&menu, pointing, None, &mut fonts, 100, (1152, 864));
         assert_eq!(
-            what_drew(&mut machines, row.does.its_own_word().says(), &attrs),
-            ("Manrope".to_owned(), weight.0),
-            "{:?}",
-            row.does
+            words.is_empty(),
+            says == alo_access::words::LEFT_HALF_PREVIEW
         );
     }
-    assert_eq!(the_labels_weight(WhatARowDoes::Left), Weight::MEDIUM);
-    assert_eq!(the_labels_weight(WhatARowDoes::FullScreen), Weight::NORMAL);
 }

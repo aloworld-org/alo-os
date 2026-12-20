@@ -204,33 +204,44 @@ fn a_band_that_would_fall_off_the_display_is_not_drawn() {
     );
 }
 
-/// **A pointed-at control's name is shown**, so an icon-only control always
-/// has its word.
+/// A button gets visual feedback without a floating description.
 #[test]
-fn a_pointed_at_control_shows_its_name() {
-    let mut window = notes(crate::the_controls_fade::ALL_THE_WAY);
-    window.controls.pointing.hovered = Some(OnTheEdge::WindowActions);
-    let drawn = EdgePicture::of(
-        &band(),
-        OverTheEdge {
-            menu: None,
-            field: None,
-            showing: Some(crate::window_edge_tooltip::Because::APointerIsOnIt),
-            alo: None,
-        },
-        window,
-        &mut fonts(),
-        (4000, 3000),
-        100,
-    );
-    let (solids, words) = drawn
-        .as_ref()
-        .map_or((0, 0), |it| (it.flat().0.len(), it.flat().1.len()));
-    assert_eq!(solids, 2, "the tooltip's line and ground");
-    assert_eq!(words, 3, "the title, the name, and the control's name");
+fn hovered_and_focused_controls_stay_icon_only() {
+    for control in band().controls.iter() {
+        for keyboard in [false, true] {
+            let mut window = notes(crate::the_controls_fade::ALL_THE_WAY);
+            if keyboard {
+                window.controls.pointing.focused = Some(control.does);
+            } else {
+                window.controls.pointing.hovered = Some(control.does);
+            }
+            let drawn = EdgePicture::of(
+                &band(),
+                OverTheEdge {
+                    menu: None,
+                    field: None,
+                    showing: Some(if keyboard {
+                        crate::window_edge_tooltip::Because::TheKeyboardIsOnIt
+                    } else {
+                        crate::window_edge_tooltip::Because::APointerIsOnIt
+                    }),
+                    alo: None,
+                },
+                window,
+                &mut fonts(),
+                (4000, 3000),
+                100,
+            );
+            let (solids, words) = drawn
+                .as_ref()
+                .map_or((0, 0), |it| (it.flat().0.len(), it.flat().1.len()));
+            assert_eq!(solids, 0, "no tooltip");
+            assert_eq!(words, 2, "only the title and application name");
+        }
+    }
 }
 
-/// **An open panel goes on the layer above every window**, with its words.
+/// **An open panel goes on the layer above every window** without captions.
 #[test]
 fn an_open_panel_is_drawn_above_every_window() {
     let edge = band();
@@ -258,8 +269,8 @@ fn an_open_panel_is_drawn_above_every_window() {
     assert!(
         drawn
             .as_ref()
-            .is_some_and(|it| it.on_top_words().len() == 5),
-        "the heading and one word for each of the four rows: Left, Maximise, Right and Full screen"
+            .is_some_and(|it| it.on_top_words().is_empty()),
+        "the panel uses icons alone"
     );
 }
 
