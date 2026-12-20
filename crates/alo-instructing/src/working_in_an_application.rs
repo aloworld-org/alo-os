@@ -192,6 +192,30 @@ mod tests {
         .unwrap()
     }
 
+    #[test]
+    fn control_instructions_require_a_named_app_and_both_capabilities() {
+        let mut verbs = the_verbs();
+        let tells = |verbs: &alo_capability::Verbs, app: &str| {
+            let window = crate::TheWindowOffered::of("Counter", app).unwrap();
+            crate::shown_to_a_model_about(
+                crate::Instructions::SHOWN_TO_A_TURN,
+                verbs,
+                &crate::WhatItMayReach::nothing(),
+                &crate::TheConversationSoFar::nothing(),
+                Some(&window),
+                "Increment",
+            )
+            .contains("use the offered window itself")
+        };
+        verbs.declare(named(READ_WINDOW, Effect::Read)).unwrap();
+        assert!(!tells(&verbs, "org.example.Counter"));
+        verbs
+            .declare(named(ACTIVATE_CONTROL, Effect::Change))
+            .unwrap();
+        assert!(!tells(&verbs, ""));
+        assert!(tells(&verbs, "org.example.Counter"));
+    }
+
     /// **A machine without the two verbs is told nothing about them.**
     #[test]
     fn a_registry_without_the_fallback_is_told_nothing() {

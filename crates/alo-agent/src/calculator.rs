@@ -141,3 +141,94 @@ impl Calculation {
             }))
     }
 }
+
+#[cfg(test)]
+#[expect(clippy::unwrap_used, reason = "Invalid fixtures are test failures")]
+mod tests {
+    use super::*;
+    use crate::window_controls::{check, refresh};
+    use alo_protocol::ToAPerson;
+
+    #[test]
+    fn the_native_plan_needs_both_identifiers_and_fits_the_round_budget() {
+        let verbs = alo_turn::the_verbs_a_whole_machine_offers().unwrap();
+        let plan = |title, app, task| {
+            Calculation::requested(&TheWindowOffered::of(title, app).unwrap(), task, &verbs)
+        };
+        let app = "galculator";
+        assert!(plan("Other", app, "Calculate 1+2").is_none());
+        assert!(plan(app, "other", "Calculate 1+2").is_none());
+        assert_eq!(
+            plan(app, app, "Calculate 12+34").unwrap().equation(),
+            "12+34=46"
+        );
+        for task in ["Calculate 123+45", "Calculate 01+2", "Calculate 1+02"] {
+            assert!(plan(app, app, task).is_none(), "{task}");
+        }
+    }
+
+    /// A daemon observation including a button and a readable display.
+    fn observed(title: &str, app: &str, field: serde_json::Value) -> AStep {
+        let line = serde_json::json!({"format":1,"tells":{"did":{"windows-showed":{
+            "application":app,"not_all_read":false,"told":[],
+            "windows":[{"title":title,"things":[field,{"is":"button","name":"2","greyed-out":false}]}]
+        }}}});
+        let reply = ToAnAgent::read(&line.to_string()).unwrap();
+        AStep::of("read", &reply.written().unwrap())
+    }
+
+    /// A real approval result in the format used when resuming a turn.
+    fn pressed(app: &str, kind: &str, name: &str) -> AStep {
+        let reply = ToAPerson::Did(Done::of_a_press(app, kind, name, false));
+        AStep::of(
+            "press",
+            &crate::shown_after_an_answer::the_step_after_an_answer(&reply, "Press").unwrap(),
+        )
+    }
+
+    #[test]
+    fn a_resumed_calculation_cannot_advance_on_mismatched_evidence() {
+        let app = "galculator";
+        let target = TheWindowOffered::of(app, app).unwrap();
+        let plan = Calculation::requested(
+            &target,
+            "Calculate 2+3",
+            &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+        )
+        .unwrap();
+        let field = serde_json::json!({"is":"field","name":"","greyed-out":false,"shows":"0"});
+        let first = observed(app, app, field.clone());
+        let next = plan.next(std::slice::from_ref(&first)).unwrap().unwrap();
+        assert!(check(&target, &next, std::slice::from_ref(&first)).is_ok());
+        for (title, id) in [("Other", app), (app, "other")] {
+            assert!(plan.next(&[observed(title, id, field.clone())]).is_err());
+        }
+        for (key, value) in [
+            ("is", serde_json::json!("button")),
+            ("cut-short", serde_json::json!(true)),
+            ("cannot-be-read", serde_json::json!("not-described")),
+        ] {
+            let mut bad = field.clone();
+            bad.as_object_mut().unwrap().insert(key.into(), value);
+            assert!(plan.next(&[observed(app, app, bad)]).is_err());
+        }
+        for (title, id) in [("", app), (app, "other")] {
+            let offered = TheWindowOffered::of(title, id).unwrap();
+            assert!(check(&offered, &next, &[observed(title, id, field.clone())]).is_err());
+        }
+        let second = observed(
+            app,
+            app,
+            serde_json::json!({"is":"field","name":"","greyed-out":false,"shows":"2"}),
+        );
+        for (id, kind, name) in [
+            ("other", "button", "2"),
+            (app, "link", "2"),
+            (app, "button", "3"),
+        ] {
+            let press = pressed(id, kind, name);
+            assert_eq!(refresh(&target, &press).is_some(), id == app);
+            assert!(plan.next(&[first.clone(), press, second.clone()]).is_err());
+        }
+    }
+}
