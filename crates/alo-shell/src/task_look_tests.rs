@@ -167,8 +167,8 @@ fn the_contrast_ratios_the_module_records_are_still_true() {
         "the narrowest pair in the window fell below AA: {quiet_on_cool:.2}:1"
     );
     assert!(
-        (quiet_on_cool - 4.91).abs() < 0.01,
-        "the module says the quiet ink on bg/cool measures 4.91:1 and it now \
+        (quiet_on_cool - 4.93).abs() < 0.01,
+        "the module says the quiet ink on bg/cool measures 4.93:1 and it now \
          measures {quiet_on_cool:.2}:1 — the table is stale"
     );
 

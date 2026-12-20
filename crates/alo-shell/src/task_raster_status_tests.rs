@@ -38,13 +38,13 @@ fn rgb(role: Role) -> [u8; 3] {
 /// size and colour where it has one. **The design's table, written here from
 /// the frames and not from the code.**
 fn the_design_of(status: TheStatus) -> ([u8; 3], Option<(u32, [u8; 3])>) {
-    let cool = rgb(Role::BgCool);
+    let cool = [241; 3];
     match status {
         TheStatus::AloIsWorking => (
             rgb(Role::AccentSoft),
             Some((m::ALOS_STATUS_MARK_IS, rgb(Role::AccentDefault))),
         ),
-        TheStatus::WaitingForYou => (cool, Some((m::A_STATUS_ICON_IS, rgb(Role::TextPrimary)))),
+        TheStatus::WaitingForYou => (cool, Some((m::A_STATUS_ICON_IS, [38; 3]))),
         TheStatus::Complete => (cool, Some((m::A_STATUS_ICON_IS, rgb(Role::StatusPositive)))),
         TheStatus::OnHold
         | TheStatus::Interrupted
@@ -239,11 +239,7 @@ fn every_status_is_a_pill_with_its_icon_and_its_words() {
                 );
                 // Asked of the blend from the ground towards each colour, since
                 // a thin stroke may cover no pixel wholly.
-                let others = [
-                    rgb(Role::TextPrimary),
-                    rgb(Role::AccentDefault),
-                    rgb(Role::StatusPositive),
-                ];
+                let others = [[38; 3], rgb(Role::AccentDefault), rgb(Role::StatusPositive)];
                 let nearest = others
                     .into_iter()
                     .min_by(|one, other| {

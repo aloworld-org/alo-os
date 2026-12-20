@@ -1,5 +1,5 @@
 //! A task window as the design draws it — two files shared, three things said,
-//! alo working — held to the pixels it drew before the UI kit moved anything
+//! alo working — with the neutral panel and the greeting in the composer
 //! (`crate::the_desktops_pictures_pinned`).
 //!
 //! **Its own words rather than `crate::task_raster`'s test fixtures**, which
@@ -120,31 +120,31 @@ const BEFORE: [Drawn; 6] = [
     Drawn {
         scale: 100,
         text: 100,
-        hash: 0xb564_1717_1a62_b5d1,
+        hash: 0x7d6c_c88a_6e1b_b460,
     },
     Drawn {
         scale: 100,
         text: 125,
-        hash: 0x8892_2a2c_c2da_8325,
+        hash: 0xa0cc_898a_2b9a_4b59,
     },
     Drawn {
         scale: 150,
         text: 100,
-        hash: 0xbabb_d3ba_6cd9_731f,
+        hash: 0x1e31_4e4a_977d_4121,
     },
     Drawn {
         scale: 150,
         text: 125,
-        hash: 0xfb31_faee_c567_fee8,
+        hash: 0x5dc9_9f88_9fa3_9e2b,
     },
     Drawn {
         scale: 200,
         text: 100,
-        hash: 0x6e9f_23e8_504d_595f,
+        hash: 0xabfd_89fe_1c6b_39e6,
     },
     Drawn {
         scale: 200,
         text: 125,
-        hash: 0x4099_5737_7ca1_7796,
+        hash: 0xd529_11f3_6880_0287,
     },
 ];

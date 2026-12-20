@@ -177,24 +177,14 @@ fn the_middle_of_an_empty_window_is_its_surface() {
     );
 }
 
-/// **The reply field is outlined, not filled.**
-///
-/// The design gives it `bg/surface` with a `border/default` hairline, and the
-/// panel behind it is already that colour — so what makes it a field is its
-/// edge.
-///
-/// **This test asserted the opposite until 2026-10-13**, when a picture of a
-/// real draw showed what a cool fill costs: the field read as a grey slab and
-/// the three composer controls, which are `bg/cool` themselves, vanished into
-/// it. The test had encoded the bug, which is why changing the code broke it —
-/// a test can be wrong, and the way to tell is to look at the thing.
+/// The field and controls share a single quiet ground.
 #[test]
-fn the_reply_field_is_outlined_rather_than_filled() {
+fn the_reply_field_is_one_continuous_well() {
     let drawn = as_drawn();
     let palette = crate::task_look::TaskPalette::of(a_look()).expect("a palette");
     let rows = alo_tasks::layout::TheRows::of(1040, 800).expect("the design's size");
 
-    // Well inside the field, which must be the window's own surface.
+    // Between the text and the row of icons.
     let inside_it = rows.composer.from_the_top
         + alo_tasks::measures::ABOVE_THE_FIELD
         + alo_tasks::measures::THE_FIELD_IS_TALL / 2;
@@ -205,16 +195,8 @@ fn the_reply_field_is_outlined_rather_than_filled() {
     );
     let [r, g, b, _] = pixel(&drawn, x, y);
 
-    assert_eq!(
-        [r, g, b],
-        palette.surface,
-        "the reply field is filled rather than outlined"
-    );
-    assert_ne!(
-        [r, g, b],
-        palette.cool,
-        "the field is cool, which is what hid the controls that sit on it"
-    );
+    assert_eq!([r, g, b], palette.cool);
+    assert_ne!([r, g, b], palette.surface);
 }
 
 /// **The one button is drawn in the ink colour**, which is the inversion that
@@ -430,7 +412,7 @@ fn the_words_are_drawn_and_an_empty_window_draws_none() {
     // the first version of this test said *eleven* from a miscount of the
     // seven, and a magic total cannot say which part of it moved.
     // And one speaker's label per message: *You* and *alo*, never an account's.
-    let fixed = 7;
+    let fixed = 7 + 1; // Seven strings and the greeting.
     let labels = said
         .iter()
         .filter(|one| {
@@ -793,10 +775,11 @@ fn the_conversations_view(at: Rectangle<i32, smithay::utils::Physical>) -> (i32,
     let inside = |of: u32| i32::try_from(of).expect("a small figure");
     let top = at.loc.y
         + inside(alo_tasks::measures::BORDER)
-        + inside(rows.conversation.from_the_top + alo_tasks::measures::INSIDE_THE_CONVERSATION);
+        + inside(rows.shared_files.from_the_top + alo_tasks::measures::INSIDE_THE_CONVERSATION);
     let tall = rows
         .conversation
         .tall
+        .saturating_add(rows.shared_files.tall)
         .saturating_sub(alo_tasks::measures::INSIDE_THE_CONVERSATION * 2);
     (top, top + inside(tall))
 }
@@ -1234,7 +1217,7 @@ fn the_file_a_change_touches_has_a_row_between_the_action_and_the_answers() {
         64 + 12,
         "the answers did not move down from the action by the row"
     );
-    const COOL: [u8; 3] = [0xEE, 0xF2, 0xF4];
+    const COOL: [u8; 3] = [241; 3];
     assert!(
         where_it_is.pixels.contains(&COOL) && name.pixels.contains(&COOL),
         "the row's words are not on its bg/cool"
@@ -1372,4 +1355,46 @@ fn a_tick_is_drawn_before_each_line() {
         without.panel.pixels, with.panel.pixels,
         "nothing was drawn in the panel for the two lines"
     );
+}
+
+#[test]
+fn the_composer_keeps_its_greeting_and_only_a_distinct_title_gets_a_heading() {
+    use crate::display_scale::DisplayScale;
+    let said = what_was_said();
+    let mut fonts = crate::WindowControlLabels::new()
+        .expect("bundled fonts")
+        .fonts;
+    for percent in [100, 150, 200] {
+        let scale = DisplayScale::of_per_cent(percent);
+        let mut draw = |title| {
+            let mut words = the_words(&[]);
+            words.title = title;
+            furniture(
+                Rectangle::new((0, 0).into(), (scale.px(840), scale.px(620)).into()),
+                a_look(),
+                0,
+                &words,
+                &said,
+                alo_tasks::TheScroll::at_the_newest(),
+                alo_tasks::TheOneButton::Stop,
+                false,
+                &mut fonts,
+                scale,
+            )
+            .expect("a task window")
+        };
+        let repeated = draw(said.first().expect("a request").words);
+        let distinct = draw("A distinct heading");
+        assert_eq!(distinct.inked.len(), repeated.inked.len() + 1);
+        let mark = repeated.inked.first().expect("the greeting").area;
+        assert_eq!((mark.size.w, mark.size.h), (scale.px(36), scale.px(27)));
+        assert!(
+            repeated.inked.iter().any(|piece| {
+                let middle = mark.loc.y + mark.size.h / 2;
+                piece.area.loc.x >= mark.loc.x + mark.size.w + scale.px(10)
+                    && (piece.area.loc.y..piece.area.loc.y + piece.area.size.h).contains(&middle)
+            }),
+            "the prompt must sit alongside the greeting"
+        );
+    }
 }

@@ -370,7 +370,15 @@ pub(crate) fn furniture(
     // layout that reads them.
     let logical = |pixels: i32| scale.logical(pixels);
     let (wide, tall) = (logical(at.size.w), logical(at.size.h));
-    let rows = TheRows::of(wide, tall).map_err(NoTaskPicture::TooSmall)?;
+    let mut rows = TheRows::of(wide, tall).map_err(NoTaskPicture::TooSmall)?;
+    // The title band already names a request. Keep distinct custom headings.
+    let repeats_request = said.first().is_some_and(|first| {
+        first.whose == alo_tasks::WhoseBlock::ThePersons && first.words == words.title
+    });
+    if how_many_files == 0 {
+        rows.conversation.from_the_top = rows.shared_files.from_the_top;
+        rows.conversation.tall += rows.shared_files.tall;
+    }
     let palette = TaskPalette::of(look).map_err(|_| NoTaskPicture::AccentRefused)?;
     let controls = rows.controls();
 
@@ -416,31 +424,17 @@ pub(crate) fn furniture(
         m::BESIDE_A_ROW,
         rows.composer.from_the_top + m::ABOVE_THE_FIELD,
     );
-    // **An outline, not a fill.** The design gives the reply field `bg/surface`
-    // with a `border/default` hairline, and the panel it sits on is already that
-    // colour — so what distinguishes it is its edge. It was a `bg/cool` well
-    // until a picture of a real draw showed what that costs: the field read as a
-    // grey slab and the three composer controls, which are `bg/cool` themselves,
-    // vanished into it. Cool on cool is invisible, and no test was about colour.
     let field = Rectangle::new(
         (fx, fy).into(),
         (px(field_is_wide), px(m::THE_FIELD_IS_TALL)).into(),
     );
 
-    // **The three square controls**, at `radius/md`. Attach, the model and
-    // permissions have a cool ground; *where the processing happens* is text
-    // with no ground at all, which is why it is not here.
-    for (x, width) in [
-        (controls.attach, m::A_CONTROL_IS),
-        (controls.model, m::THE_MODEL_CONTROL_IS_WIDE),
-        (controls.permissions, m::A_CONTROL_IS),
-    ] {
-        let (cx, cy) = inside(x, controls.from_the_top);
-        wells.push(AWell {
-            at: Rectangle::new((cx, cy).into(), (px(width), px(m::A_CONTROL_IS)).into()),
-            corner: m::A_CONTROLS_CORNER,
-        });
-    }
+    // One continuous surface under the prompt and all composer controls.
+    // The underlying keyboard and pointer targets keep their full size.
+    wells.push(AWell {
+        at: field,
+        corner: m::THE_FIELDS_CORNER,
+    });
 
     // **The one button is a circle**, not a well: its radius is half its side,
     // and `circles` is the shape that draws one with an edge rather than a
@@ -733,7 +727,10 @@ pub(crate) fn furniture(
     // `text/primary`; Deny is its border, drawn as a ring like the reply
     // field's; and the answer the keyboard is on has the navy outline.
     let mut the_answers: Vec<AWell> = Vec::new();
-    let mut rings = vec![field];
+    let mut rings = Vec::new();
+    if look.contrast() == crate::Contrast::High {
+        rings.push(field);
+    }
     let mut outlines: Vec<Rectangle<i32, Physical>> = Vec::new();
     let mut where_the_answers_are: Option<TheAnswersPlace> = None;
     for ((one, block), the_card) in said.iter().zip(blocks.each()).zip(&the_cards) {
@@ -1304,6 +1301,27 @@ pub(crate) fn furniture(
     let limit = at.loc.y + at.size.h;
     let mut inked = Vec::new();
 
+    // Share the dock's vector mark. It is decorative here, never a button.
+    let greeting_room = if !words.invitation.is_empty()
+        && let Some(pixels) =
+            crate::the_docks_own_icons::greeting(px(36), px(27), palette.cool, palette.ink)
+    {
+        let (x, y) = inside(
+            m::BESIDE_A_ROW + m::INSIDE_THE_FIELD,
+            rows.composer.from_the_top + m::ABOVE_THE_FIELD + m::ABOVE_THE_FIELDS_CONTENTS,
+        );
+        inked.push(crate::painted::Inked {
+            area: alo_drawing::area::Area::new(
+                (x, y + (px(m::THE_FIELD_IS_TALL / 3) - px(27)) / 2).into(),
+                (px(36), px(27)).into(),
+            ),
+            pixels,
+        });
+        48
+    } else {
+        0
+    };
+
     // **The title keeps to its one line, and ends in an ellipsis when it must.**
     // The design's identity is 680 × 54: one Heading line of 30, a gap of 4 and
     // the kind at 16, so a second line has nowhere to go but over the kind —
@@ -1313,7 +1331,7 @@ pub(crate) fn furniture(
     // face it is drawn in, and to the room this display's window actually has.
     // The whole request is never lost: it is the first thing in the
     // conversation, drawn in full.
-    let identity_is_wide = rows.heading.wide.saturating_sub(m::BESIDE_A_ROW * 2);
+    let identity_is_wide = the_pills_left.saturating_sub(m::BESIDE_A_ROW + m::GAP);
     let the_titles_room = THE_IDENTITY_IS_WIDE.min(identity_is_wide);
     let one_line = words.title.split_whitespace().collect::<Vec<_>>().join(" ");
     // One short of the room, so the line the writer shapes at the full room
@@ -1432,34 +1450,49 @@ pub(crate) fn furniture(
         }
     };
 
-    // The heading: the title, what kind of task it is, and the status.
-    write(
-        &title.shown,
-        &[],
-        AStyle::Heading,
-        palette.surface,
-        palette.ink,
-        m::BESIDE_A_ROW,
-        (rows.heading.from_the_top + IDENTITY_STARTS, TITLE_IS_TALL),
-        the_titles_room,
-        false,
-        None,
-    );
-    write(
-        words.kind,
-        &[],
-        AStyle::SmallLabel,
-        palette.surface,
-        palette.ink_secondary,
-        m::BESIDE_A_ROW,
-        (
-            rows.heading.from_the_top + IDENTITY_STARTS + TITLE_IS_TALL + BETWEEN_THEM,
-            THE_KIND_IS_TALL,
-        ),
-        THE_IDENTITY_IS_WIDE.min(identity_is_wide),
-        false,
-        None,
-    );
+    // Use the short task label alone when the first message is the title.
+    if repeats_request {
+        write(
+            words.kind,
+            &[],
+            AStyle::Label,
+            palette.surface,
+            palette.ink_quiet,
+            m::BESIDE_A_ROW,
+            (the_pills_top, m::A_STATUS_IS_TALL),
+            the_titles_room,
+            false,
+            None,
+        );
+    } else {
+        write(
+            &title.shown,
+            &[],
+            AStyle::Heading,
+            palette.surface,
+            palette.ink,
+            m::BESIDE_A_ROW,
+            (rows.heading.from_the_top + IDENTITY_STARTS, TITLE_IS_TALL),
+            the_titles_room,
+            false,
+            None,
+        );
+        write(
+            words.kind,
+            &[],
+            AStyle::SmallLabel,
+            palette.surface,
+            palette.ink_secondary,
+            m::BESIDE_A_ROW,
+            (
+                rows.heading.from_the_top + IDENTITY_STARTS + TITLE_IS_TALL + BETWEEN_THEM,
+                THE_KIND_IS_TALL,
+            ),
+            THE_IDENTITY_IS_WIDE.min(identity_is_wide),
+            false,
+            None,
+        );
+    }
     // **The status's words, in its pill**: teal while alo is working and only
     // then, which is the caller's wording and this crate's colour — ADR 0067's
     // teal marks alo acting — on the pill's own ground, after its icon.
@@ -1502,14 +1535,14 @@ pub(crate) fn furniture(
         words.invitation,
         &[],
         AStyle::Body,
-        palette.surface,
+        palette.cool,
         palette.ink_quiet,
-        m::BESIDE_A_ROW + m::INSIDE_THE_FIELD,
+        m::BESIDE_A_ROW + m::INSIDE_THE_FIELD + greeting_room,
         (
             rows.composer.from_the_top + m::ABOVE_THE_FIELD + m::ABOVE_THE_FIELDS_CONTENTS,
             m::THE_FIELD_IS_TALL / 3,
         ),
-        field_is_wide.saturating_sub(m::INSIDE_THE_FIELD * 2),
+        field_is_wide.saturating_sub(m::INSIDE_THE_FIELD * 2 + greeting_room),
         false,
         None,
     );
@@ -1536,7 +1569,7 @@ pub(crate) fn furniture(
         words.destination,
         &[],
         AStyle::Destination,
-        palette.surface,
+        palette.cool,
         palette.ink_quiet,
         controls.destination + the_words_start,
         (controls.from_the_top, m::A_CONTROL_IS),
