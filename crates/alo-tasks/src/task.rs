@@ -70,6 +70,8 @@ pub struct ATask {
     /// it back, which is the one thing a person does while waiting for work to
     /// finish.
     draft: String,
+    /// Scroll position inside the unsent draft, reset whenever it changes.
+    draft_scroll: TheScroll,
     /// How far the person has scrolled the conversation back from its newest
     /// words.
     ///
@@ -133,6 +135,7 @@ impl ATask {
             permissions: ThePermissions::nothing_yet(),
             stopping: Stopping::nobody_asked(),
             draft: String::new(),
+            draft_scroll: TheScroll::at_the_newest(),
             scroll: TheScroll::at_the_newest(),
             answers: TheAnswersGiven::nothing_yet(),
             history: Vec::new(),
@@ -338,6 +341,17 @@ impl ATask {
         &self.draft
     }
 
+    /// The draft scrolls separately from the conversation.
+    #[must_use]
+    pub const fn draft_scroll(&self) -> TheScroll {
+        self.draft_scroll
+    }
+
+    /// The visible draft range, updated by layout and input.
+    pub const fn draft_scroll_mut(&mut self) -> &mut TheScroll {
+        &mut self.draft_scroll
+    }
+
     /// The person typed in the reply box.
     ///
     /// **Typing alone does nothing else.** *Typing does not automatically
@@ -345,6 +359,7 @@ impl ATask {
     /// button offers and never starts, continues or cancels any work.
     pub fn the_person_is_typing(&mut self, draft: impl Into<String>) {
         self.draft = draft.into();
+        self.draft_scroll = TheScroll::at_the_newest();
     }
 
     /// The draft was sent, so there is no longer a draft.
@@ -355,6 +370,7 @@ impl ATask {
     /// typed.
     #[must_use]
     pub fn take_the_draft(&mut self) -> String {
+        self.draft_scroll = TheScroll::at_the_newest();
         std::mem::take(&mut self.draft)
     }
 

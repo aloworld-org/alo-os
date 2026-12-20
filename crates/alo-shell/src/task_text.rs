@@ -7,9 +7,9 @@
 //! | style | size / line | where |
 //! |---|---|---|
 //! | Heading/Medium | 22 / 30 | the task's title, a popover's title |
-//! | Label/Medium | 13 / 18 | the status, a speaker's name, a control's label |
+//! | Label/Medium | 14 / 20 | the status, a speaker's name, a control's label |
 //! | Label/Small | 11 / 16 | the task's kind, a shared-file count |
-//! | Body/Large | 16 / 25 | what a person and alo said |
+//! | Body/Large | 17 / 27 | what a person and alo said |
 //! | Body/Medium | 14 / 22 | an activity line, an approval's detail |
 //!
 //! The headings and labels are SemiBold and the bodies Regular, as the design's
@@ -56,11 +56,11 @@ const REGULAR: Weight = Weight(400);
 pub(crate) enum AStyle {
     /// The task's title, and a popover's. Heading/Medium, 22 / 30.
     Heading,
-    /// The status, a speaker's name, a control's label. Label/Medium, 13 / 18.
+    /// The status, a speaker's name, a control's label. Label/Medium, 14 / 20.
     Label,
     /// The task's kind, a shared-file count. Label/Small, 11 / 16.
     SmallLabel,
-    /// What a person and alo said. Body/Large, 16 / 25.
+    /// What a person and alo said. Body/Large, 17 / 27.
     Body,
     /// An activity line, an approval's detail. Body/Medium, 14 / 22.
     SmallBody,
@@ -77,9 +77,9 @@ impl AStyle {
     const fn as_designed(self) -> (f32, f32) {
         match self {
             Self::Heading => (22.0, 30.0),
-            Self::Label => (13.0, 18.0),
+            Self::Label => (14.0, 20.0),
             Self::SmallLabel => (11.0, 16.0),
-            Self::Body => (16.0, 25.0),
+            Self::Body => (17.0, 27.0),
             Self::SmallBody => (14.0, 22.0),
             Self::Destination => (12.0, 22.0),
             Self::AFilesName => (14.0, 22.0),
@@ -156,6 +156,10 @@ pub struct TheWordsInATaskWindow<'a> {
     pub destination: &'a str,
     /// The invitation in the empty reply field.
     pub invitation: &'a str,
+    /// Unsent text, never added to conversation history by drawing.
+    pub draft: &'a str,
+    /// Position inside a multi-line reply.
+    pub draft_scroll: alo_tasks::TheScroll,
     /// *Permissions and model choices apply to this task.*
     pub scope_note: &'a str,
     /// Each shared file's label, in the order the chips are drawn.

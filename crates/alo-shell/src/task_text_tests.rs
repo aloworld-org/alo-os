@@ -38,9 +38,9 @@ fn write(style: AStyle) -> ToWrite<'static> {
 fn each_style_is_the_designs_own_figures() {
     for (style, size, leading) in [
         (AStyle::Heading, 22.0, 30.0),
-        (AStyle::Label, 13.0, 18.0),
+        (AStyle::Label, 14.0, 20.0),
         (AStyle::SmallLabel, 11.0, 16.0),
-        (AStyle::Body, 16.0, 25.0),
+        (AStyle::Body, 17.0, 27.0),
         (AStyle::SmallBody, 14.0, 22.0),
         (AStyle::Destination, 12.0, 22.0),
         (AStyle::AFilesName, 14.0, 22.0),
@@ -103,7 +103,12 @@ fn a_heading_is_larger_than_a_body_and_a_body_than_a_label() {
 
     assert!(at(AStyle::Heading) > at(AStyle::Body));
     assert!(at(AStyle::Body) > at(AStyle::SmallBody));
-    assert!(at(AStyle::SmallBody) > at(AStyle::Label));
+    assert!(at(AStyle::SmallBody) >= at(AStyle::Label));
+    assert!(
+        AStyle::SmallBody.metrics(ordinary()).line_height
+            > AStyle::Label.metrics(ordinary()).line_height
+    );
+    assert!(AStyle::SmallBody.weight() < AStyle::Label.weight());
     assert!(at(AStyle::Label) > at(AStyle::SmallLabel));
 }
 
@@ -197,7 +202,7 @@ fn the_shells_own_fonts() -> FontSystem {
 /// Which family and weight drew the first letter of `words` asked for as
 /// `attrs`, read back off the glyph rather than off the ask.
 fn what_drew(fonts: &mut FontSystem, words: &str, attrs: &cosmic_text::Attrs<'_>) -> (String, u16) {
-    let mut buffer = cosmic_text::Buffer::new(fonts, cosmic_text::Metrics::new(16.0, 25.0));
+    let mut buffer = cosmic_text::Buffer::new(fonts, cosmic_text::Metrics::new(17.0, 27.0));
     buffer.set_size(fonts, None, None);
     buffer.set_text(fonts, words, attrs, cosmic_text::Shaping::Advanced);
     buffer.shape_until_scroll(fonts, false);

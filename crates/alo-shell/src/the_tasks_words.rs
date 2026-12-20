@@ -55,6 +55,10 @@ struct ATasksWords {
     destination: String,
     /// The invitation in the empty reply field.
     invitation: String,
+    /// Unsent text for this task only.
+    draft: String,
+    /// Which part of the unsent draft to display.
+    draft_scroll: alo_tasks::TheScroll,
     /// How far the choices in it reach.
     scope_note: String,
     /// Each shared file's label.
@@ -164,6 +168,8 @@ impl TheTasksWords {
                     // crate's to say: two sentences about where a person's data
                     // goes is the one duplication law 1 cannot afford.
                     destination: task.model().answering().said(strings).into_text(),
+                    draft: task.the_draft().to_owned(),
+                    draft_scroll: task.draft_scroll(),
                     invitation: say(alo_tasks::words::REPLY_TO_ALO),
                     scope_note: format!(
                         "{} · {}",
@@ -336,6 +342,8 @@ impl TheTasksWords {
                     model: &one.model,
                     destination: &one.destination,
                     invitation: &one.invitation,
+                    draft: &one.draft,
+                    draft_scroll: one.draft_scroll,
                     scope_note: &one.scope_note,
                     files: &one.files,
                     how_many_files: &one.how_many_files,

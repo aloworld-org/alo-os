@@ -121,6 +121,8 @@ pub(crate) struct TaskPicture {
     /// shaped the words knows either, and handed back to the task through
     /// `alo_tasks::TheScroll::the_frame_measured`.
     pub(crate) the_conversation: (u32, u32),
+    /// Overflow and visible height of the draft in logical pixels.
+    pub(crate) draft_view: (u32, u32),
     /// Which task this is, by its place in the list — set by whoever drew
     /// it from an `ATaskOnTheDisplay`, so the measurement above reaches the
     /// task it is about.
@@ -417,17 +419,90 @@ pub(crate) fn furniture(
         });
     }
 
-    // **The reply field**, at 18 — the one well in the window that is not 12,
-    // and half the reason a well carries its own corner.
+    // Anchor the toolbar to its hit targets. Grow upward by at most four
+    // lines, leaving conversation space even in a short window.
+    let measure = look.measure().on(scale);
     let field_is_wide = rows.composer.wide.saturating_sub(m::BESIDE_A_ROW * 2);
-    let (fx, fy) = inside(
-        m::BESIDE_A_ROW,
-        rows.composer.from_the_top + m::ABOVE_THE_FIELD,
+    let mark_room = if words.invitation.is_empty() && words.draft.is_empty() {
+        0
+    } else {
+        42
+    };
+    let text_width = field_is_wide.saturating_sub(2 * m::INSIDE_THE_FIELD + mark_room);
+    let metrics = AStyle::Body.metrics(measure);
+    let mut buffer = cosmic_text::Buffer::new(fonts, metrics);
+    let typing = !words.draft.is_empty();
+    let text = if typing {
+        words.draft
+    } else {
+        words.invitation
+    };
+    let width = px(text_width).max(1);
+    #[expect(clippy::cast_precision_loss, reason = "a display width fits in f32")]
+    let available = width as f32;
+    buffer.set_size(fonts, Some(available), None);
+    buffer.set_wrap(fonts, cosmic_text::Wrap::WordOrGlyph);
+    buffer.set_text(
+        fonts,
+        text,
+        &AStyle::Body.attrs(),
+        cosmic_text::Shaping::Advanced,
     );
+    buffer.shape_until_scroll(fonts, false);
+    let count = u32::try_from(buffer.layout_runs().count())
+        .unwrap_or(u32::MAX)
+        .max(1);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "line heights are small display measurements"
+    )]
+    let line = metrics.line_height.ceil() as i32;
+    let line_height = logical(line).max(1);
+    let available_height = rows.conversation.tall.saturating_sub(72) + 56;
+    let visible = count.min((available_height / line_height).clamp(1, 4));
+    let height = (visible * line_height).max(27);
+    let overflow = (count - visible) * line_height;
+    let field_top = controls.from_the_top.saturating_sub(height + 18);
+    rows.conversation.tall =
+        field_top.saturating_sub(rows.conversation.from_the_top + m::ABOVE_THE_FIELD);
+    let (fx, fy) = inside(m::BESIDE_A_ROW, field_top);
     let field = Rectangle::new(
         (fx, fy).into(),
-        (px(field_is_wide), px(m::THE_FIELD_IS_TALL)).into(),
+        (px(field_is_wide), px(height + 18 + m::A_CONTROL_IS + 8)).into(),
     );
+    let (text_x, text_y) = inside(
+        m::BESIDE_A_ROW + m::INSIDE_THE_FIELD + mark_room,
+        field_top + 12,
+    );
+    let draft_ink = if text.is_empty() {
+        None
+    } else {
+        let start = words.draft_scroll.the_view_starts(overflow, 0);
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "the task has a bounded draft and a finite screen"
+        )]
+        let (offset, viewport) = (
+            start as f32 / line_height as f32 * metrics.line_height,
+            visible as f32 * metrics.line_height,
+        );
+        buffer.set_size(fonts, Some(available), Some(viewport));
+        buffer.set_scroll(cosmic_text::Scroll::new(0, offset, 0.0));
+        buffer.shape_until_scroll(fonts, false);
+        crate::painted_text::inked(
+            fonts,
+            &buffer,
+            (width, px(height)),
+            0,
+            palette.surface,
+            if typing {
+                palette.ink
+            } else {
+                palette.ink_quiet
+            },
+        )
+        .placed_between(text_x, text_y, text_y, text_y + px(height))
+    };
 
     // **The one button is a circle**, not a well: its radius is half its side,
     // and `circles` is the shape that draws one with an edge rather than a
@@ -439,7 +514,6 @@ pub(crate) fn furniture(
             .into_iter()
             .collect();
 
-    let measure = look.measure().on(scale);
     // **Measured before the panel is rasterised, and that order is forced twice
     // over.** Both
     // the measuring and the writing need the font system mutably, and two
@@ -980,7 +1054,10 @@ pub(crate) fn furniture(
         let bottom = (top_of_the_column + block.past_its_bottom())
             .saturating_sub(scrolled)
             .min(the_view.1);
-        if bottom <= top {
+        if bottom <= top
+            || (block.whose == alo_tasks::WhoseBlock::ThePersons
+                && bottom - top <= m::INSIDE_A_BLOCK + 2)
+        {
             continue;
         }
         let (bx, by) = inside(m::INSIDE_THE_CONVERSATION + block.from_the_left, top);
@@ -1312,26 +1389,21 @@ pub(crate) fn furniture(
     let mut inked = Vec::new();
 
     // Share the dock's vector mark. It is decorative here, never a button.
-    let greeting_room = if !words.invitation.is_empty()
+    if mark_room > 0
         && let Some(pixels) =
-            crate::the_docks_own_icons::greeting(px(36), px(27), palette.surface, palette.ink)
+            crate::the_docks_own_icons::greeting(px(32), px(24), palette.surface, palette.ink)
     {
-        let (x, y) = inside(
-            m::BESIDE_A_ROW + m::INSIDE_THE_FIELD,
-            rows.composer.from_the_top + m::ABOVE_THE_FIELD + m::ABOVE_THE_FIELDS_CONTENTS,
-        );
+        let (x, y) = inside(m::BESIDE_A_ROW + m::INSIDE_THE_FIELD, field_top + 12);
         inked.push(crate::painted::Inked {
             area: alo_drawing::area::Area::new(
-                (x, y + (px(m::THE_FIELD_IS_TALL / 3) - px(27)) / 2).into(),
-                (px(36), px(27)).into(),
+                (x, y + (px(line_height.max(27)) - px(24)) / 2).into(),
+                (px(32), px(24)).into(),
             ),
             pixels,
         });
-        48
-    } else {
-        0
-    };
+    }
 
+    inked.extend(draft_ink);
     // **The title keeps to its one line, and ends in an ellipsis when it must.**
     // The design's identity is 680 × 54: one Heading line of 30, a gap of 4 and
     // the kind at 16, so a second line has nowhere to go but over the kind —
@@ -1540,22 +1612,7 @@ pub(crate) fn furniture(
         );
     }
 
-    // The composer: the invitation, the model's name, and where it happens.
-    write(
-        words.invitation,
-        &[],
-        AStyle::Body,
-        palette.surface,
-        palette.ink_quiet,
-        m::BESIDE_A_ROW + m::INSIDE_THE_FIELD + greeting_room,
-        (
-            rows.composer.from_the_top + m::ABOVE_THE_FIELD + m::ABOVE_THE_FIELDS_CONTENTS,
-            m::THE_FIELD_IS_TALL / 3,
-        ),
-        field_is_wide.saturating_sub(m::INSIDE_THE_FIELD * 2 + greeting_room),
-        false,
-        None,
-    );
+    // The toolbar stays fixed below the visible draft.
     write(
         words.model,
         &[],
@@ -1928,6 +1985,7 @@ pub(crate) fn furniture(
     );
 
     Ok(TaskPicture {
+        draft_view: (overflow, height),
         panel,
         at,
         inked,

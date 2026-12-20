@@ -78,6 +78,16 @@ impl TheScroll {
         self.back = self.back.min(the_most);
     }
 
+    /// Height of the last measured viewport if the content overflows.
+    #[must_use]
+    pub const fn overflowing_view(&self) -> Option<u32> {
+        if self.the_most > 0 {
+            Some(self.the_view)
+        } else {
+            None
+        }
+    }
+
     /// How far one page moves: the view, less one line kept in sight.
     #[must_use]
     pub const fn a_page(&self) -> u32 {

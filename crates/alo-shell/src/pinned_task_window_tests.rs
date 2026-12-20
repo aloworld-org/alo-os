@@ -55,6 +55,8 @@ fn a_task_window_draws_the_pixels_it_drew_before() {
         status_is: alo_tasks::TheStatus::AloIsWorking,
         model: "SmolLM2 1.7B",
         destination: "On this computer",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "Reply to alo or change the direction\u{2026}",
         scope_note: "Permissions and model choices apply to this task.",
         files: &files,
@@ -120,31 +122,31 @@ const BEFORE: [Drawn; 6] = [
     Drawn {
         scale: 100,
         text: 100,
-        hash: 0x3227_81de_73ce_3f39,
+        hash: 0x0a19_8255_5a6f_315c,
     },
     Drawn {
         scale: 100,
         text: 125,
-        hash: 0xdc10_7858_84f2_b8b1,
+        hash: 0x0ba0_392d_2542_2e21,
     },
     Drawn {
         scale: 150,
         text: 100,
-        hash: 0xc087_a029_c9f1_3476,
+        hash: 0x74c0_cf78_00a7_ab21,
     },
     Drawn {
         scale: 150,
         text: 125,
-        hash: 0x85b5_4486_7419_b594,
+        hash: 0x8647_cf9b_1616_7bbc,
     },
     Drawn {
         scale: 200,
         text: 100,
-        hash: 0xbc81_c928_32bf_5a2e,
+        hash: 0xd891_1e0b_10b1_b650,
     },
     Drawn {
         scale: 200,
         text: 125,
-        hash: 0x2404_6ea1_6547_2079,
+        hash: 0xb5a6_18a8_aeff_7167,
     },
 ];

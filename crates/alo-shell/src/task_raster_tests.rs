@@ -45,6 +45,8 @@ pub(super) fn the_words(files: &[String]) -> crate::task_text::TheWordsInATaskWi
         status_is: alo_tasks::TheStatus::AloIsWorking,
         model: "SmolLM2 1.7B",
         destination: "On this computer",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "Reply to alo or change the direction\u{2026}",
         scope_note: "Permissions and model choices apply to this task.",
         files,
@@ -366,6 +368,8 @@ fn the_words_are_drawn_and_an_empty_window_draws_none() {
         status_is: alo_tasks::TheStatus::Complete,
         model: "",
         destination: "",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "",
         scope_note: "",
         files: &[],
@@ -511,6 +515,8 @@ fn a_persons_words_are_drawn_further_right_than_alos() {
         status_is: alo_tasks::TheStatus::Complete,
         model: "",
         destination: "",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "",
         scope_note: "",
         files: &[],
@@ -780,6 +786,7 @@ fn the_conversations_view(at: Rectangle<i32, smithay::utils::Physical>) -> (i32,
         .conversation
         .tall
         .saturating_add(rows.shared_files.tall)
+        .saturating_add(23) // one-line composer reclaims 23 logical pixels
         .saturating_sub(alo_tasks::measures::INSIDE_THE_CONVERSATION * 2);
     (top, top + inside(tall))
 }
@@ -1387,7 +1394,7 @@ fn the_composer_keeps_its_greeting_and_only_a_distinct_title_gets_a_heading() {
         let distinct = draw("A distinct heading");
         assert_eq!(distinct.inked.len(), repeated.inked.len() + 1);
         let mark = repeated.inked.first().expect("the greeting").area;
-        assert_eq!((mark.size.w, mark.size.h), (scale.px(36), scale.px(27)));
+        assert_eq!((mark.size.w, mark.size.h), (scale.px(32), scale.px(24)));
         assert!(
             repeated.inked.iter().any(|piece| {
                 let middle = mark.loc.y + mark.size.h / 2;
@@ -1397,4 +1404,48 @@ fn the_composer_keeps_its_greeting_and_only_a_distinct_title_gets_a_heading() {
             "the prompt must sit alongside the greeting"
         );
     }
+}
+
+#[test]
+fn the_draft_grows_to_four_lines_then_scrolls_without_moving_the_toolbar() {
+    let files = vec![String::from("Launch brief.pdf")];
+    let mut fonts = crate::WindowControlLabels::new().expect("fonts").fonts;
+    let mut draw = |draft: &str, scroll| {
+        let mut words = the_words(&files);
+        words.draft = draft;
+        words.draft_scroll = scroll;
+        furniture(
+            Rectangle::new((0, 0).into(), (840, 620).into()),
+            a_look(),
+            1,
+            &words,
+            &[],
+            alo_tasks::TheScroll::at_the_newest(),
+            alo_tasks::TheOneButton::Send,
+            false,
+            &mut fonts,
+            crate::display_scale::DisplayScale::ONE,
+        )
+        .expect("a window")
+    };
+    let mut scroll = alo_tasks::TheScroll::at_the_newest();
+    let empty = draw("", scroll);
+    assert_eq!(empty.draft_view, (0, 27));
+    let long = "A long sentence with plenty of words to wrap across the field. ".repeat(18);
+    let newest = draw(&long, scroll);
+    let (overflow, height) = newest.draft_view;
+    assert!(overflow > 0);
+    assert_eq!(height, 108);
+    assert_eq!(empty.the_conversation.1 - newest.the_conversation.1, 81);
+    scroll.the_frame_measured(overflow, height);
+    assert!(scroll.scrolled(i32::MAX, 0));
+    let oldest = draw(&long, scroll);
+    assert_eq!(oldest.draft_view, newest.draft_view);
+    assert_eq!(oldest.panel.pixels, newest.panel.pixels);
+    let newest_text = newest.inked.get(1).expect("visible draft");
+    let oldest_text = oldest.inked.get(1).expect("visible draft");
+    assert_eq!(newest_text.area, oldest_text.area);
+    assert_ne!(newest_text.pixels, oldest_text.pixels);
+    let multiline = draw("first\nsecond\nthird", scroll);
+    assert_eq!(multiline.draft_view, (0, 81));
 }

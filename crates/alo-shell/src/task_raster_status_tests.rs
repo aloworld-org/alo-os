@@ -73,6 +73,8 @@ fn drawn(
         status_is: status,
         model: "",
         destination: "",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "",
         scope_note: "",
         files: &[],

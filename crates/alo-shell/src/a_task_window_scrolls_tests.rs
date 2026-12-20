@@ -173,3 +173,38 @@ fn a_notch_is_three_lines_and_nonsense_is_nothing() {
     nonsense.axis.1 = f64::NAN;
     assert_eq!(how_far_back(&nonsense), 0);
 }
+
+#[test]
+fn a_long_draft_scrolls_independently_and_typing_returns_to_the_end() {
+    let (_runtime, mut server, which) = a_long_conversation();
+    let window = server
+        .the_task_windows_on_the_plane()
+        .first()
+        .expect("task window")
+        .1;
+    let button = crate::a_press_on_the_one_button::the_one_buttons_place(
+        window,
+        crate::display_scale::DisplayScale::ONE,
+    )
+    .expect("toolbar");
+    let task = server.tasks_mut().the_mut(which).expect("task");
+    task.the_person_is_typing("long line\n".repeat(12));
+    task.draft_scroll_mut().the_frame_measured(216, 108);
+    let at = (button.loc.x - 100, button.loc.y - 50).into();
+    assert_eq!(
+        server.a_scroll_over_a_task_window(at, &a_scroll_of(-15.0)),
+        Some(true)
+    );
+    assert_eq!(the_view_starts(&server, which), 600);
+    let before = server
+        .tasks()
+        .the(which)
+        .expect("task")
+        .draft_scroll()
+        .the_view_starts(216, 0);
+    assert!(before < 216);
+    server.a_key_reached_a_task_window(which, crate::composer_keys::ComposerKey::Letter('!'));
+    let task = server.tasks().the(which).expect("task");
+    assert_eq!(task.draft_scroll().the_view_starts(216, 0), 216);
+    assert_eq!(task.conversation().each().len(), 1);
+}

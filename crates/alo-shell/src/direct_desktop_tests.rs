@@ -394,6 +394,8 @@ fn a_task_window_over_everything(
             status_is: alo_tasks::TheStatus::AloIsWorking,
             model: "",
             destination: "by openai, which has not said where it runs",
+            draft: "",
+            draft_scroll: alo_tasks::TheScroll::at_the_newest(),
             invitation: "Reply to alo or change the direction\u{2026}",
             scope_note: "Permissions and model choices apply to this task.",
             files: &[],

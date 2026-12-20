@@ -1064,6 +1064,8 @@ fn a_tasks_words() -> crate::task_text::TheWordsInATaskWindow<'static> {
         status_is: alo_tasks::TheStatus::AloIsWorking,
         model: "SmolLM2 1.7B",
         destination: "On this computer",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "Reply to alo\u{2026}",
         scope_note: "Permissions and model choices apply to this task.",
         files: &[],

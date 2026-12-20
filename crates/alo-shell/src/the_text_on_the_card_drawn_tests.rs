@@ -52,6 +52,8 @@ fn a_card_scrolled(
             status_is: alo_tasks::TheStatus::Complete,
             model: "",
             destination: "on this computer",
+            draft: "",
+            draft_scroll: alo_tasks::TheScroll::at_the_newest(),
             invitation: "Reply to alo or change the direction\u{2026}",
             scope_note: "Permissions and model choices apply to this task.",
             files: &[],

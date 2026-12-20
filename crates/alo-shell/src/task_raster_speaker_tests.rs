@@ -70,6 +70,8 @@ fn drawn(said: &[WhatWasSaid<'_>], scale: DisplayScale) -> Vec<Inked> {
         status_is: alo_tasks::TheStatus::Complete,
         model: "",
         destination: "",
+        draft: "",
+        draft_scroll: alo_tasks::TheScroll::at_the_newest(),
         invitation: "",
         scope_note: "",
         files: &[],
