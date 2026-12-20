@@ -319,11 +319,8 @@ const fn where_the_rows_go(how: HowTheWindowIs) -> (Option<i32>, Option<(i32, i3
 /// The panel of a band whose Window actions is shown, or [`None`] on a band
 /// that has no Window actions to open it from.
 ///
-/// **Kept on the display**: aligned to the trailing control and `BELOW_THE_BAND` under the band, then moved — never cut — to
-/// stay inside `output`. At 348 × 312 with *Help with this window* it fits the
-/// smallest display this product lays out for (360 × 360,
-/// `crate::sign_in_layout`), so nothing in it needs to scroll; the rows that
-/// would not fit join with the change that draws them.
+/// On the canvas, prefer a clear side of the window, then space above it.
+/// Fall back to the control-aligned overlay when the panel cannot fit outside.
 #[must_use]
 pub fn the_menu_of(
     edge: &WindowEdge,
@@ -345,10 +342,29 @@ pub fn the_menu_of(
         };
     let grid = how.on_canvas && !how.full_screen && expanded <= output.h;
     let tall = if grid { expanded } else { tall };
-    let at_x = (last.loc.x + last.size.w - THE_PANEL_IS_WIDE)
-        .clamp(0, (output.w - THE_PANEL_IS_WIDE).max(0));
-    let at_y = (edge.region.loc.y + edge.region.size.h + BELOW_THE_BAND)
-        .clamp(0, (output.h - tall).max(0));
+    let band = edge.region;
+    let max_x = (output.w - THE_PANEL_IS_WIDE).max(0);
+    let max_y = (output.h - tall).max(0);
+    let aligned = (last.loc.x + last.size.w - THE_PANEL_IS_WIDE).clamp(0, max_x);
+    let below = (band.loc.y + band.size.h + BELOW_THE_BAND).clamp(0, max_y);
+    // Use the entire band, including client-drawn headers' supplementary
+    // controls. Keep the same origin for painting, hit testing and Ask alo.
+    let right = band.loc.x + band.size.w + BELOW_THE_BAND;
+    let left = band.loc.x - BELOW_THE_BAND - THE_PANEL_IS_WIDE;
+    let above = band.loc.y - BELOW_THE_BAND - tall;
+    let (at_x, at_y) = if how.on_canvas && !how.full_screen {
+        if right <= max_x {
+            (right.max(0), band.loc.y.clamp(0, max_y))
+        } else if left >= 0 {
+            (left.min(max_x), band.loc.y.clamp(0, max_y))
+        } else if above >= 0 {
+            (aligned, above.min(max_y))
+        } else {
+            (aligned, below)
+        }
+    } else {
+        (aligned, below)
+    };
     let panel = Rectangle::new(
         Point::from((at_x, at_y)),
         Size::from((THE_PANEL_IS_WIDE, tall)),

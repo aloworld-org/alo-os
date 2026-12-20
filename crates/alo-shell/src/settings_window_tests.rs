@@ -365,6 +365,7 @@ fn every_setting_the_machine_has_is_in_one_window() {
             SettingsRow::WhoReadsPictures(alo_capability::WhoReadsPictures::NoOne),
             SettingsRow::LightOrDark(LightOrDark::of(Appearance::shipped().following())),
             SettingsRow::Accent(Appearance::shipped().accent()),
+            SettingsRow::WindowControls,
             // A new window with no room glides to empty space, as it ships.
             SettingsRow::WhenThereIsNoRoom(alo_appearance::WhenThereIsNoRoom::GlideToEmptySpace),
             SettingsRow::Edge(Dock::shipped().edge()),
@@ -1082,7 +1083,7 @@ fn a_broken_access_file_is_said_and_not_written_over() {
 }
 
 /// **The window controls switch turns over and is kept**, and turns back:
-/// controls on approach as shipped, and always shown as the person's choice.
+/// always visible as shipped, and shown on approach when selected.
 #[test]
 fn the_controls_switch_turns_over_and_back_and_is_kept_each_time() {
     let machine = a_persons_machine("controls");
@@ -1092,12 +1093,12 @@ fn the_controls_switch_turns_over_and_back_and_is_kept_each_time() {
     let at = machine.kept(alo_appearance::keeping::THE_FILE);
     assert_eq!(
         window.window_controls(),
-        Some(alo_appearance::WindowControls::WhenApproached),
-        "a machine nobody changed shows controls as the pointer comes near"
+        Some(alo_appearance::WindowControls::Always),
+        "a new machine shows controls without pointer motion"
     );
     for expected in [
-        alo_appearance::WindowControls::Always,
         alo_appearance::WindowControls::WhenApproached,
+        alo_appearance::WindowControls::Always,
     ] {
         assert_eq!(
             chosen(&mut window, &SettingsRow::WindowControls, &strings, &door),

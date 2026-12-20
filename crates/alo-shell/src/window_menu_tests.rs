@@ -271,3 +271,44 @@ fn canvas_choices_have_distinct_targets_and_collapse_on_short_displays() {
     let short = the_menu_of(&notes(), how, (360, 360).into()).expect("compact");
     assert_eq!(short.rows.iter().filter(extra).count(), 0);
 }
+
+#[test]
+fn canvas_panel_clears_the_app_and_keeps_ask_reachable() {
+    use crate::window_edge::ItsOwnButtons;
+    let output = Size::from((1152, 864));
+    let how = HowTheWindowIs {
+        on_canvas: true,
+        alo_may_help: true,
+        ..Default::default()
+    };
+    for style in [
+        Decorations::TheShellDraws,
+        Decorations::TheApplicationDraws(ItsOwnButtons::NOT_KNOWN),
+    ] {
+        for (x, y, w, expected_x) in [(400, 216, 352, 760), (800, 600, 352, 444)] {
+            let client = Rectangle::new((x, y).into(), (w, 240).into());
+            let edge = edge_of(client, style, true, output);
+            let menu = the_menu_of(&edge, how, output).expect("panel");
+            assert_eq!(menu.panel.loc.x, expected_x);
+            assert!(!menu.panel.overlaps(client));
+            assert!(Rectangle::new((0, 0).into(), output).contains_rect(menu.panel));
+            let ask = menu
+                .rows
+                .iter()
+                .find(|row| row.does == WhatARowDoes::HelpWithThisWindow)
+                .expect("Ask alo");
+            assert_eq!(menu.what_is_under(ask.row.loc), Some(*ask));
+        }
+    }
+    let low = edge_of(
+        Rectangle::new((50, 600).into(), (1000, 220).into()),
+        Decorations::TheShellDraws,
+        true,
+        output,
+    );
+    let menu = the_menu_of(&low, how, output).expect("panel");
+    assert_eq!(
+        menu.panel.loc.y + menu.panel.size.h + BELOW_THE_BAND,
+        low.region.loc.y
+    );
+}
