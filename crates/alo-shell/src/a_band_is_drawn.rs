@@ -274,7 +274,11 @@ impl Server {
             }
             ABand::Alos(_) => (None, false, None, None),
         };
-        let card = edge.region.merge(window);
+        let card = if edge.title.is_none() {
+            window
+        } else {
+            edge.region.merge(window)
+        };
         let stop_pointed_at = crate::alos_band_in_a_window::the_band_of(window)
             .zip(self.where_the_pointer_is_in_logical_pixels())
             .is_some_and(|(foot, at)| foot.stop.contains(a_point_in_the_edges_units(at, scale)));

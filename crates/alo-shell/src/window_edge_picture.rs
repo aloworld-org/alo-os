@@ -126,7 +126,8 @@ impl EdgePicture {
     ) -> Option<Self> {
         let whole_output = Rectangle::from_size((output.0, output.1).into());
         let region = into_pixels(edge.region, scale);
-        if whole_output.intersection(region) != Some(region) {
+        let visible = edge.strip.size.h > 0;
+        if visible && whole_output.intersection(region) != Some(region) {
             // **The band is not drawn, but alo's presence still is.** A band
             // half off the screen is not drawn half; a window alo is working
             // in still wears alo, round the window alone, because whose hands
@@ -170,14 +171,14 @@ impl EdgePicture {
             ));
         }
         let mut over_the_window = Vec::new();
-        if window.laid_over {
+        if visible && window.laid_over {
             over_the_window.extend(crate::the_title_strip_drawn::the_strip_over_full_screen(
                 into_pixels(edge.strip, scale),
                 as_a_fraction,
                 window.look,
                 output,
             ));
-        } else {
+        } else if visible {
             behind.extend(crate::the_title_strip_drawn::the_strip(
                 into_pixels(edge.strip, scale),
                 as_a_fraction,
@@ -191,7 +192,7 @@ impl EdgePicture {
 
         let mut inked = Vec::new();
         let mut solids = Vec::new();
-        let mut whole = String::new();
+        let mut whole = window.title.unwrap_or_default().to_owned();
         if let Some(at) = edge.title {
             let room = edge.the_room_a_title_has();
             let (title, application) = what_the_band_says(window.title, window.application);
@@ -324,7 +325,7 @@ impl EdgePicture {
             whole,
             controls_drawn,
             band: None,
-            on_the_display: Some(region),
+            on_the_display: visible.then_some(region),
             controls_on_the_display: if controls_drawn > 0 {
                 edge.controls
                     .iter()

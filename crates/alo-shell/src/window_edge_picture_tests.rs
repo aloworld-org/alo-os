@@ -491,3 +491,59 @@ fn a_window_alo_operates_past_the_left_of_the_screen_wears_the_border_on_it() {
         );
     }
 }
+
+/// Firefox supplies the tab and its Close button. The shell should never
+/// intercept a tab click, even when hovering reveals the missing controls.
+#[test]
+fn firefox_keeps_one_header_and_the_tab_strip_owns_its_clicks() {
+    use crate::the_window_edge_reveals::what_the_pointer_is;
+    use crate::window_edge_pointing::{UnderThePointer, what_is_under};
+    use alo_dock::revealing::ThePointer;
+    let decoration =
+        crate::window_edge_who_draws::who_draws_the_header(false, Some("org.mozilla.firefox"));
+    let tab = Point::from((1060, 116));
+    for shown in [false, true] {
+        let edge = edge_of(window(), decoration, shown, Size::from((1920, 1080)));
+        assert_eq!(what_the_pointer_is(&edge, tab), ThePointer::AtTheEdge);
+        assert_eq!(what_is_under(&edge, tab), None);
+        assert_eq!(what_is_under(&edge, (80, 80).into()), None);
+        assert_eq!(what_is_under(&edge, (60, 120).into()), None);
+        assert!(edge.title.is_none());
+        assert!(!edge.strip.overlaps(window()));
+        assert!(edge.the_control(OnTheEdge::Close).is_none());
+        for action in [OnTheEdge::Minimise, OnTheEdge::WindowActions] {
+            assert_eq!(edge.the_control(action).is_some(), shown);
+            if let Some(control) = edge.the_control(action) {
+                assert_eq!(
+                    what_is_under(&edge, control.target.loc),
+                    Some(UnderThePointer::Control(action))
+                );
+            }
+        }
+        if !shown {
+            assert_eq!(what_is_under(&edge, (1060, 80).into()), None);
+        }
+        for scale in [100, 150, 200] {
+            let picture = EdgePicture::of(
+                &edge,
+                OverTheEdge::default(),
+                notes(if shown {
+                    crate::the_controls_fade::ALL_THE_WAY
+                } else {
+                    0
+                }),
+                &mut fonts(),
+                (2600, 1500),
+                scale,
+            )
+            .expect("Firefox edge");
+            assert!(picture.flat().1.is_empty());
+            assert_eq!(picture.the_whole_title(), "The next chapter");
+            assert_eq!(picture.where_it_is_on_the_display().is_some(), shown);
+            assert_eq!(
+                picture.where_its_controls_are_on_the_display().len(),
+                if shown { 2 } else { 0 }
+            );
+        }
+    }
+}

@@ -217,3 +217,16 @@ fn firefoxs_terms_of_use_are_not_hidden() {
         "a Firefox policies directory is shipped; policies lock what they set"
     );
 }
+
+/// Only suggest tabs in the title bar. A profile can override the default
+/// and the separate data sharing preferences stay untouched.
+#[test]
+fn firefox_uses_its_tab_strip_without_locking_the_preference() {
+    let source = read("image/usr/share/alo/firefox/defaults/pref/alo-tab-strip.js");
+    let settings: Vec<_> = source
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with("//"))
+        .collect();
+    assert_eq!(settings, [r#"pref("browser.tabs.inTitlebar", 1);"#]);
+}

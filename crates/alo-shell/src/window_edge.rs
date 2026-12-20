@@ -102,6 +102,9 @@ pub enum Decorations {
     /// 2026-11-12: *No need to add controls if the app has, we can only add
     /// the ones that are not there.* Its own buttons stay.
     TheApplicationDraws(ItsOwnButtons),
+    /// A browser tab strip already carries the document title. Only the
+    /// missing controls slide into view, outside client-owned tab targets.
+    TabStrip(ItsOwnButtons),
     /// The application leaves it to the shell: the band carries the title, the
     /// application's name and all three controls.
     TheShellDraws,
@@ -193,7 +196,7 @@ pub struct WindowEdge {
     /// The band: where a pointer reveals the controls from, and keeps them
     /// revealed within.
     pub region: Rectangle<i32, Logical>,
-    /// What is drawn of the band. The whole of it, always.
+    /// Paint and input bounds. Zero height while the browser controls are hidden.
     pub strip: Rectangle<i32, Logical>,
     /// Where dragging moves the window. The band less the controls that are
     /// shown — so a press where a hidden control would be is a press on the
@@ -294,7 +297,7 @@ pub fn edge_of(
     revealed: bool,
     output: Size<i32, Logical>,
 ) -> WindowEdge {
-    let region = where_the_edge_goes(window, output);
+    let mut region = where_the_edge_goes(window, output);
 
     // **Which controls a window has is asked of `window_edge_reading`**, one
     // list rather than two that could drift: whether a control exists is an
@@ -320,6 +323,27 @@ pub fn edge_of(
             ),
         })
         .collect();
+
+    // Firefox owns the tab pixels including its native Close button. Keep
+    // the browser's full input area, with a small pull-out above the right
+    // corner for the remaining controls and a draggable leading grip.
+    if matches!(decorations, Decorations::TabStrip(_)) {
+        let start = first_at - A_TARGET_IS - BETWEEN_TARGETS;
+        region.size.w = region.loc.x + region.size.w - start;
+        region.loc.x = start;
+        let mut strip = region;
+        if !revealed {
+            strip.size.h = 0;
+        }
+        return WindowEdge {
+            region,
+            strip,
+            drag: Rectangle::new(strip.loc, (A_TARGET_IS, strip.size.h).into()),
+            title: None,
+            title_room: 0,
+            controls: if revealed { laid_out } else { Vec::new() },
+        };
+    }
 
     // **The title's room ends one gap before where the first control is,
     // shown or not**, so a title never runs under a control that appears.

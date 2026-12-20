@@ -610,3 +610,20 @@ that part is **not built**.
 | 5 | Every application's window offers the three; alo adds only the ones an application that draws its own header does not show (the owner, 2026-11-12) | #1189 |
 | 5a | alo's own windows — the terminal, Settings, the record and the task windows — draw no controls at rest, through the same reveal as every band; the KVM walk checks the terminal at rest | this change |
 | 5b | Window actions on the terminal and the task windows (the owner, 2026-11-14: *"Yes add that"*, *"Yes, it too"*, *"Terminal first"*): the one panel, keyed to any band; Left, Maximise / Restore and Right, previewed, by pointer, by Alt+F3 and the arrows and by Super+Up; the KVM walk maximises the terminal. **Not yet:** Full screen and Help with this window on alo's windows (not drawn until they work), Settings and the record (their pages lay out at one size), a reader's press on a task window's Window actions | this change |
+
+## Firefox and the shared window controls (#1485)
+
+Firefox owns its tab strip and Close button. The browser's default
+`browser.tabs.inTitlebar` is set to 1 through its Flatpak system configuration.
+A profile can override it. The shell selects this layout only for the measured
+`org.mozilla.firefox` application ID.
+
+The active tab supplies the visible title. Move the pointer to the upper-right
+end of the tab strip to reveal a small grip, Minimise and Window actions just
+above the window. Alt+F3 opens the same menu, including contextual help when
+available. Always show window controls keeps this group visible.
+
+Wayland supplies no rectangle for unused space between a browser tab and the
+Close button. Placing controls directly in the tab strip would require Firefox
+to reserve space. The shell keeps the tab strip's clicks with the browser and
+retains the full title for assistive technology.

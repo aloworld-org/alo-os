@@ -91,6 +91,25 @@ impl crate::Server {
             .into_iter()
             .filter(|(surface, _)| roots.contains(surface))
             .find(|(surface, _)| {
+                // A tab strip has no permanent name band. Keep the nominal
+                // geometry for canvas recovery, but only grab the visible grip
+                // and controls. The rest belongs to whatever is underneath.
+                let decoration = self.who_draws_the_header_of(surface);
+                if matches!(decoration, crate::Decorations::TabStrip(_)) {
+                    let scale = self.the_scale_an_edge_is_measured_at();
+                    let edge = crate::window_edge::edge_of(
+                        self.the_window_a_band_hangs_from(surface, scale),
+                        decoration,
+                        self.is_this_windows_edge_revealed(surface),
+                        self.the_room_an_edge_is_clamped_in(),
+                    );
+                    return edge.strip.contains(
+                        crate::an_edge_in_its_displays_units::a_point_in_the_edges_units(
+                            at.to_i32_round(),
+                            scale,
+                        ),
+                    );
+                }
                 self.the_band_of(surface)
                     .is_some_and(|band| band.contains(at))
             })

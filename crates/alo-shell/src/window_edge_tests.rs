@@ -281,18 +281,15 @@ fn the_usable_output_is_divided_by_the_scale_once() {
     );
 }
 
-/// **Every band carries the window's title, whoever draws the window's
-/// header** — the owner, 2026-11-21: the band always shows the window's title
-/// and the application's name, on every window, an application that draws its
-/// own header and a task window included (`docs/design/the-window-controls.md`).
-///
-/// A test of the rule: every kind of band there is, through an exhaustive
-/// match, so a new kind does not compile until it is listed. Until this change
-/// `edge_of` laid a title out "only where the shell carries the title", and an
-/// application with its own header or a task window had a band with no title.
+/// A tab strip supplies the title itself. All other decorations keep the
+/// shared title location whether the controls are visible or hidden.
 #[test]
-fn every_kind_of_band_carries_a_title_where_it_starts_on_the_shells() {
+fn the_window_title_has_one_owner_for_every_kind_of_band() {
     let every = [
+        Decorations::TabStrip(ItsOwnButtons {
+            minimise: false,
+            close: true,
+        }),
         Decorations::TheShellDraws,
         Decorations::TheApplicationDraws(crate::window_edge::ItsOwnButtons::NOT_KNOWN),
         Decorations::TheApplicationDraws(crate::window_edge::ItsOwnButtons {
@@ -304,15 +301,22 @@ fn every_kind_of_band_carries_a_title_where_it_starts_on_the_shells() {
         Decorations::AlosOwnWindowThatIsPlaced,
     ];
     for decorations in every {
+        let shown = edge_of(specimen(), decorations, true, roomy());
+        let concealed = edge_of(specimen(), decorations, false, roomy());
         match decorations {
+            Decorations::TabStrip(_) => {
+                for edge in [shown, concealed] {
+                    assert_eq!(edge.title, None);
+                    assert_eq!(edge.the_room_a_title_has(), 0);
+                }
+                continue;
+            }
             Decorations::TheShellDraws
             | Decorations::TheApplicationDraws(_)
             | Decorations::ATaskWindow
             | Decorations::AlosOwnWindow
             | Decorations::AlosOwnWindowThatIsPlaced => {}
         }
-        let shown = edge_of(specimen(), decorations, true, roomy());
-        let concealed = edge_of(specimen(), decorations, false, roomy());
         assert_eq!(
             shown.title,
             Some(Point::from((22, 18))),
