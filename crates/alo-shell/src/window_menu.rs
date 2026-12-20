@@ -1,6 +1,6 @@
 //! The window panel: where it opens and what it holds.
 //!
-//! **Window actions opens it** — the first of a window's three controls — and
+//! **Window actions opens it** — the middle of a window's three controls — and
 //! so do `Alt+F3` and a right-click on the band. The owner's specification of
 //! 2026-11-09 (`docs/design/the-window-controls.md`) draws it at `11:24`:
 //! heading *Window*, three placement pictures, *Full screen*, *Move to…*, *Help
@@ -28,7 +28,7 @@
 //! | | |
 //! |---|---|
 //! | panel | 348 wide, corner 16 |
-//! | where | 8 below the band, its leading edge 168 before Window actions' |
+//! | where | 8 below the band, aligned to the last visible control |
 //! | heading | at (22, 20) |
 //! | placement pictures | 94 × 94, 10 apart, from (22, 50) |
 //! | divider | 304 × 1 at y 160 |
@@ -52,11 +52,6 @@ pub const THE_PANEL_IS_WIDE: i32 = 348;
 /// How far below the band the panel opens: `11:51` at `y = 132` in the canvas
 /// under a window at `y = 70` with a 54-tall band — `132 − 70 − 54`.
 pub const BELOW_THE_BAND: i32 = 8;
-
-/// How far the panel's leading edge is before Window actions': `11:51` at
-/// `x = 786` against a window at 56 whose Window actions is at 898 — so the
-/// control is at 954 in the canvas and `954 − 786 = 168`.
-pub const BEFORE_WINDOW_ACTIONS: i32 = 168;
 
 /// The panel's inset on every side its contents are measured from: the
 /// heading, the pictures, the divider and the rows all start at `x = 22`.
@@ -260,8 +255,7 @@ const fn where_the_rows_go(how: HowTheWindowIs) -> (Option<i32>, Option<(i32, i3
 /// The panel of a band whose Window actions is shown, or [`None`] on a band
 /// that has no Window actions to open it from.
 ///
-/// **Kept on the display**: anchored `BEFORE_WINDOW_ACTIONS` before the
-/// control and `BELOW_THE_BAND` under the band, then moved — never cut — to
+/// **Kept on the display**: aligned to the trailing control and `BELOW_THE_BAND` under the band, then moved — never cut — to
 /// stay inside `output`. At 348 × 312 with *Help with this window* it fits the
 /// smallest display this product lays out for (360 × 360,
 /// `crate::sign_in_layout`), so nothing in it needs to scroll; the rows that
@@ -274,7 +268,10 @@ pub fn the_menu_of(
 ) -> Option<WindowMenu> {
     let anchor = edge.the_control(OnTheEdge::WindowActions)?;
     let (full_screen_at, alo_at, tall) = where_the_rows_go(how);
-    let at_x = (anchor.target.loc.x - BEFORE_WINDOW_ACTIONS)
+    // Close may be provided by the application. In that case the layout
+    // button itself is the last control on the shell band.
+    let last = edge.the_control(OnTheEdge::Close).unwrap_or(anchor).target;
+    let at_x = (last.loc.x + last.size.w - THE_PANEL_IS_WIDE)
         .clamp(0, (output.w - THE_PANEL_IS_WIDE).max(0));
     let at_y = (edge.region.loc.y + edge.region.size.h + BELOW_THE_BAND)
         .clamp(0, (output.h - tall).max(0));

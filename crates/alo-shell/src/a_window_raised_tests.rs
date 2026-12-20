@@ -59,8 +59,8 @@ fn not_one_pixel_lands_on_the_window() {
 fn the_line_is_the_pixel_next_to_the_window_in_the_looks_colour() {
     let window = dolphin();
     for (look, colour) in [
-        (WhichLook::Focused, [0xE7, 0xEB, 0xEF]),
-        (WhichLook::NotFocused, [0xE7, 0xEB, 0xEF]),
+        (WhichLook::Focused, [230; 3]),
+        (WhichLook::NotFocused, [230; 3]),
     ] {
         let bands = round_the_window(window, 1.0, look, (1440, 960));
         let mid_y = window.loc.y + 200;

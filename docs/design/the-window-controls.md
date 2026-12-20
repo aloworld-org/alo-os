@@ -112,18 +112,15 @@ a light grey background. Each background is 32 × 32 with an 8-unit corner
 radius, centered in a 44 × 44 target. A separate keyboard focus ring surrounds
 the full target. The measurements below preserve the original design colours.
 
-The three controls sit at the trailing end of the band.
+The three controls sit at the trailing end of the band. The layout panel aligns with the last visible control and stays within the display.
 
-1. **Window actions** — the layout mark, no word on it; tooltip and accessible
-   name *Window actions*; pressing it opens and closes the window panel, and
-   while the panel is open the mark turns white on charcoal.
-2. **Minimise** — puts this window aside, travelling toward the panel of
-   put-aside windows on the right; restoring returns it to its Place and its
-   size.
-3. **Close** — asks this window to close; the application handles unsaved work;
-   never forced. Hover shows a white cross on charcoal. It sits on the far side of
-   Minimise from the panel, so the pointer that opened the panel does not land
-   on it.
+1. **Minimise** puts the window aside in the right panel. Restoring it returns
+   it to its Place and size.
+2. **Window actions** opens the layout panel for Maximise, Restore and tiling.
+   Its mark turns white on charcoal while open. Keyboard entry prefers this
+   control, so Enter opens the panel. Home moves to the first visible control.
+3. **Close** asks the application to close, leaving unsaved work to the
+   application. Hover shows a white cross on charcoal.
 
 **There is no full-screen button on the band.** Full screen is in the panel.
 

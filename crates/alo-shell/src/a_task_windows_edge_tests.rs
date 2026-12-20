@@ -98,7 +98,7 @@ fn press_close_at(server: &mut Server, which: WhichTask, scale: u16) -> bool {
         .expect("the press was handled")
 }
 
-/// **Window actions, Minimise and Close, at the design's 44 × 44 at the trailing
+/// **Minimise, Window actions and Close, at the design's 44 × 44 at the trailing
 /// end of a 54-tall band that sits on the window** — Window actions since the
 /// owner's *"Yes, it too"* of 2026-11-14.
 #[test]
@@ -110,8 +110,8 @@ fn the_edge_carries_its_three_controls_at_the_designs_figures() {
     assert_eq!(
         does,
         [
-            OnTheEdge::WindowActions,
             OnTheEdge::Minimise,
+            OnTheEdge::WindowActions,
             OnTheEdge::Close
         ],
         "the three were not drawn, or something else was"

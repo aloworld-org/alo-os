@@ -612,11 +612,11 @@ fn the_served_tree_follows_the_windows_that_open() {
         .into_iter()
         .map(|control| said(&strings, &control))
         .collect();
-    // Three since 2026-11-09: Window actions, Minimise and Close
+    // Three since 2026-11-09: Minimise, Window actions and Close
     // (`docs/design/the-window-controls.md`).
     assert_eq!(
         wanted,
-        ["Window actions", "Minimise", "Close"],
+        ["Minimise", "Window actions", "Close"],
         "{wanted:?}"
     );
     let found = controls_under_each_window(&session, bus.answers_as());
@@ -759,12 +759,12 @@ fn a_reader_finds_close_on_each_task_window_and_presses_it() {
     let reader = session.reader();
     let mut closes = Vec::new();
     for (window, under) in &found {
-        // **Window actions, Minimise, then Close** — a task window goes into
+        // **Minimise, Window actions, then Close** — a task window goes into
         // the right-hand panel, still running (design `23:2`), and its panel
         // is pressed by the one road since 2026-11-21.
-        let [(_, actions), (_, minimise), (at, facts)] = under.as_slice() else {
+        let [(_, minimise), (_, actions), (at, facts)] = under.as_slice() else {
             panic!(
-                "{window}: a reader found {under:?} under it, not Window actions, Minimise and Close"
+                "{window}: a reader found {under:?} under it, not Minimise, Window actions and Close"
             );
         };
         assert_eq!(
@@ -775,7 +775,7 @@ fn a_reader_finds_close_on_each_task_window_and_presses_it() {
                     &Filling::nothing()
                 )
                 .text(),
-            "{window}: its first control is not called Window actions"
+            "{window}: its middle control is not called Window actions"
         );
         assert_eq!(
             minimise.name,

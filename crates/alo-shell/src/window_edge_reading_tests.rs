@@ -2,15 +2,15 @@
 
 use super::*;
 
-/// **Window actions, Minimise, Close** — the specification's three, in the
+/// **Minimise, Window actions, Close** — the specification's three, in the
 /// order they are drawn.
 #[test]
 fn a_shell_drawn_window_has_the_three_in_their_drawn_order() {
     assert_eq!(
         the_controls_of(Decorations::TheShellDraws),
         vec![
-            OnTheEdge::WindowActions,
             OnTheEdge::Minimise,
+            OnTheEdge::WindowActions,
             OnTheEdge::Close
         ]
     );
@@ -24,7 +24,7 @@ fn a_reader_hears_the_three_by_their_own_names_without_hovering() {
         .iter()
         .map(|it| it.name.says())
         .collect();
-    assert_eq!(names, vec!["Window actions", "Minimise", "Close"]);
+    assert_eq!(names, vec!["Minimise", "Window actions", "Close"]);
 }
 
 /// **Window actions is told as a control that opens something**, so a reader
@@ -36,8 +36,8 @@ fn window_actions_opens_something_and_the_others_do_not() {
     assert_eq!(
         states,
         vec![
-            alo_access::State::OpensSomething,
             alo_access::State::CanBeUsed,
+            alo_access::State::OpensSomething,
             alo_access::State::CanBeUsed
         ]
     );
@@ -66,7 +66,7 @@ fn an_application_with_both_of_its_own_is_never_given_a_second() {
 fn an_application_with_only_its_own_close_is_given_minimise_and_no_close() {
     assert_eq!(
         given_to(false, true),
-        vec![OnTheEdge::WindowActions, OnTheEdge::Minimise]
+        vec![OnTheEdge::Minimise, OnTheEdge::WindowActions]
     );
 }
 
@@ -102,15 +102,9 @@ fn an_application_alo_cannot_know_is_given_window_actions_only() {
 #[test]
 fn window_actions_is_added_whatever_the_application_draws() {
     for (minimise, close) in [(true, true), (true, false), (false, true), (false, false)] {
-        assert_eq!(
-            given_to(minimise, close).first(),
-            Some(&OnTheEdge::WindowActions)
-        );
+        assert!(given_to(minimise, close).contains(&OnTheEdge::WindowActions));
     }
-    assert_eq!(
-        the_controls_of(Decorations::TheShellDraws).first(),
-        Some(&OnTheEdge::WindowActions)
-    );
+    assert!(the_controls_of(Decorations::TheShellDraws).contains(&OnTheEdge::WindowActions));
 }
 
 /// **Each control does what the chord of the same name does**, so a press and
@@ -135,6 +129,6 @@ fn the_band_says_exactly_three_words() {
         .collect();
     assert_eq!(
         keys,
-        vec!["access.window-actions", "access.minimise", "access.close"]
+        vec!["access.minimise", "access.window-actions", "access.close"]
     );
 }

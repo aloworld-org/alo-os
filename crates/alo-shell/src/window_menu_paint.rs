@@ -8,14 +8,14 @@
 //!
 //! | part | figure |
 //! |---|---|
-//! | body | `bg/surface`, corner 16, line 1 `border/default`, shadow 0 / 16 blur 40 at 10 % of navy |
-//! | heading *Window* | SemiBold 14, navy, at (22, 20) |
+//! | body | `bg/surface`, corner 16, line 1 `border/default`, shadow 0 / 16 blur 40 at 10 % of charcoal |
+//! | heading *Window* | SemiBold 14, charcoal, at (22, 20) |
 //! | a placement picture | 94 × 94, corner 10, `bg/canvas`; an outline 46 × 30 at (24, 16), corner 4, line 1; the placement inside, corner 2 |
-//! | its label | Medium 12, navy, centred, at y 62 |
+//! | its label | Medium 12, charcoal, centred, at y 62 |
 //! | a row | 304 × 40, corner 7; its mark 12 × 12 at (2, 12); its label Regular 13 at x 30 |
 //!
-//! **The choice in hand wears navy**: its placement is navy and the others are
-//! `text/muted`, and the keyboard's choice also gets the navy ring — so which
+//! **The choice in hand wears charcoal**: its placement is charcoal and the others are
+//! `text/muted`, and the keyboard's choice also gets the charcoal ring — so which
 //! choice is in hand is never told by colour alone.
 
 use std::sync::OnceLock;
@@ -26,7 +26,13 @@ use cosmic_text::{Attrs, FontSystem, Metrics, Weight};
 use smithay::utils::{Logical, Physical, Rectangle};
 
 use crate::painted::{Inked, Washed};
+use crate::window_edge_look::{INK, MUTED};
 use crate::window_menu::{A_PICTURE_IS, WhatARowDoes, WindowMenu};
+
+/// Neutral fill for layout tiles.
+const TILE: [u8; 3] = [246; 3];
+/// Hover and keyboard selection.
+const SELECTED: [u8; 3] = [232; 3];
 
 /// What a person is doing to the panel, which is all that changes its colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -132,35 +138,21 @@ pub(crate) fn the_panel_drawn(
     let mut rasters = Vec::new();
     rasters.extend(the_body(in_pixels(menu.panel, scale), fraction));
     for divider in std::iter::once(menu.divider).chain(menu.before_alo) {
-        rasters.extend(a_rounded_fill(
-            in_pixels(divider, scale),
-            0.0,
-            rgb(Role::BorderDefault),
-        ));
+        rasters.extend(a_rounded_fill(in_pixels(divider, scale), 0.0, [230; 3]));
     }
     let in_hand = pointing.in_hand();
     for row in &menu.rows {
         let area = in_pixels(row.row, scale);
         let held = in_hand == Some(row.does);
         let alos = row.does == WhatARowDoes::HelpWithThisWindow;
-        let ground = if alos {
+        let ground = if alos || row.does.is_a_picture() {
             // **Teal never decorates an idle entry** (§7): the row is the
             // panel's own quiet ground, as `11:76` draws it.
-            if held {
-                rgb(Role::BgCool)
-            } else {
-                rgb(Role::BgCanvas)
-            }
-        } else if row.does.is_a_picture() {
-            if held {
-                rgb(Role::BgCool)
-            } else {
-                rgb(Role::BgCanvas)
-            }
+            if held { SELECTED } else { TILE }
         } else if held {
-            rgb(Role::BgCool)
+            SELECTED
         } else {
-            rgb(Role::BgSurface)
+            [255; 3]
         };
         let corner = if alos {
             ALOS_ROWS_CORNER
@@ -186,7 +178,7 @@ pub(crate) fn the_panel_drawn(
                 (row.row.loc.x + A_ROWS_MARK.0, row.row.loc.y + A_ROWS_MARK.1).into(),
                 (A_ROWS_MARK.2, A_ROWS_MARK.2).into(),
             );
-            rasters.extend(a_mark(in_pixels(at, scale), mark, rgb(Role::TextPrimary)));
+            rasters.extend(a_mark(in_pixels(at, scale), mark, INK));
         }
         if pointing.focused == Some(row.does) {
             rasters.extend(a_ring(area, as_f32(f64::from(corner) * fraction), fraction));
@@ -200,7 +192,7 @@ pub(crate) fn the_panel_drawn(
             in_pixels(preview.outline, scale),
             as_f32(f64::from(THE_PREVIEWS_LINE.1) * fraction),
             as_f32(f64::from(THE_PREVIEWS_LINE.0) * fraction).max(1.0),
-            rgb(Role::TextPrimary),
+            INK,
         ));
         let shaped = in_a_weight(
             fonts,
@@ -208,8 +200,8 @@ pub(crate) fn the_panel_drawn(
             Weight(400),
             metrics(12.0, 16.0, fraction),
             px((preview.outline.size.w - 2 * THE_PREVIEWS_WORDS.0).max(1)),
-            rgb(Role::BgSurface),
-            rgb(Role::TextMuted),
+            [255; 3],
+            MUTED,
         )
         .cropped_to_its_ink();
         let across = px(preview.outline.loc.x + THE_PREVIEWS_WORDS.0);
@@ -221,20 +213,19 @@ pub(crate) fn the_panel_drawn(
                 (shaped.width + 2 * room, shaped.height + 2 * room).into(),
             ),
             as_f32(4.0 * fraction),
-            rgb(Role::BgSurface),
+            [255; 3],
         ));
         words.extend(shaped.placed(across, down, output.1));
     }
     rasters.splice(0..0, under);
 
-    let navy = rgb(Role::TextPrimary);
     let heading = crate::painted_text::sentence(
         fonts,
         alo_access::words::THE_WINDOW_PANEL.says(),
         px(crate::window_menu::A_ROW_IS_WIDE),
         metrics(14.0, 19.0, fraction),
-        rgb(Role::BgSurface),
-        navy,
+        [255; 3],
+        INK,
     )
     .cropped_to_its_ink();
     words.extend(heading.placed(px(menu.heading.x), px(menu.heading.y), output.1));
@@ -242,11 +233,7 @@ pub(crate) fn the_panel_drawn(
         let held = in_hand == Some(row.does);
         let label = row.does.its_own_word().says();
         if row.does.is_a_picture() {
-            let ground = if held {
-                rgb(Role::BgCool)
-            } else {
-                rgb(Role::BgCanvas)
-            };
+            let ground = if held { SELECTED } else { TILE };
             let shaped = in_a_weight(
                 fonts,
                 label,
@@ -254,7 +241,7 @@ pub(crate) fn the_panel_drawn(
                 metrics(12.0, 16.0, fraction),
                 px(A_PICTURE_IS),
                 ground,
-                navy,
+                INK,
             )
             .cropped_to_its_ink();
             let across = px(row.row.loc.x) + (px(A_PICTURE_IS) - shaped.width).max(0) / 2;
@@ -279,11 +266,7 @@ pub(crate) fn the_panel_drawn(
             rasters.extend(caret);
             words.extend(typed_words);
         } else {
-            let ground = if held {
-                rgb(Role::BgCool)
-            } else {
-                rgb(Role::BgSurface)
-            };
+            let ground = if held { SELECTED } else { [255; 3] };
             let shaped = in_a_weight(
                 fonts,
                 label,
@@ -291,7 +274,7 @@ pub(crate) fn the_panel_drawn(
                 metrics(13.0, 18.0, fraction),
                 px(row.row.size.w - A_ROWS_LABEL.0),
                 ground,
-                navy,
+                INK,
             )
             .cropped_to_its_ink();
             words.extend(shaped.placed(
@@ -376,9 +359,8 @@ fn the_body(panel: Rectangle<i32, Physical>, fraction: f64) -> Option<Washed> {
     );
     let (l, t) = (as_f32_i(panel.loc.x), as_f32_i(panel.loc.y));
     let (w, h) = (as_f32_i(panel.size.w), as_f32_i(panel.size.h));
-    let navy = rgb(Role::TextPrimary);
-    let edging = rgb(Role::BorderDefault);
-    let white = rgb(Role::BgSurface);
+    let edging = [230; 3];
+    let white = [255; 3];
     crate::a_window_raised::raster(area, |x, y| {
         let d = away(x - l, y - t, w, h, corner);
         if d < 0.5 {
@@ -389,7 +371,7 @@ fn the_body(panel: Rectangle<i32, Physical>, fraction: f64) -> Option<Washed> {
         }
         let shadow = away(x - l, y - t - down, w, h, corner).max(0.0);
         let fall = (1.0 - shadow / soft.max(1.0)).clamp(0.0, 1.0);
-        (navy, strength * fall * fall)
+        (INK, strength * fall * fall)
     })
 }
 
@@ -410,17 +392,13 @@ fn the_placement_picture(
         (outline.loc.x + x, outline.loc.y + y).into(),
         (w, h).into(),
     );
-    let fill = if held {
-        rgb(Role::TextPrimary)
-    } else {
-        rgb(Role::TextMuted)
-    };
+    let fill = if held { INK } else { MUTED };
     let mut drawn = Vec::new();
     drawn.extend(a_ring_of(
         in_pixels(outline, scale),
         as_f32(4.0 * fraction),
         as_f32(fraction).max(1.0),
-        rgb(Role::TextMuted),
+        MUTED,
     ));
     drawn.extend(a_rounded_fill(
         in_pixels(placement, scale),
@@ -444,14 +422,9 @@ pub(crate) fn a_rounded_fill(
     })
 }
 
-/// The keyboard's navy ring round a choice, 2 wide.
+/// The keyboard's charcoal ring round a choice, 2 wide.
 fn a_ring(area: Rectangle<i32, Physical>, corner: f32, fraction: f64) -> Option<Washed> {
-    a_ring_of(
-        area,
-        corner,
-        as_f32(2.0 * fraction).max(1.0),
-        rgb(Role::TextPrimary),
-    )
+    a_ring_of(area, corner, as_f32(2.0 * fraction).max(1.0), INK)
 }
 
 /// A line `width` wide just inside a rounded rectangle.

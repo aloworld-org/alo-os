@@ -80,16 +80,16 @@ const BEFORE: [Drawn; 3] = [
     Drawn {
         scale: 100,
         text: 100,
-        hash: 0x92ff_ceae_1520_4a8a,
+        hash: 0xcbd3_9c32_6c19_3e7a,
     },
     Drawn {
         scale: 150,
         text: 100,
-        hash: 0xb56d_8446_f719_f738,
+        hash: 0xbd05_27d8_9f09_0a1c,
     },
     Drawn {
         scale: 200,
         text: 100,
-        hash: 0x248a_4a98_b730_8012,
+        hash: 0x0322_1915_8456_d436,
     },
 ];

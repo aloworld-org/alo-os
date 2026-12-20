@@ -26,7 +26,7 @@
 //! Minimise, Maximise, Close), an application icon, and a compact layout below
 //! 196 units that moved two of them into a menu. The owner's specification
 //! replaced all of it: **the title and the application's name are always on the
-//! band**, and **exactly three controls** — Window actions, Minimise, Close —
+//! band**, and **exactly three controls** — Minimise, Window actions, Close —
 //! appear as the pointer approaches. Maximise, Left, Right and Full screen are
 //! in the window panel Window actions opens (`crate::window_menu`). With three
 //! controls at every width there is no second layout, so there is no
@@ -108,7 +108,7 @@ pub enum Decorations {
     /// A task window — the alo chat window — which is alo's own and carries
     /// its title inside it.
     ///
-    /// **Window actions, Minimise and Close**, since the owner's *"Yes, it
+    /// **Minimise, Window actions and Close**, since the owner's *"Yes, it
     /// too"* of 2026-11-14, which overruled *a task window does not move* of
     /// 2026-10-28: its panel places it as any window's does
     /// (`crate::alos_window_placed`). Minimising puts the task in the
@@ -123,7 +123,7 @@ pub enum Decorations {
     /// looks live and is not. `crate::an_alo_windows_edge` draws and presses
     /// it.
     AlosOwnWindow,
-    /// **alo's terminal**: its title, **Window actions, Minimise and Close**,
+    /// **alo's terminal**: its title, **Minimise, Window actions and Close**,
     /// since the owner's *"Yes add that"* and *"Terminal first"* of
     /// 2026-11-14. It lays its grid out at whatever size its window is, so
     /// the panel's Left, Maximise and Right reach it
