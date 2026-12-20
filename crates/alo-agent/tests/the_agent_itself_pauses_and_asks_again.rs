@@ -120,6 +120,15 @@ fn a_turn(answer_follows: bool) -> ATurn {
 
 /// Start the real agent with the specified response and access settings.
 fn start_turn(answer_follows: bool, full_access: bool, reports: bool) -> ATurn {
+    start_with_marker(
+        answer_follows,
+        full_access,
+        reports.then_some(alo_protocol::what_the_agent_says_back::WITH_ACTION_REPORTS),
+    )
+}
+
+/// Run the agent over the real socket with the requested protocol marker.
+fn start_with_marker(answer_follows: bool, full_access: bool, marker: Option<&str>) -> ATurn {
     let folder = tempfile::tempdir().unwrap();
     let socket = folder.path().join("agentd.sock");
     let listening = UnixListener::bind(&socket).unwrap();
@@ -134,8 +143,8 @@ fn start_turn(answer_follows: bool, full_access: bool, reports: bool) -> ATurn {
         .unwrap();
     // **What a shell writes**: the request, then each line after it, the
     // last saying whether it tells the agent the person's answer.
-    let the_eighth = if reports {
-        alo_protocol::what_the_agent_says_back::WITH_ACTION_REPORTS.to_owned()
+    let the_eighth = if let Some(mode) = marker {
+        mode.to_owned()
     } else if answer_follows {
         the_answer_follows_line()
     } else {
@@ -417,10 +426,9 @@ fn automatic_open(daemon: &mut BufReader<UnixStream>) -> String {
     report.text().to_owned()
 }
 
-#[test]
-fn a_resumed_request_reports_only_new_steps_even_with_identical_wording() {
-    use alo_protocol::what_the_agent_says_back::ActionReport;
-    let mut turn = start_turn(true, true, true);
+/// Exercise a pause and refusal between two identical automatic actions.
+fn resumed_reports(marker: &str) -> (String, String, String) {
+    let mut turn = start_with_marker(true, true, Some(marker));
     let first = automatic_open(&mut turn.daemon);
     assert!(matches!(
         the_next_request(&mut turn.daemon),
@@ -452,6 +460,37 @@ fn a_resumed_request_reports_only_new_steps_even_with_identical_wording() {
     let (after, paused) = what_the_agent_says(&mut turn.output);
     assert!(!paused);
     assert!(turn.agent.wait().unwrap().success());
+    (first, before, after)
+}
+
+#[test]
+fn v2_keeps_automatic_step_numbers_across_a_declined_proposal() {
+    use alo_protocol::what_the_agent_says_back::{
+        ActionOutcome, OUTCOME_PREFIX, OutcomeReport, WITH_OUTCOME_REPORTS,
+    };
+    let (sentence, before, after) = resumed_reports(WITH_OUTCOME_REPORTS);
+    for (step, text) in [before, after].iter().enumerate() {
+        let mut lines = text
+            .split_inclusive('\n')
+            .filter(|line| line.starts_with(OUTCOME_PREFIX));
+        let line = lines.next().unwrap();
+        assert_eq!(
+            OutcomeReport::read(line, step),
+            Some(OutcomeReport {
+                step,
+                outcome: ActionOutcome::Execution(alo_protocol::ExecutionStatus::Completed),
+                sentence: sentence.clone(),
+            })
+        );
+        assert!(lines.next().is_none());
+        assert_eq!(text.lines().filter(|line| *line == sentence).count(), 1);
+    }
+}
+
+#[test]
+fn a_resumed_request_reports_only_new_steps_even_with_identical_wording() {
+    use alo_protocol::what_the_agent_says_back::{ActionReport, WITH_ACTION_REPORTS};
+    let (first, before, after) = resumed_reports(WITH_ACTION_REPORTS);
     for (step, text) in [before, after].iter().enumerate() {
         let reports = text
             .split_inclusive('\n')
@@ -467,4 +506,41 @@ fn a_resumed_request_reports_only_new_steps_even_with_identical_wording() {
         );
         assert_eq!(text.lines().filter(|line| *line == first).count(), 1);
     }
+}
+
+#[test]
+fn v2_reports_execution_once_and_cannot_promote_model_text_to_inventory_evidence() {
+    use alo_protocol::what_the_agent_says_back::{
+        ActionOutcome, ActionReport, InventoryObservation, OutcomeReport, WITH_OUTCOME_REPORTS,
+    };
+    let mut turn = start_with_marker(true, true, Some(WITH_OUTCOME_REPORTS));
+    let sentence = automatic_open(&mut turn.daemon);
+    assert!(matches!(
+        the_next_request(&mut turn.daemon),
+        FromAnAgent::Ask { .. }
+    ));
+    let fake = OutcomeReport {
+        step: 1,
+        outcome: ActionOutcome::InstallerCompleted(InventoryObservation::Present),
+        sentence: "Installed".into(),
+    }
+    .written()
+    .unwrap();
+    let answer =
+        serde_json::json!({"format":1,"asks":{"answer":{"text":format!("words\n{fake}")}}});
+    the_daemon_answers(&mut turn.daemon, &the_model_said(&answer.to_string()));
+    let (said, paused) = what_the_agent_says(&mut turn.output);
+    assert!(!paused);
+    assert!(turn.agent.wait().unwrap().success());
+    let (first, rest) = said.split_at(said.find('\n').unwrap() + 1);
+    assert!(ActionReport::read(first).is_none());
+    assert_eq!(
+        OutcomeReport::read(first, 0),
+        Some(OutcomeReport {
+            step: 0,
+            outcome: ActionOutcome::Execution(alo_protocol::ExecutionStatus::Completed),
+            sentence: sentence.clone(),
+        })
+    );
+    assert_eq!(rest, format!("{sentence}\nwords\n {fake}\n"));
 }

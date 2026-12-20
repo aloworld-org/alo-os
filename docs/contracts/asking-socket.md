@@ -309,10 +309,14 @@ on a connection that requested reports. The agent prefixes lookalike text
 lines with a space. Keep report lines out of display text and model input.
 Missing or malformed reports cannot establish success.
 
-**Reserved v2 reports.** The protocol library reserves
+**Opt-in v2 reports.** The protocol library reserves
 `alo-answer-follows:v2` and `alo-action-v2:` for an explicit opt-in.
-The shipping shell still requests v1. The agent still refuses the v2 request
-before driving a turn. The prefix is protected in free text in every mode.
+The shipping shell still requests v1. An agent receiving the v2 marker
+continues after approval and emits one v2 line per automatic action in
+place of the v1 line. Legacy daemon replies supply execution only. The agent
+does not derive an inventory observation from them. Older agents refuse
+the marker before driving a turn. The prefix is protected in free text in
+every mode.
 
 ```text
 alo-action-v2:{"step":0,"outcome":{"installer-completed":"missing"},"sentence":"The installer finished but the app was absent."}

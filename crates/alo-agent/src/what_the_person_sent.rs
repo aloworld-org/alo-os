@@ -52,6 +52,7 @@
 //! wait ends as soon as it starts. The fourth is waited for only after a third
 //! arrived, so a shell that sent neither waits once, not twice.
 
+use alo_protocol::what_the_agent_says_back::{WITH_ACTION_REPORTS, WITH_OUTCOME_REPORTS};
 use std::io::BufRead;
 use std::os::fd::BorrowedFd;
 use std::path::Path;
@@ -61,6 +62,17 @@ use alo_instructing::{
     TheApplicationsInstalled, TheConversationSoFar, ThePersonsFolders, TheWindowOffered,
     WhatItMayReach, at_full_access,
 };
+
+/// Reply format selected by the caller, independent of its access level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportMode {
+    /// No control lines.
+    Plain,
+    /// Original execution reports.
+    V1,
+    /// Outcomes with an explicit distinction between execution and verification.
+    V2,
+}
 
 /// The marker a line of granted folders begins with.
 ///
@@ -99,7 +111,7 @@ pub struct WhatThePersonSent {
     /// False for every caller that does not say so, which is answered as before.
     pub answer_follows: bool,
     /// The caller understands typed automatic action reports.
-    pub action_reports: bool,
+    pub action_reports: ReportMode,
 }
 
 /// **Read what the shell sent.**
@@ -150,7 +162,7 @@ pub fn read_what_the_person_sent(
             false,
             None,
             false,
-            (false, false),
+            (false, ReportMode::Plain),
         ),
     };
     Ok(WhatThePersonSent {
@@ -214,7 +226,7 @@ type AfterTheRequest = (
     bool,
     Option<TheApplicationsInstalled>,
     bool,
-    (bool, bool),
+    (bool, ReportMode),
 );
 
 /// The lines after the request, each waited for briefly, or nothing — and
@@ -240,7 +252,7 @@ fn the_lines_after_the_request(
             false,
             None,
             false,
-            (false, false),
+            (false, ReportMode::Plain),
         ));
     }
     let read = the_third_and_fourth(input);
@@ -270,7 +282,7 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
                 false,
                 None,
                 false,
-                (false, false),
+                (false, ReportMode::Plain),
             ));
         }
         ALine::NotSent => {
@@ -281,7 +293,7 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
                 false,
                 None,
                 true,
-                (false, false),
+                (false, ReportMode::Plain),
             ));
         }
         ALine::Read(line) => TheConversationSoFar::read(&line).map_err(|why| why.to_string())?,
@@ -297,7 +309,15 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
         // A shell from before the fourth line: a request about no window, and
         // nothing after it to wait for.
         ALine::Ended | ALine::NotSent => {
-            return Ok((earlier, None, None, false, None, true, (false, false)));
+            return Ok((
+                earlier,
+                None,
+                None,
+                false,
+                None,
+                true,
+                (false, ReportMode::Plain),
+            ));
         }
     };
     let home = match a_line(
@@ -311,7 +331,15 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
         // A shell from before the fifth line: no home was said, and nothing
         // after it to wait for.
         ALine::Ended | ALine::NotSent => {
-            return Ok((earlier, window, None, false, None, true, (false, false)));
+            return Ok((
+                earlier,
+                window,
+                None,
+                false,
+                None,
+                true,
+                (false, ReportMode::Plain),
+            ));
         }
     };
     let at_full_access = match a_line(
@@ -324,7 +352,15 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
         // access. The model is then told what it was told before this line
         // existed, which is what that shell's agent would have told it.
         ALine::Ended | ALine::NotSent => {
-            return Ok((earlier, window, home, false, None, true, (false, false)));
+            return Ok((
+                earlier,
+                window,
+                home,
+                false,
+                None,
+                true,
+                (false, ReportMode::Plain),
+            ));
         }
     };
     let applications = match a_line(
@@ -345,7 +381,7 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
                 at_full_access,
                 None,
                 true,
-                (false, false),
+                (false, ReportMode::Plain),
             ));
         }
     };
@@ -357,18 +393,18 @@ fn the_third_and_fourth(input: &mut dyn BufRead) -> Result<AfterTheRequest, Stri
         alo_protocol::what_the_agent_says_back::THE_ANSWER_FOLLOWS.len() + 3,
         "whether the person's answer follows",
     )? {
-        ALine::Read(line)
-            if line.trim_end_matches(['\r', '\n'])
-                == alo_protocol::what_the_agent_says_back::WITH_ACTION_REPORTS =>
-        {
-            (true, true)
+        ALine::Read(line) if line.trim_end_matches(['\r', '\n']) == WITH_ACTION_REPORTS => {
+            (true, ReportMode::V1)
+        }
+        ALine::Read(line) if line.trim_end_matches(['\r', '\n']) == WITH_OUTCOME_REPORTS => {
+            (true, ReportMode::V2)
         }
         ALine::Read(line) => alo_protocol::what_the_agent_says_back::the_answer_follows(&line)
-            .map(|follows| (follows, false))
+            .map(|follows| (follows, ReportMode::Plain))
             .ok_or_else(|| {
                 "the eighth line was not a supported reply mode, so nothing was driven".to_owned()
             })?,
-        ALine::Ended | ALine::NotSent => (false, false),
+        ALine::Ended | ALine::NotSent => (false, ReportMode::Plain),
     };
     Ok((
         earlier,
