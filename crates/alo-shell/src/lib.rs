@@ -759,6 +759,7 @@ mod an_answer_goes_off_the_frame;
 /// is running.
 mod closing_the_terminal;
 mod layout_hover;
+mod legacy_decoration;
 /// The row that asks alo, fitted to its one line.
 mod the_ask_rows_line;
 mod the_bands_drawn_are_said;

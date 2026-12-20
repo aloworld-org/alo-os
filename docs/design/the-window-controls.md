@@ -620,13 +620,19 @@ table. When the application delegates decoration to the shell, alo draws
 the full title bar. The existing measured exceptions for client headers
 still apply. Native alo windows keep their shared controls.
 
-Move the pointer to the upper-right end of an application header to reveal
-a grip and Window actions just above the client area. The shell adds Minimise
-or Close when the measured buttons show either is missing. For an unknown
-client header, alo assumes both are present. Alt+F3 opens Window actions,
-including contextual help when available. Always show window controls
-keeps the group visible. Tiny surfaces narrower than the minimum control
-strip retain a drag grip even while the buttons are hidden.
+The controls are visible by default. Turning off **Always show window
+controls** restores reveal on approach. Applications using XDG decoration
+or the KDE server-decoration protocol can delegate their frame to alo.
+This includes GTK 3 windows such as Galculator. A client asking for its own
+header keeps it. The attached strip spans the window without repeating
+the title. It adds missing controls for known clients. For unknown headers
+alo provides Minimise and Window actions and assumes the client owns Close.
+This can duplicate Minimise on an unrecognised client.
+
+Window actions (Alt+F3) includes the Ask alo field when an assistant is
+configured and permitted. The shell checks availability again before
+collecting the window title and application ID on submission. Opening
+the panel alone sends nothing.
 
 Wayland supplies no rectangle for unused space inside application headers.
 Controls directly in a tab strip or toolbar would require the application

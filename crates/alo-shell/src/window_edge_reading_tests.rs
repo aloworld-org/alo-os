@@ -84,15 +84,14 @@ fn an_application_with_neither_of_its_own_is_given_all_three() {
     );
 }
 
-/// **Where alo cannot know, Window actions and nothing else**: an unknown
-/// application is never given a duplicate on a guess.
+/// Unknown clients retain a way to minimise even if they draw only Close.
 #[test]
-fn an_application_alo_cannot_know_is_given_window_actions_only() {
+fn an_unknown_header_keeps_minimise_and_window_actions() {
     assert_eq!(
         the_controls_of(Decorations::TheApplicationDraws(
             crate::window_edge::ItsOwnButtons::NOT_KNOWN
         )),
-        vec![OnTheEdge::WindowActions]
+        vec![OnTheEdge::Minimise, OnTheEdge::WindowActions]
     );
 }
 

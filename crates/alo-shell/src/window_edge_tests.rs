@@ -133,6 +133,8 @@ fn an_application_with_its_own_header_gets_the_controls_it_lacks() {
     let does: Vec<OnTheEdge> = edge.controls.iter().map(|it| it.does).collect();
     assert_eq!(does, vec![OnTheEdge::Minimise, OnTheEdge::WindowActions]);
     assert!(edge.title.is_none());
+    assert_eq!(edge.strip.size.w, specimen().size.w);
+    assert_eq!(edge.drag.loc.x, specimen().loc.x);
     // The last one ends where the shell's Close ends: the trailing inset.
     assert_eq!(
         edge.controls
@@ -346,6 +348,6 @@ fn a_narrow_client_keeps_a_grip_without_covering_the_client() {
         );
         assert_eq!(what_is_under(&edge, (4, 64).into()), None);
         assert!(edge.title.is_none());
-        assert_eq!(edge.controls.len(), usize::from(shown));
+        assert_eq!(edge.controls.len(), 2 * usize::from(shown));
     }
 }

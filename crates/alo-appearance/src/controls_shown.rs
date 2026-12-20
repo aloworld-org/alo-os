@@ -1,11 +1,8 @@
 //! Whether a window's controls are always on its band, or appear as the
 //! pointer comes near.
 //!
-//! **The owner's ruling of 2026-11-09** (`docs/design/the-window-controls.md`):
-//! a window's title and application name are on its band all the time, its
-//! three controls appear as the pointer approaches the band, and Settings
-//! offers **Always show window controls**. So the shipped answer is
-//! [`WindowControls::WhenApproached`].
+//! Show the controls without a pointer by default. An explicit approach-only
+//! preference continues to use the reveal behaviour.
 //!
 //! **This replaced a different choice.** From 2026-11-01 to 2026-11-09 the
 //! setting here was *show the title only when I point at it*, written in
@@ -24,11 +21,10 @@ use serde::{Deserialize, Serialize};
 /// When a window's controls are drawn on its band.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum WindowControls {
-    /// As the pointer comes near the band, or the keyboard reaches them: what
-    /// this release ships.
-    #[default]
+    /// As the pointer comes near the band, or the keyboard reaches them.
     WhenApproached,
     /// On every window, all the time: *Always show window controls*.
+    #[default]
     Always,
 }
 
@@ -62,9 +58,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_machine_nobody_has_changed_shows_the_controls_on_approach() {
-        assert_eq!(WindowControls::default(), WindowControls::WhenApproached);
-        assert!(!WindowControls::default().are_always_shown());
+    fn a_machine_nobody_has_changed_shows_the_controls_without_a_pointer() {
+        assert_eq!(WindowControls::default(), WindowControls::Always);
+        assert!(!WindowControls::WhenApproached.are_always_shown());
         assert!(WindowControls::Always.are_always_shown());
     }
 

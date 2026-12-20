@@ -517,7 +517,11 @@ fn firefox_keeps_one_header_and_the_tab_strip_owns_its_clicks() {
         let edge = edge_of(window(), decoration, shown, Size::from((1920, 1080)));
         assert_eq!(what_the_pointer_is(&edge, tab), ThePointer::AtTheEdge);
         assert_eq!(what_is_under(&edge, tab), None);
-        assert_eq!(what_is_under(&edge, (80, 80).into()), None);
+        // Above the client, only the visible strip acts as a drag handle.
+        assert_eq!(
+            what_is_under(&edge, (80, 80).into()),
+            shown.then_some(UnderThePointer::Drag)
+        );
         assert_eq!(what_is_under(&edge, (60, 120).into()), None);
         assert!(edge.title.is_none());
         assert!(!edge.strip.overlaps(window()));

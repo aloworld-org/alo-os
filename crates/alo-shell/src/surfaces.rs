@@ -187,6 +187,8 @@ pub(crate) struct Surfaces {
         reason = "the global lives as long as this value; being alive is what it is for"
     )]
     xdg_decoration: XdgDecorationState,
+    /// Legacy GTK clients negotiate their frame through this global.
+    pub(crate) legacy_decoration: smithay::wayland::shell::kde::decoration::KdeDecorationState,
     /// **Copy and paste, and drag-and-drop between applications.**
     ///
     /// Held here rather than per-window because a selection is per *seat*: one
@@ -376,6 +378,7 @@ impl Surfaces {
             shm: ShmState::new::<Self>(display, vec![]),
             xdg: XdgShellState::new::<Self>(display),
             xdg_decoration: XdgDecorationState::new::<Self>(display),
+            legacy_decoration: crate::legacy_decoration::advertise(display),
             display: display.clone(),
             // Copy and paste. The global alone is not enough: see
             // `crate::keyboard`, where the selection is made to follow the

@@ -45,11 +45,9 @@ fn a_measured_row_wins_over_an_agreement() {
     );
 }
 
-/// **The refusal: an application alo knows nothing about is given no
-/// duplicate.** It never asked and has no row, so alo cannot know, and
-/// assumes the application shows both.
+/// Unknown clients share the same fallback regardless of their identifier.
 #[test]
-fn a_window_alo_cannot_know_is_assumed_to_show_both() {
+fn unknown_clients_use_the_default_button_set() {
     for unknown in [Some("org.example.Unmeasured"), Some(""), None] {
         assert_eq!(
             who_draws_the_header(false, unknown),

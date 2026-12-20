@@ -47,6 +47,8 @@ fn drawn(server: &Server, band: &ABand) -> usize {
 fn every_kind_of_alo_window_draws_no_controls_at_rest_and_all_on_approach() {
     for kind in every_kind() {
         let mut it = opened(kind, &format!("band-drawn-{kind:?}"));
+        it.server
+            .the_window_controls_are(alo_appearance::WindowControls::WhenApproached);
         let band = ABand::Alos(it.band);
         let has = crate::window_edge_reading::the_controls_of(it.band.decorations()).len();
         assert!(has > 0, "the control: {kind:?} has controls");

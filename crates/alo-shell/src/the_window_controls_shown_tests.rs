@@ -64,14 +64,14 @@ fn a_session(what: &str) -> (tempfile::TempDir, Server) {
     (runtime, server)
 }
 
-/// **Controls on approach, until somebody says otherwise** — and then
+/// **Visible controls, until somebody says otherwise** — and then
 /// exactly what they said.
 #[test]
-fn a_seat_shows_controls_on_approach_until_told_otherwise() {
+fn a_seat_shows_controls_until_approach_only_is_selected() {
     let (_runtime, mut server) = a_session("controls-told");
-    assert_eq!(server.the_window_controls(), WindowControls::WhenApproached);
-    server.the_window_controls_are(WindowControls::Always);
     assert_eq!(server.the_window_controls(), WindowControls::Always);
+    server.the_window_controls_are(WindowControls::WhenApproached);
+    assert_eq!(server.the_window_controls(), WindowControls::WhenApproached);
 }
 
 /// **A window nobody has pointed at shows no controls — until the person
@@ -79,6 +79,7 @@ fn a_seat_shows_controls_on_approach_until_told_otherwise() {
 #[test]
 fn an_untouched_windows_controls_are_shown_only_when_always_shown() {
     let (_runtime, mut server) = a_session("controls-revealed");
+    server.the_window_controls_are(WindowControls::WhenApproached);
     let (_display, _peer, window) = a_window();
     assert!(window.is_alive());
     assert!(

@@ -148,13 +148,10 @@ pub struct ItsOwnButtons {
 }
 
 impl ItsOwnButtons {
-    /// What alo assumes where it cannot know: that the application shows both,
-    /// so alo adds **Window actions only** and never a duplicate. The cost — a
-    /// window that in fact has neither reaches Minimise and Close through the
-    /// keyboard alone — is named in
-    /// `docs/quirks/an-application-that-draws-its-own-header-is-not-asked-which-buttons.md`.
+    /// Unknown client headers often have only Close. Keep Minimise reachable
+    /// without inspecting the application's pixels or accessibility tree.
     pub const NOT_KNOWN: Self = Self {
-        minimise: true,
+        minimise: false,
         close: true,
     };
 }
@@ -293,7 +290,7 @@ pub fn edge_of(
     revealed: bool,
     output: Size<i32, Logical>,
 ) -> WindowEdge {
-    let mut region = where_the_edge_goes(window, output);
+    let region = where_the_edge_goes(window, output);
 
     // **Which controls a window has is asked of `window_edge_reading`**, one
     // list rather than two that could drift: whether a control exists is an
@@ -327,13 +324,9 @@ pub fn edge_of(
         // its existing recovery grip reachable at every canvas zoom, without
         // drawing a second title or overlaying its contents.
         let narrow = window.size.w < THE_NARROWEST_EDGE_IS;
-        let start = if narrow {
-            region.loc.x
-        } else {
-            (first_at - A_TARGET_IS - BETWEEN_TARGETS).max(region.loc.x)
-        };
-        region.size.w = region.loc.x + region.size.w - start;
-        region.loc.x = start;
+        // A single attached strip spans the client width. Its unoccupied
+        // area is a drag handle, never an overlay over application content.
+        let start = region.loc.x;
         let mut strip = region;
         if !revealed && !narrow {
             strip.size.h = 0;

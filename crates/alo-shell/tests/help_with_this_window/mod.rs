@@ -333,3 +333,18 @@ fn the_arrow_sends_only_the_question_for_this_window() -> Result<(), Box<dyn std
     );
     Ok(())
 }
+
+/// GTK 3 and XDG clients can both hand the title bar to alo. Merely
+/// advertising a protocol must not hide a custom header's window actions.
+#[test]
+fn both_decoration_protocols_and_window_actions_are_available_without_hover() {
+    let f = Fixture::keyboard();
+    let (app, root) = a_window(&f, "Calculator", "org.example.CustomHeader");
+    assert!(app.was_offered("org_kde_kwin_server_decoration_manager"));
+    assert!(app.was_offered("zxdg_decoration_manager_v1"));
+    f.backend(move |s| {
+        assert!(s.is_this_windows_edge_revealed(&root));
+        s.the_window_controls_are(alo_appearance::WindowControls::WhenApproached);
+        assert!(!s.is_this_windows_edge_revealed(&root));
+    });
+}
