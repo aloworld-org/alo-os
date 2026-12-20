@@ -68,6 +68,9 @@ Settings → Keyboard and shortcuts says *Also ⊞ + =* under the action's name
 | Pan sideways with a mouse | Shift + wheel on empty canvas | ← / → while the canvas is focused |
 | Zoom toward the pointer | pinch, or Ctrl + wheel on empty canvas | `⊞` + Plus / Minus |
 | Fit the selected window in view | — *(double-click on the name maximises since 2026-11-09; see below the table)* | `⊞` + 2 |
+| Overview (35%) | − from Workspace | `⊞` + Shift + 1 |
+| Workspace (100%) | click the zoom percentage | `⊞` + Shift + 2 |
+| Focus (175%) | + from Workspace | `⊞` + Shift + 3 |
 | Show the whole canvas | the dock's *Show all* | `⊞` + 0 |
 
 *Double-click its name* was this row's pointer road until 2026-11-09, and it was never built. The owner's window-controls specification of that day gives the double-click on a window's band to **maximise and restore** ([the window controls](the-window-controls.md)); `⊞` + 2 is unchanged.

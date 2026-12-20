@@ -68,6 +68,13 @@ impl crate::Server {
             current.zoom().thousandths(),
             (at.x - area.loc.x) * 3 / area.size.w,
         );
+        self.select_canvas_view(level, center, now);
+        true
+    }
+
+    /// Use the same anchor, motion setting and retargeting for keys and the dock.
+    pub(crate) fn select_canvas_view(&mut self, level: u32, center: (i32, i32), now: Instant) {
+        let current = self.the_camera_after_the_glide();
         if let Some(next) = destination(
             current,
             level,
@@ -76,7 +83,6 @@ impl crate::Server {
         ) {
             self.glide_camera(next, now);
         }
-        true
     }
     /// Append one fixed control to the dock layer and refresh its hit target.
     pub(crate) fn draw_canvas_views(

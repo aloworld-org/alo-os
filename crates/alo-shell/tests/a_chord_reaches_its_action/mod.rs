@@ -267,3 +267,37 @@ fn the_release_of_a_chord_a_client_never_saw_is_not_delivered() {
     );
     assert!(release(&f, SUPER));
 }
+
+/// Send physical number-row keys with Shift held, including the US layout
+/// where the corresponding printable characters are !, @ and #.
+#[test]
+fn canvas_presets_from_the_keyboard_follow_the_motion_setting() {
+    let (f, _first, _second) = a_desktop_looking_away();
+    f.backend(|s| {
+        s.the_shortcuts_are(Shortcuts::shipped());
+        s.the_motion_is_reduced(false);
+    });
+    let shift = 42;
+    for (number, expected) in [(DIGIT1, 350), (3, 1000), (4, 1750)] {
+        press(&f, SUPER);
+        press(&f, shift);
+        assert!(!press(&f, number));
+        release(&f, number);
+        release(&f, shift);
+        release(&f, SUPER);
+        f.backend(|s| {
+            assert!(s.the_view_is_gliding());
+            s.the_glide_moves_on(std::time::Instant::now() + std::time::Duration::from_secs(1));
+        });
+        assert_eq!(zoom(&f), expected);
+    }
+    f.backend(|s| s.the_motion_is_reduced(true));
+    press(&f, shift);
+    press(&f, SUPER);
+    assert!(!press(&f, 3));
+    assert_eq!(zoom(&f), 1000);
+    assert!(!f.backend(|s| s.the_view_is_gliding()));
+    release(&f, 3);
+    release(&f, SUPER);
+    release(&f, shift);
+}

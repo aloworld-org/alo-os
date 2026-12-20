@@ -128,6 +128,17 @@ impl Server {
                 self.show_all_on_the_canvas()
                     .ok_or(CanvasCommandError::NothingToShow)?;
             }
+            Action::CanvasOverview | Action::CanvasWorkspace | Action::CanvasFocus => {
+                let center = self
+                    .the_middle_of_the_viewport()
+                    .ok_or(CanvasCommandError::NoOutput)?;
+                let level = match action {
+                    Action::CanvasOverview => 350,
+                    Action::CanvasFocus => 1750,
+                    _ => 1000,
+                };
+                self.select_canvas_view(level, center, std::time::Instant::now());
+            }
             Action::FitTheWindowInFront => {
                 // **Nothing in front on the canvas is not a fault**, for the
                 // reason zooming at the end of the ladder is not: pressing it

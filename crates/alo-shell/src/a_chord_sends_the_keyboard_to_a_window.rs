@@ -55,6 +55,9 @@ pub(crate) const fn sends_the_keyboard_to_a_window(action: Action) -> bool {
         | Action::ShowAllOnTheCanvas
         | Action::ReturnTheCanvasToLifeSize
         | Action::FitTheWindowInFront
+        | Action::CanvasOverview
+        | Action::CanvasWorkspace
+        | Action::CanvasFocus
         | Action::MoveTheWindowToTheNextPlace
         | Action::GoBackOnThisPlace
         | Action::GoForwardOnThisPlace => false,

@@ -195,6 +195,12 @@ pub enum Action {
     /// names *fit selection*. With no multi-selection yet, the selection is the
     /// window in front. This makes an existing promise true.
     FitTheWindowInFront,
+    /// Switch to the Overview canvas view at 35%.
+    CanvasOverview,
+    /// Switch to the Workspace canvas view at 100%.
+    CanvasWorkspace,
+    /// Switch to the Focus canvas view at 175%.
+    CanvasFocus,
     /// Send the window in front to the next Place.
     ///
     /// **The road a person who cannot drag takes**, which is why it is a
@@ -252,7 +258,7 @@ impl Action {
     /// Everything a shortcut can do, in the order a settings panel lists them:
     /// the six that summon something, then the seven done to the window in
     /// front, then the four for moving between windows and applications, then
-    /// the canvas's eight, then the two that move the keyboard between the
+    /// the canvas's eleven, then the two that move the keyboard between the
     /// parts of the screen.
     ///
     /// **The sentence above counts, and it had stopped.** It read *the three
@@ -285,6 +291,9 @@ impl Action {
         Self::ShowAllOnTheCanvas,
         Self::ReturnTheCanvasToLifeSize,
         Self::FitTheWindowInFront,
+        Self::CanvasOverview,
+        Self::CanvasWorkspace,
+        Self::CanvasFocus,
         Self::MoveTheWindowToTheNextPlace,
         Self::GoBackOnThisPlace,
         Self::GoForwardOnThisPlace,
@@ -318,6 +327,9 @@ impl Action {
             Self::ZoomTheCanvasOut => words::ZOOM_THE_CANVAS_OUT,
             Self::ShowAllOnTheCanvas => words::SHOW_ALL_ON_THE_CANVAS,
             Self::ReturnTheCanvasToLifeSize => words::RETURN_THE_CANVAS_TO_LIFE_SIZE,
+            Self::CanvasOverview => words::CANVAS_OVERVIEW,
+            Self::CanvasWorkspace => words::CANVAS_WORKSPACE,
+            Self::CanvasFocus => words::CANVAS_FOCUS,
             Self::FitTheWindowInFront => words::FIT_THE_WINDOW_IN_FRONT,
             Self::MoveTheWindowToTheNextPlace => words::MOVE_THE_WINDOW_TO_THE_NEXT_PLACE,
             Self::GoBackOnThisPlace => words::GO_BACK_ON_THIS_PLACE,
