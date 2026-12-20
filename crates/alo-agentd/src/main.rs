@@ -23,6 +23,9 @@
 //! any other host `alo_agentd` is an empty crate, and this process says so and
 //! ends rather than starting something that could not serve anybody.
 
+#[cfg(target_os = "linux")]
+mod interrupted;
+
 /// What this process does on the machine alo OS is for.
 #[cfg(target_os = "linux")]
 mod running {
@@ -121,6 +124,9 @@ mod running {
             Writing::opening(described.record()).map_err(|why| NotStarted::NoRecord {
                 said: why.said(&strings).text().to_owned(),
             })?;
+
+        // Inspect remaining intent before serving or shortening the record.
+        crate::interrupted::report(&writing);
 
         // Whose grants these are, before any of them is read.
         //

@@ -100,6 +100,18 @@ mod tests {
         let mut writer = Writing::opening(&path).unwrap();
         let original = fs::read(&path).unwrap();
         let first = writer.begin_action(id, ActionKind::Install).unwrap();
+        // Syncing the working directory instead of the actual parent can
+        // succeed while leaving the new directory entry vulnerable to loss.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let expected = fs::metadata(&folder).unwrap();
+            let opened = first.directory.metadata().unwrap();
+            assert_eq!(
+                (opened.dev(), opened.ino()),
+                (expected.dev(), expected.ino())
+            );
+        }
         let marker = first.path.clone();
         drop(first);
         drop(writer);

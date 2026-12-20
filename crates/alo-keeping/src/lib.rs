@@ -94,6 +94,8 @@ pub mod keeping;
 mod pending;
 pub mod pruning;
 pub mod reading;
+#[cfg(unix)]
+mod recovery;
 pub mod words;
 pub mod writing;
 

@@ -224,24 +224,59 @@ pub fn install(
     wanted: Wanted,
     tool: &(impl Tool + ?Sized),
 ) -> Result<Installed, Stopped> {
+    match install_with_evidence(during, enabled, wanted, tool)? {
+        InstallEvidence::Present(installed) => Ok(installed),
+        InstallEvidence::Missing { application } => {
+            Err(NotDone::NotInstalled { application }.into())
+        }
+        InstallEvidence::Unknown(failure) => Err(failure.into()),
+    }
+}
+
+/// A successful tool exit followed by a fresh inventory read. Only
+/// `Present` supplies an application for a dependent step. Neither of the
+/// other observations is permission to retry the mutation.
+#[derive(Debug)]
+#[must_use]
+pub enum InstallEvidence {
+    /// The requested identifier was present at the time of the check.
+    Present(Installed),
+    /// The inventory answered without the exact requested identifier.
+    Missing {
+        /// Identifier requested by the caller.
+        application: String,
+    },
+    /// Inventory could not be read. Keep the local diagnostic out of public reports.
+    Unknown(NotDone),
+}
+
+/// Install once and distinguish execution from evidence of the requested outcome.
+/// This uses the same checks and inventory as [`install`].
+///
+/// # Errors
+/// Returns [`Stopped`] if a prerequisite fails or the tool does not report
+/// success. An error does not guarantee the absence of side effects.
+pub fn install_with_evidence(
+    during: &Underway,
+    enabled: &Enabled,
+    wanted: Wanted,
+    tool: &(impl Tool + ?Sized),
+) -> Result<InstallEvidence, Stopped> {
     let (source, destination) = enabled.usable(&wanted.source)?;
     held_to(during, Errand::InstallingAnApplication, destination)?;
     already_here(&wanted, tool)?;
     tool.install(source.name(), &wanted.application)
         .map_err(|failed| failed.about(source.name(), &wanted.application))?;
-    // An exit status cannot identify what arrived. Before a follow-up asks
-    // to open it, verify the exact identifier in the same installation.
-    // Never replay the install if this independent read fails.
-    if !is_here(&wanted, tool)? {
-        return Err(NotDone::NotInstalled {
+    Ok(match is_here(&wanted, tool) {
+        Ok(true) => InstallEvidence::Present(Installed {
+            application: wanted.application,
+            sandboxing: wanted.sandboxing,
+            reaches: wanted.reaches,
+        }),
+        Ok(false) => InstallEvidence::Missing {
             application: wanted.application.identifier().to_owned(),
-        }
-        .into());
-    }
-    Ok(Installed {
-        application: wanted.application,
-        sandboxing: wanted.sandboxing,
-        reaches: wanted.reaches,
+        },
+        Err(failure) => InstallEvidence::Unknown(failure),
     })
 }
 

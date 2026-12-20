@@ -48,6 +48,7 @@ struct AMachine {
     offers: BTreeMap<String, Vec<String>>,
     newer: BTreeMap<String, Vec<String>>,
     signature_fails: bool,
+    inventory_failure: Option<Failed>,
     after_install: Option<Result<Vec<String>, Failed>>,
     acts: RefCell<Vec<String>>,
 }
@@ -89,6 +90,7 @@ impl AMachine {
                 ],
             )]),
             signature_fails: false,
+            inventory_failure: None,
             after_install: None,
             acts: RefCell::new(Vec::new()),
         }
@@ -105,6 +107,9 @@ impl Tool for AMachine {
     }
 
     fn installed(&self) -> Result<Vec<String>, Failed> {
+        if let Some(failure) = &self.inventory_failure {
+            return Err(failure.clone());
+        }
         if let Some(result) = &self.after_install
             && !self.acts.borrow().is_empty()
         {
@@ -1214,4 +1219,74 @@ fn an_unconfirmed_installation_is_never_reported_as_done_or_repeated() {
         assert_eq!(tool.acted(), ["install org.gnome.TextEditor from flathub"]);
         assert!(indicator.is_quiet());
     }
+}
+
+/// Only a successful command reaches verification. A failed read after
+/// execution must remain distinguishable from a refusal before execution.
+#[test]
+fn execution_and_inventory_evidence_are_separate() {
+    use alo_software::installing::{InstallEvidence, install_with_evidence};
+
+    let run = |tool: &AMachine| {
+        let enabled = Enabled::read(tool, Bound::Nobodys).unwrap();
+        let wanted = Wanted::by_hand(editor(), "flathub");
+        let errand = installing(&enabled, &wanted, tool).unwrap();
+        let mut indicator = Indicator::default();
+        let underway = indicator.beginning_on_its_own(errand, noon());
+        let result = install_with_evidence(&underway, &enabled, wanted, tool);
+        indicator.ended_on_its_own(underway);
+        assert!(indicator.is_quiet());
+        assert_eq!(tool.acted(), ["install org.gnome.TextEditor from flathub"]);
+        result
+    };
+
+    let mut tool = AMachine::ordinary();
+    assert!(matches!(run(&tool), Ok(InstallEvidence::Present(found))
+        if found.application().identifier() == editor().identifier()));
+
+    tool = AMachine::ordinary();
+    tool.after_install = Some(Ok(vec!["org.gnome.TextEditor.Preview".to_owned()]));
+    assert!(
+        matches!(run(&tool), Ok(InstallEvidence::Missing{application})
+        if application == editor().identifier())
+    );
+
+    tool = AMachine::ordinary();
+    tool.after_install = Some(Err(Failed::DidNotAnswer {
+        said: "offline".to_owned(),
+    }));
+    assert!(matches!(
+        run(&tool),
+        Ok(InstallEvidence::Unknown(NotDone::DidNotAnswer { .. }))
+    ));
+
+    tool = AMachine::ordinary();
+    tool.signature_fails = true;
+    assert!(matches!(
+        run(&tool),
+        Err(Stopped::Refused(NotDone::SignatureNotShown { .. }))
+    ));
+}
+
+/// The same inventory error at the final preflight stops the tool entirely.
+#[test]
+fn losing_inventory_before_execution_is_not_an_unverified_install() {
+    let mut tool = AMachine::ordinary();
+    let enabled = Enabled::read(&tool, Bound::Nobodys).unwrap();
+    let wanted = Wanted::by_hand(editor(), "flathub");
+    let errand = installing(&enabled, &wanted, &tool).unwrap();
+    let mut indicator = Indicator::default();
+    let underway = indicator.beginning_on_its_own(errand, noon());
+    tool.inventory_failure = Some(Failed::DidNotAnswer {
+        said: "offline".to_owned(),
+    });
+    let result =
+        alo_software::installing::install_with_evidence(&underway, &enabled, wanted, &tool);
+    indicator.ended_on_its_own(underway);
+    assert!(matches!(
+        result,
+        Err(Stopped::Refused(NotDone::DidNotAnswer { .. }))
+    ));
+    assert!(tool.acted().is_empty());
+    assert!(indicator.is_quiet());
 }
