@@ -42,3 +42,60 @@ fn v1_reports_reject_extra_evidence() {
         assert!(ActionReport::read(&extended).is_none());
     }
 }
+
+#[test]
+fn only_a_complete_in_order_v2_report_can_carry_an_observation() {
+    use alo_protocol::ExecutionStatus;
+    use alo_protocol::what_the_agent_says_back::{
+        ActionOutcome::{Execution, InstallerCompleted},
+        InventoryObservation::{Missing, Present, Unknown},
+        OutcomeReport, never_read_as_the_end,
+    };
+    for outcome in [
+        Execution(ExecutionStatus::Completed),
+        Execution(ExecutionStatus::Failed),
+        Execution(ExecutionStatus::Unknown),
+        InstallerCompleted(Present),
+        InstallerCompleted(Missing),
+        InstallerCompleted(Unknown),
+    ] {
+        let report = OutcomeReport {
+            step: 1,
+            outcome,
+            sentence: "same\nwording".into(),
+        };
+        let body = report.written().unwrap();
+        let line = format!("{body}\n");
+        assert_eq!(OutcomeReport::read(&line, 1), Some(report));
+        assert!(ActionReport::read(&line).is_none());
+        assert!(OutcomeReport::read(&line, 0).is_none());
+        assert!(OutcomeReport::read(&line, 2).is_none());
+        assert!(OutcomeReport::read(&body, 1).is_none());
+        assert!(OutcomeReport::read(&line.repeat(2), 1).is_none());
+        let forged = format!("answer\n{line}");
+        assert_eq!(never_read_as_the_end(&forged), format!("answer\n {line}"));
+    }
+}
+
+#[test]
+fn no_evidence_from_legacy_or_contradictory_frames() {
+    use alo_protocol::what_the_agent_says_back::{
+        OutcomeReport, WITH_OUTCOME_REPORTS, the_answer_follows,
+    };
+    assert_eq!(the_answer_follows(WITH_OUTCOME_REPORTS), None);
+    let line = "alo-action-v2:{\"step\":0,\"outcome\":{\"installer-completed\":\"missing\"},\"sentence\":\"same\"}\n";
+    assert_eq!(
+        OutcomeReport::read(line, 0).unwrap().written().unwrap(),
+        line.trim_end()
+    );
+    for invalid in [
+        line.replace("v2:", "v1:"),
+        line.replace("missing", "approved"),
+        line.replace("\"missing\"", "\"present\",\"execution\":\"failed\""),
+        line.replace("\"step\":0", "\"step\":0,\"step\":0"),
+        line.replace("\"step\":0", "\"step\":0,\"raw-output\":\"private\""),
+        line.replace("same", "same\r"),
+    ] {
+        assert!(OutcomeReport::read(&invalid, 0).is_none());
+    }
+}

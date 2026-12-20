@@ -309,6 +309,26 @@ on a connection that requested reports. The agent prefixes lookalike text
 lines with a space. Keep report lines out of display text and model input.
 Missing or malformed reports cannot establish success.
 
+**Reserved v2 reports.** The protocol library reserves
+`alo-answer-follows:v2` and `alo-action-v2:` for an explicit opt-in.
+The shipping shell still requests v1. The agent still refuses the v2 request
+before driving a turn. The prefix is protected in free text in every mode.
+
+```text
+alo-action-v2:{"step":0,"outcome":{"installer-completed":"missing"},"sentence":"The installer finished but the app was absent."}
+```
+
+An outcome contains exactly one variant. `execution` carries a v1 execution
+status without claiming verification. `installer-completed` means the installer
+exited successfully. Its value is `present` for an exact inventory match,
+`missing` for an absent identifier, or `unknown` for an inconclusive check.
+Presence alone cannot establish provenance or launch. Never infer an
+observation from approval, a legacy refusal, or the sentence.
+
+A v2 reader must require the next automatic step number across pauses and
+advance it only after accepting a complete frame. Discard duplicate,
+out-of-order and incomplete reports. No report authorizes replay.
+
 **From the agent, when a change waits:** the reply as above — the waiting line,
 the sentence, and any changes carried out without the OK — and then one line
 that is exactly
