@@ -47,12 +47,8 @@ fn the_top_corners_are_rounded_and_the_bottom_ones_are_not() {
 #[test]
 fn every_strip_has_the_cards_ground_and_line() {
     for (look, ground, line) in [
-        (WhichLook::Focused, [0xFF, 0xFF, 0xFF], [0xE7, 0xEB, 0xEF]),
-        (
-            WhichLook::NotFocused,
-            [0xFF, 0xFF, 0xFF],
-            [0xE7, 0xEB, 0xEF],
-        ),
+        (WhichLook::Focused, [0xFF, 0xFF, 0xFF], [230; 3]),
+        (WhichLook::NotFocused, [0xFF, 0xFF, 0xFF], [230; 3]),
     ] {
         let drawn = the_strip(strip(), 1.0, look, (1440, 960)).expect("on the display");
         let middle = pixel(&drawn, 672 + 360, 132 + 16);

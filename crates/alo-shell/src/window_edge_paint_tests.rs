@@ -24,12 +24,6 @@ fn at_rest() -> HowTheControlsLook {
     }
 }
 
-/// A role's colour as three bytes.
-fn rgb(role: Role) -> [u8; 3] {
-    let it = role.colour();
-    [it.red(), it.green(), it.blue()]
-}
-
 /// The highest alpha in a raster.
 fn most_opaque(raster: &Washed) -> u8 {
     raster
@@ -47,56 +41,65 @@ fn most_opaque(raster: &Washed) -> u8 {
 #[test]
 fn every_mark_reads() {
     for does in [
-        OnTheEdge::WindowActions,
         OnTheEdge::Minimise,
+        OnTheEdge::WindowActions,
         OnTheEdge::Close,
     ] {
         assert!(the_mark(does).is_some(), "{does:?} did not read");
     }
 }
 
-/// **Window actions wears its square at rest and the navy one while open**,
-/// with the mark turning white on navy.
 #[test]
-fn window_actions_wears_its_open_look_while_the_panel_is_open() {
-    assert_eq!(
-        its_colours(OnTheEdge::WindowActions, &at_rest()),
-        (Some(rgb(Role::BgCool)), rgb(Role::TextPrimary))
-    );
-    let open = HowTheControlsLook {
-        open: true,
-        ..at_rest()
-    };
-    assert_eq!(
-        its_colours(OnTheEdge::WindowActions, &open),
-        (Some(rgb(Role::TextPrimary)), rgb(Role::BgSurface))
-    );
-}
-
-/// **Red only on Close, and only while it is pointed at** — never on Minimise,
-/// and never on Close at rest.
-#[test]
-fn red_only_on_close_and_only_while_pointed_at() {
-    let danger = rgb(Role::StatusDanger);
-    assert_ne!(its_colours(OnTheEdge::Close, &at_rest()).1, danger);
-    for hovered in [OnTheEdge::Minimise, OnTheEdge::Close] {
-        let how = HowTheControlsLook {
-            pointing: Pointing {
-                hovered: Some(hovered),
-                focused: None,
-            },
-            ..at_rest()
-        };
-        let ink = its_colours(hovered, &how).1;
-        assert_eq!(ink == danger, hovered == OnTheEdge::Close, "{hovered:?}");
+fn only_the_hovered_control_and_open_actions_get_a_backing() {
+    for does in [
+        OnTheEdge::Minimise,
+        OnTheEdge::WindowActions,
+        OnTheEdge::Close,
+    ] {
+        assert_eq!(its_colours(does, &at_rest()), (None, INK));
+        let mut how = at_rest();
+        how.pointing.hovered = Some(does);
+        let inverse = (Some(INK), [255; 3]);
+        assert_eq!(
+            its_colours(does, &how),
+            if does == OnTheEdge::Close {
+                inverse
+            } else {
+                (Some([239; 3]), INK)
+            }
+        );
+        how.pointing.hovered = None;
+        how.open = true;
+        assert_eq!(
+            its_colours(does, &how),
+            if does == OnTheEdge::WindowActions {
+                inverse
+            } else {
+                (None, INK)
+            }
+        );
     }
 }
 
-/// **Minimise and Close have no square at rest**, as `11:45` and `11:49` draw.
 #[test]
-fn minimise_and_close_have_no_square_at_rest() {
-    assert_eq!(its_colours(OnTheEdge::Minimise, &at_rest()).0, None);
-    assert_eq!(its_colours(OnTheEdge::Close, &at_rest()).0, None);
+fn inverted_actions_keep_a_separate_keyboard_ring() {
+    let mut how = at_rest();
+    how.open = true;
+    how.pointing.focused = Some(OnTheEdge::WindowActions);
+    for scale in [100, 150, 200] {
+        let drawn = the_controls_drawn(&notes(), &how, scale);
+        let alpha = |y: usize| {
+            drawn.get(1).and_then(|it| {
+                let width = usize::try_from(it.area.size.w).ok()?;
+                it.pixels
+                    .get((y * width / 44 * width + width / 2) * 4 + 3)
+                    .copied()
+            })
+        };
+        assert_eq!(alpha(1), Some(255));
+        assert_eq!(alpha(4), Some(0));
+        assert_eq!(alpha(8), Some(255));
+    }
 }
 
 /// **Three rasters, each its whole target**, at a doubled display too.
@@ -136,8 +139,8 @@ fn the_fade_is_how_opaque_they_are_drawn() {
         100,
     );
     let (full, half) = (
-        full.first().map_or(0, most_opaque),
-        half.first().map_or(0, most_opaque),
+        full.get(1).map_or(0, most_opaque),
+        half.get(1).map_or(0, most_opaque),
     );
     assert!(full >= 250, "{full}");
     assert!(
@@ -152,10 +155,10 @@ fn the_fade_is_how_opaque_they_are_drawn() {
 fn the_focus_ring_is_on_the_focused_control_only() {
     let corner_alpha = |how: &HowTheControlsLook| -> u8 {
         let drawn = the_controls_drawn(&notes(), how, 100);
-        // Minimise is the second; the pixel one down from the middle of its
+        // Minimise is the first; the pixel one down from the middle of its
         // top, which is on the ring and far from the mark.
         drawn
-            .get(1)
+            .first()
             .and_then(|it| it.pixels.get(((44 + 22) * 4 + 3)..((44 + 22) * 4 + 4)))
             .and_then(|it| it.first().copied())
             .unwrap_or(0)

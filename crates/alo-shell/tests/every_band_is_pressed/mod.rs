@@ -74,7 +74,7 @@ fn a_reader_presses_every_control_on_every_kind_of_application_window() {
         (None, vec![OnTheEdge::WindowActions]),
         (
             Some("org.mozilla.firefox"),
-            vec![OnTheEdge::WindowActions, OnTheEdge::Minimise],
+            vec![OnTheEdge::Minimise, OnTheEdge::WindowActions],
         ),
     ] {
         let f = Fixture::keyboard();

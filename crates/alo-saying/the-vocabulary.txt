@@ -56,6 +56,22 @@ access.the-recovery-screen	getting this machine started again
 access.the-status-area	what this machine is doing
 access.the-window-panel	Window
 access.the-windows-open	the windows that are open
+access.tile-bottom-left	Bottom left
+access.tile-bottom-left-preview	Bottom left · preview
+access.tile-bottom-right	Bottom right
+access.tile-bottom-right-preview	Bottom right · preview
+access.tile-fit-all	Fit all
+access.tile-left-third	Left third
+access.tile-left-third-preview	Left third · preview
+access.tile-middle-third	Middle third
+access.tile-middle-third-preview	Middle third · preview
+access.tile-right-third	Right third
+access.tile-right-third-preview	Right third · preview
+access.tile-too-small	This window needs more room
+access.tile-top-left	Top left
+access.tile-top-left-preview	Top left · preview
+access.tile-top-right	Top right
+access.tile-top-right-preview	Top right · preview
 access.what-can-be-changed	what can be changed
 access.what-happened	what has happened
 access.what-is-running	the version of this machine you are running

@@ -206,13 +206,16 @@ impl crate::Server {
                 .the_room_of_alos_window(which)
                 .and_then(ADisplaysRoom::maximised)
                 .map(|area| Rectangle::new(area.at.into(), area.size.into())),
-            WhatARowDoes::Left | WhatARowDoes::Right => does.the_side().and_then(|side| {
-                let share = self
-                    .where_this_side_would_put_alos(which, side)?
-                    .share
-                    .ok()?;
-                Some(Rectangle::new(share.at.into(), share.size.into()))
-            }),
+            WhatARowDoes::FitAll => return self.show_all_on_the_canvas().is_some(),
+            WhatARowDoes::Left | WhatARowDoes::Right | WhatARowDoes::Tile(_) => {
+                does.the_side().and_then(|side| {
+                    let share = self
+                        .where_this_side_would_put_alos(which, side)?
+                        .share
+                        .ok()?;
+                    Some(Rectangle::new(share.at.into(), share.size.into()))
+                })
+            }
             WhatARowDoes::Restore => {
                 let before = self
                     .alos_windows_placed

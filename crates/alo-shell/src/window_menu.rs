@@ -1,6 +1,6 @@
 //! The window panel: where it opens and what it holds.
 //!
-//! **Window actions opens it** — the first of a window's three controls — and
+//! **Window actions opens it** — the middle of a window's three controls — and
 //! so do `Alt+F3` and a right-click on the band. The owner's specification of
 //! 2026-11-09 (`docs/design/the-window-controls.md`) draws it at `11:24`:
 //! heading *Window*, three placement pictures, *Full screen*, *Move to…*, *Help
@@ -28,7 +28,7 @@
 //! | | |
 //! |---|---|
 //! | panel | 348 wide, corner 16 |
-//! | where | 8 below the band, its leading edge 168 before Window actions' |
+//! | where | 8 below the band, aligned to the last visible control |
 //! | heading | at (22, 20) |
 //! | placement pictures | 94 × 94, 10 apart, from (22, 50) |
 //! | divider | 304 × 1 at y 160 |
@@ -52,11 +52,6 @@ pub const THE_PANEL_IS_WIDE: i32 = 348;
 /// How far below the band the panel opens: `11:51` at `y = 132` in the canvas
 /// under a window at `y = 70` with a 54-tall band — `132 − 70 − 54`.
 pub const BELOW_THE_BAND: i32 = 8;
-
-/// How far the panel's leading edge is before Window actions': `11:51` at
-/// `x = 786` against a window at 56 whose Window actions is at 898 — so the
-/// control is at 954 in the canvas and `954 − 786 = 168`.
-pub const BEFORE_WINDOW_ACTIONS: i32 = 168;
 
 /// The panel's inset on every side its contents are measured from: the
 /// heading, the pictures, the divider and the rows all start at `x = 22`.
@@ -104,6 +99,94 @@ pub const THE_ALO_ROW_IS_TALL: i32 = 52;
 /// the pictures and rows are laid out in [`the_menu_of`].
 pub const THE_FIRST_CHOICE: WhatARowDoes = WhatARowDoes::Left;
 
+/// A finer placement within the display work area.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tile {
+    /// Left third of the work area.
+    LeftThird,
+    /// Middle third of the work area.
+    MiddleThird,
+    /// Right third of the work area.
+    RightThird,
+    /// Top left of the work area.
+    TopLeft,
+    /// Top right of the work area.
+    TopRight,
+    /// Bottom left of the work area.
+    BottomLeft,
+    /// Bottom right of the work area.
+    BottomRight,
+}
+
+impl Tile {
+    /// Column, row and grid dimensions. Odd pixels stay with the trailing tile.
+    pub(crate) const fn grid(self) -> (i32, i32, i32, i32) {
+        match self {
+            Self::LeftThird => (0, 0, 3, 1),
+            Self::MiddleThird => (1, 0, 3, 1),
+            Self::RightThird => (2, 0, 3, 1),
+            Self::TopLeft => (0, 0, 2, 2),
+            Self::TopRight => (1, 0, 2, 2),
+            Self::BottomLeft => (0, 1, 2, 2),
+            Self::BottomRight => (1, 1, 2, 2),
+        }
+    }
+    /// Visible and spoken name before and during preview.
+    pub(crate) const fn label(self, preview: bool) -> Word {
+        match self {
+            Self::LeftThird => {
+                if preview {
+                    alo_access::words::TILE_LEFT_THIRD_PREVIEW
+                } else {
+                    alo_access::words::TILE_LEFT_THIRD
+                }
+            }
+            Self::MiddleThird => {
+                if preview {
+                    alo_access::words::TILE_MIDDLE_THIRD_PREVIEW
+                } else {
+                    alo_access::words::TILE_MIDDLE_THIRD
+                }
+            }
+            Self::RightThird => {
+                if preview {
+                    alo_access::words::TILE_RIGHT_THIRD_PREVIEW
+                } else {
+                    alo_access::words::TILE_RIGHT_THIRD
+                }
+            }
+            Self::TopLeft => {
+                if preview {
+                    alo_access::words::TILE_TOP_LEFT_PREVIEW
+                } else {
+                    alo_access::words::TILE_TOP_LEFT
+                }
+            }
+            Self::TopRight => {
+                if preview {
+                    alo_access::words::TILE_TOP_RIGHT_PREVIEW
+                } else {
+                    alo_access::words::TILE_TOP_RIGHT
+                }
+            }
+            Self::BottomLeft => {
+                if preview {
+                    alo_access::words::TILE_BOTTOM_LEFT_PREVIEW
+                } else {
+                    alo_access::words::TILE_BOTTOM_LEFT
+                }
+            }
+            Self::BottomRight => {
+                if preview {
+                    alo_access::words::TILE_BOTTOM_RIGHT_PREVIEW
+                } else {
+                    alo_access::words::TILE_BOTTOM_RIGHT
+                }
+            }
+        }
+    }
+}
+
 /// One thing the panel can do to the window.
 ///
 /// In the order a keyboard walks them and a reader meets them — the pictures
@@ -121,6 +204,10 @@ pub enum WhatARowDoes {
     Restore,
     /// Put the window on the right half, moving no other.
     Right,
+    /// Put this window in a column or corner.
+    Tile(Tile),
+    /// Bring the current workspace into view without moving windows.
+    FitAll,
     /// Make it cover the whole display, hiding its band and the shell's areas.
     FullScreen,
     /// Put it back the way it was before full screen. While it is full screen.
@@ -136,6 +223,8 @@ impl WhatARowDoes {
     #[must_use]
     pub const fn its_own_word(self) -> Word {
         match self {
+            Self::Tile(tile) => tile.label(false),
+            Self::FitAll => alo_access::words::TILE_FIT_ALL,
             Self::Left => alo_access::words::LEFT,
             Self::Right => alo_access::words::RIGHT,
             Self::Maximise => alo_access::words::MAXIMISE,
@@ -159,6 +248,7 @@ impl WhatARowDoes {
     #[must_use]
     pub(crate) const fn the_side(self) -> Option<crate::a_window_on_one_side::OneSide> {
         match self {
+            Self::Tile(tile) => Some(crate::a_window_on_one_side::OneSide::Tile(tile)),
             Self::Left => Some(crate::a_window_on_one_side::OneSide::Left),
             Self::Right => Some(crate::a_window_on_one_side::OneSide::Right),
             _ => None,
@@ -169,6 +259,8 @@ impl WhatARowDoes {
 /// How the window is now, which decides which word each choice reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct HowTheWindowIs {
+    /// This window is on the navigable canvas.
+    pub on_canvas: bool,
     /// Maximised or on a half now: the middle picture reads *Restore*.
     pub maximised: bool,
     /// Full screen now: the row reads *Exit full screen*.
@@ -260,8 +352,7 @@ const fn where_the_rows_go(how: HowTheWindowIs) -> (Option<i32>, Option<(i32, i3
 /// The panel of a band whose Window actions is shown, or [`None`] on a band
 /// that has no Window actions to open it from.
 ///
-/// **Kept on the display**: anchored `BEFORE_WINDOW_ACTIONS` before the
-/// control and `BELOW_THE_BAND` under the band, then moved — never cut — to
+/// **Kept on the display**: aligned to the trailing control and `BELOW_THE_BAND` under the band, then moved — never cut — to
 /// stay inside `output`. At 348 × 312 with *Help with this window* it fits the
 /// smallest display this product lays out for (360 × 360,
 /// `crate::sign_in_layout`), so nothing in it needs to scroll; the rows that
@@ -274,7 +365,17 @@ pub fn the_menu_of(
 ) -> Option<WindowMenu> {
     let anchor = edge.the_control(OnTheEdge::WindowActions)?;
     let (full_screen_at, alo_at, tall) = where_the_rows_go(how);
-    let at_x = (anchor.target.loc.x - BEFORE_WINDOW_ACTIONS)
+    // Close may be provided by the application. In that case the layout
+    // button itself is the last control on the shell band.
+    let last = edge.the_control(OnTheEdge::Close).unwrap_or(anchor).target;
+    // Keep every existing action reachable on small displays.
+    let extra = if how.on_canvas && !how.full_screen && tall + 184 <= output.h {
+        184
+    } else {
+        0
+    };
+    let tall = tall + extra;
+    let at_x = (last.loc.x + last.size.w - THE_PANEL_IS_WIDE)
         .clamp(0, (output.w - THE_PANEL_IS_WIDE).max(0));
     let at_y = (edge.region.loc.y + edge.region.size.h + BELOW_THE_BAND)
         .clamp(0, (output.h - tall).max(0));
@@ -307,11 +408,35 @@ pub fn the_menu_of(
         a_picture(1, maximise),
         a_picture(2, WhatARowDoes::Right),
     ];
+    if extra > 0 {
+        use WhatARowDoes::{FitAll, Tile as Place};
+        let pairs = [
+            [Place(Tile::LeftThird), Place(Tile::MiddleThird)],
+            [Place(Tile::RightThird), FitAll],
+            [Place(Tile::TopLeft), Place(Tile::TopRight)],
+            [Place(Tile::BottomLeft), Place(Tile::BottomRight)],
+        ];
+        for (pair, y) in pairs.into_iter().zip(0..4) {
+            for (does, x) in pair.into_iter().zip(0..2) {
+                rows.push(MenuRow {
+                    does,
+                    row: Rectangle::new(
+                        (
+                            at_x + THE_INSET + x * 156,
+                            at_y + THE_DIVIDER_IS_AT + y * 46,
+                        )
+                            .into(),
+                        (148, 42).into(),
+                    ),
+                });
+            }
+        }
+    }
     if let Some(down) = full_screen_at {
         rows.push(MenuRow {
             does: full_screen,
             row: Rectangle::new(
-                Point::from((at_x + THE_INSET, at_y + down)),
+                Point::from((at_x + THE_INSET, at_y + down + extra)),
                 Size::from((A_ROW_IS_WIDE, A_ROW_IS_TALL)),
             ),
         });
@@ -320,12 +445,12 @@ pub fn the_menu_of(
         rows.push(MenuRow {
             does: WhatARowDoes::HelpWithThisWindow,
             row: Rectangle::new(
-                Point::from((at_x + THE_INSET, at_y + down)),
+                Point::from((at_x + THE_INSET, at_y + down + extra)),
                 Size::from((A_ROW_IS_WIDE, THE_ALO_ROW_IS_TALL)),
             ),
         });
         Rectangle::new(
-            Point::from((at_x + THE_INSET, at_y + divider)),
+            Point::from((at_x + THE_INSET, at_y + divider + extra)),
             Size::from((A_ROW_IS_WIDE, 1)),
         )
     });
@@ -340,7 +465,7 @@ pub fn the_menu_of(
         panel,
         heading: Point::from((at_x + THE_INSET, at_y + THE_HEADING_SITS_AT)),
         divider: Rectangle::new(
-            Point::from((at_x + THE_INSET, at_y + THE_DIVIDER_IS_AT)),
+            Point::from((at_x + THE_INSET, at_y + THE_DIVIDER_IS_AT + extra)),
             divider_is,
         ),
         before_alo,

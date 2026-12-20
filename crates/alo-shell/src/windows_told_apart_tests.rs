@@ -262,11 +262,11 @@ fn the_three_windows_are_told_apart_at_both_sizes() {
         let mid = |window: &AWindow| window.body.loc.y + window.body.size.h / 2;
         assert_eq!(
             at(&frame, size, dolphin.body.loc.x - 1, mid(dolphin)),
-            [0xE7, 0xEB, 0xEF]
+            [230; 3]
         );
         assert_eq!(
             at(&frame, size, terminal.body.loc.x - 1, mid(terminal)),
-            [0xE7, 0xEB, 0xEF]
+            [230; 3]
         );
         // Dolphin's band lies across the task window behind it, as `557:144`
         // draws it: its top line is the focused line there, not what is
@@ -278,10 +278,7 @@ fn the_three_windows_are_told_apart_at_both_sizes() {
             top > task.body.loc.y - crate::window_edge::THE_STRIP_IS_TALL,
             "the premise: Dolphin's band is over the task window's"
         );
-        assert_eq!(
-            at(&frame, size, dolphin.body.loc.x + 360, top),
-            [0xE7, 0xEB, 0xEF]
-        );
+        assert_eq!(at(&frame, size, dolphin.body.loc.x + 360, top), [230; 3]);
         written(
             &frame,
             size,
@@ -295,7 +292,7 @@ fn the_three_windows_are_told_apart_at_both_sizes() {
 }
 
 /// **Every window's title is drawn**, in the look's ink on the look's ground:
-/// a focused title has navy in it and an unfocused one has none.
+/// a focused title has charcoal in it and an unfocused one has none.
 #[test]
 fn each_title_is_inked_in_its_looks_colours() {
     let (pictures, _frame, _size) = drawn(true);
@@ -313,10 +310,7 @@ fn each_title_is_inked_in_its_looks_colours() {
         !terminal.is_empty() && !dolphin.is_empty(),
         "both titles drawn"
     );
-    assert!(dolphin.contains(&[0x10, 0x2A, 0x43]), "navy on the focused");
-    assert!(
-        !terminal.contains(&[0x10, 0x2A, 0x43]),
-        "no navy on the other"
-    );
-    assert!(terminal.contains(&[0x59, 0x6B, 0x78]), "muted on the other");
+    assert!(dolphin.contains(&[32; 3]), "charcoal on the focused");
+    assert!(!terminal.contains(&[32; 3]), "no charcoal on the other");
+    assert!(terminal.contains(&[100; 3]), "muted on the other");
 }

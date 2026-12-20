@@ -601,7 +601,7 @@ pub const ALWAYS_SHOW_WINDOW_CONTROLS: Word = Word::saying(
 )
 .noting(
     "A switch. The controls are the three buttons at the end of the band across the top of every \
-     window: Window actions, Minimise and Close. Off, they appear as the pointer comes near the \
+     window: Minimise, Window actions and Close. Off, they appear as the pointer comes near the \
      band or the keyboard reaches them. On, they are always there. The window's title is shown \
      either way.",
 );
@@ -613,7 +613,7 @@ pub const ALWAYS_SHOW_WINDOW_CONTROLS_IS: Word = Word::saying(
 )
 .noting(
     "Under the switch Always show window controls. Says what is on the screen while the switch is \
-     off, which is how this computer comes. The buttons are Window actions, Minimise and Close.",
+     off, which is how this computer comes. The buttons are Minimise, Window actions and Close.",
 );
 
 /// Choose a country or region from the list.
