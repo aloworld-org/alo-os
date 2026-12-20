@@ -11,17 +11,8 @@
 //! - a window without the keyboard — **"Only the title softens"**: the same
 //!   card and the same shadow for every window, its title in `text/muted`.
 //!
-//! | | every window | the window the keys go to | every other |
-//! |---|---|---|---|
-//! | the band's ground | `bg/surface` | | |
-//! | the card's line | `border/default` | | |
-//! | the shadow | 16 down, 40 blur, no spread, 10 % of `text/primary` `#102a43` | | |
-//! | title and controls | | `text/primary` | `text/muted` |
-//!
-//! **The colours are the coordinator's reading, for the owner to overrule.**
-//! `11:30` binds no variables: its line `#d9dfd9` and ground `#fdfefc` are
-//! literals, drawn as the roles the 2026-11-09 reading mapped them to, so
-//! nothing outside windows changes.
+//! The shared monochrome band keeps the original geometry. The title
+//! and marks soften when the window loses focus.
 //!
 //! # What this replaced
 //!
@@ -34,7 +25,10 @@
 //! `border/strong` stays named here for the terminal's own frame
 //! (`crate::the_terminals_frame`), which is not yet drawn by the card.
 
-use alo_appearance::Role;
+/// Neutral title and control ink on the white band.
+pub(crate) const INK: [u8; 3] = [32; 3];
+/// Secondary title ink, including the application name.
+pub(crate) const MUTED: [u8; 3] = [100; 3];
 
 /// `border/strong`, `#cbd5e1`: the terminal's own frame's line while it has
 /// the keyboard, until the card draws that frame.
@@ -70,18 +64,13 @@ impl WhichLook {
     /// The colours for this look.
     #[must_use]
     pub fn colours(self) -> EdgeColours {
-        let rgb = |role: Role| {
-            let it = role.colour();
-            [it.red(), it.green(), it.blue()]
-        };
-        // **One card for every window; only the title softens.**
         EdgeColours {
-            strip: rgb(Role::BgSurface),
-            edge: rgb(Role::BorderDefault),
-            ink: rgb(match self {
-                Self::Focused => Role::TextPrimary,
-                Self::NotFocused => Role::TextMuted,
-            }),
+            strip: [255; 3],
+            edge: [230; 3],
+            ink: match self {
+                Self::Focused => INK,
+                Self::NotFocused => MUTED,
+            },
         }
     }
 
@@ -129,23 +118,19 @@ mod tests {
 
     /// **One card for every window, and only the title softens** — the owner,
     /// 2026-11-21. The ground and the line are the same whatever has the
-    /// keyboard; the ink is `text/primary` for the window the keys go to and
-    /// `text/muted` for every other.
+    /// keyboard. Ink is darker for the window the keys go to and
+    /// lighter for every other.
     #[test]
     fn every_window_wears_one_card_and_only_its_title_softens() {
-        let rgb = |role: Role| {
-            let it = role.colour();
-            [it.red(), it.green(), it.blue()]
-        };
         let (focused, quiet) = (
             WhichLook::Focused.colours(),
             WhichLook::NotFocused.colours(),
         );
         assert_eq!((focused.strip, focused.edge), (quiet.strip, quiet.edge));
-        assert_eq!(focused.strip, rgb(Role::BgSurface));
-        assert_eq!(focused.edge, rgb(Role::BorderDefault));
-        assert_eq!(focused.ink, rgb(Role::TextPrimary));
-        assert_eq!(quiet.ink, rgb(Role::TextMuted));
+        assert_eq!(focused.strip, [255; 3]);
+        assert_eq!(focused.edge, [230; 3]);
+        assert_eq!(focused.ink, [32; 3]);
+        assert_eq!(quiet.ink, [100; 3]);
     }
 
     /// **The same shadow for every window**, `11:30`'s `0 16 40` at 10 %, and

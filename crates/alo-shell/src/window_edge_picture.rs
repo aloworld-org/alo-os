@@ -248,7 +248,7 @@ impl EdgePicture {
                 } else {
                     at.x
                 };
-                let quiet = alo_appearance::Role::TextMuted.colour();
+
                 let shaped = painted_text::sentence_in_runs(
                     fonts,
                     &[(name, regular.clone())],
@@ -259,7 +259,7 @@ impl EdgePicture {
                         THE_APPLICATIONS_NAME_IS.1 * fraction,
                     ),
                     colours.strip,
-                    [quiet.red(), quiet.green(), quiet.blue()],
+                    crate::window_edge_look::MUTED,
                 )
                 .cropped_to_its_ink();
                 inked.extend(shaped.placed(
@@ -491,17 +491,15 @@ fn draw_a_tooltip(
     solids: &mut Vec<Solid>,
     inked: &mut Vec<Inked>,
 ) {
-    let ground = alo_appearance::Role::BgSurface.colour();
-    let ink = alo_appearance::Role::TextPrimary.colour();
-    let edging = alo_appearance::Role::BorderDefault.colour();
+    let palette = WhichLook::Focused.colours();
     solids.push(Solid {
         area: crate::painted::drawn_at(into_pixels(shown.panel, scale)),
-        colour: [edging.red(), edging.green(), edging.blue()],
+        colour: palette.edge,
     });
     if let Some(inside) = shrunk(shown.panel) {
         solids.push(Solid {
             area: crate::painted::drawn_at(into_pixels(inside, scale)),
-            colour: [ground.red(), ground.green(), ground.blue()],
+            colour: palette.strip,
         });
     }
     let fraction = as_f32(f64::from(scale.max(1)) / 100.0);
@@ -512,8 +510,8 @@ fn draw_a_tooltip(
             line,
             scaled(crate::window_edge_tooltip::AT_MOST_WIDE, scale),
             metrics,
-            [ground.red(), ground.green(), ground.blue()],
-            [ink.red(), ink.green(), ink.blue()],
+            palette.strip,
+            palette.ink,
         )
         .cropped_to_its_ink();
         let placed = into_pixels(Rectangle::new(*at, (1, 1).into()), scale);

@@ -75,26 +75,21 @@ fn the_window_band_draws_the_pixels_it_drew_before() {
     held("The window band", &now, &BEFORE);
 }
 
-/// What the band drew before. See `crate::the_desktops_pictures_pinned`.
-///
-/// **Re-taken on 2026-11-21, on purpose**: the owner's *"One card for all
-/// windows"* and *"Only the title softens"* changed the band's corner (10 to
-/// 16), its line (`border/strong` to `border/default`) and its shadow
-/// (`0 16 40` at 10 % of `#102a43`). Read from the failure the change printed.
+/// Monochrome title and controls with no backing until hover or activation.
 const BEFORE: [Drawn; 3] = [
     Drawn {
         scale: 100,
         text: 100,
-        hash: 0x35a2_cbcd_1de6_0301,
+        hash: 0x92ff_ceae_1520_4a8a,
     },
     Drawn {
         scale: 150,
         text: 100,
-        hash: 0x6154_ae2e_698c_f9c1,
+        hash: 0xb56d_8446_f719_f738,
     },
     Drawn {
         scale: 200,
         text: 100,
-        hash: 0x5928_5555_aa71_b0ed,
+        hash: 0x248a_4a98_b730_8012,
     },
 ];

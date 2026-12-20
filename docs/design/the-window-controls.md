@@ -106,17 +106,22 @@ whole title is shown on hover or keyboard focus (the 2026-10-10 ruling, kept).
 
 ### Revealed (`11:24`)
 
-Exactly **three** controls, at the trailing end of the band, each a 44 × 44
-target:
+The monochrome title bar keeps the original marks and hit targets. All three
+marks appear directly on white. Hovering over Window actions or Minimise adds
+a light grey background. Each background is 32 × 32 with an 8-unit corner
+radius, centered in a 44 × 44 target. A separate keyboard focus ring surrounds
+the full target. The measurements below preserve the original design colours.
+
+The three controls sit at the trailing end of the band.
 
 1. **Window actions** — the layout mark, no word on it; tooltip and accessible
    name *Window actions*; pressing it opens and closes the window panel, and
-   while the panel is open it wears the open look (navy square, white mark).
+   while the panel is open the mark turns white on charcoal.
 2. **Minimise** — puts this window aside, travelling toward the panel of
    put-aside windows on the right; restoring returns it to its Place and its
    size.
 3. **Close** — asks this window to close; the application handles unsaved work;
-   never forced. A restrained red on hover and press. It sits on the far side of
+   never forced. Hover shows a white cross on charcoal. It sits on the far side of
    Minimise from the panel, so the pointer that opened the panel does not land
    on it.
 
