@@ -1,16 +1,5 @@
-//! **The window panel's field, drawn**: *alo* where the other rows have a
-//! mark, then the prompt *Ask about this window…* or what the person typed,
-//! and the caret while the field has the keyboard.
-//!
-//! `11:76` draws the row: 304 × 52 on the panel's quiet ground, *alo* in
-//! SemiBold 15 at 12 across, the words in Regular 13 at 51, both navy and
-//! centred down it, and no teal — teal is for alo working, never an idle
-//! entry (§7). The owner's ruling of 2026-11-11 made that row a field and the
-//! design has not drawn it typed in, so **two things here are not off a
-//! frame** and are recorded in `docs/design/the-window-controls.md`: the
-//! prompt is drawn quiet (`text/muted`) once the field has the keyboard, so
-//! the person can tell a prompt from words they typed, and the caret is a
-//! navy line one unit wide and as tall as the words' line.
+//! The Ask field uses the dock mascot and a send arrow. The field only
+//! appears when the desktop has a destination for questions.
 //!
 //! # Words longer than the row
 //!
@@ -19,18 +8,30 @@
 //! as fits — so typing at the end shows the end, and walking back with Left
 //! shows where the caret is going.
 
-use alo_appearance::Role;
+use crate::window_edge_look::{INK, MUTED};
 use cosmic_text::{FontSystem, Weight};
 use smithay::utils::{Logical, Rectangle};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::painted::{Inked, Washed};
-use crate::window_menu_paint::{a_rounded_fill, in_a_weight, in_pixels, metrics, rgb, scaled};
+use crate::window_menu_paint::{a_mark, a_rounded_fill, in_a_weight, in_pixels, metrics, scaled};
 
-/// Where *alo* and the words start across the row. `11:77`, `11:78`.
-const ACROSS: (i32, i32) = (12, 51);
+/// Where the mascot and text start.
+const ACROSS: (i32, i32) = (12, 53);
 /// What is left at the row's far end, so the words never touch its edge.
-const BEFORE_THE_END: i32 = 12;
+const BEFORE_THE_END: i32 = 50;
+
+/// Shared logical target for drawing and pointer input.
+pub(crate) fn send_target(row: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
+    Rectangle::new(
+        (
+            row.loc.x + row.size.w - 48,
+            row.loc.y + (row.size.h - 44) / 2,
+        )
+            .into(),
+        (44, 44).into(),
+    )
+}
 /// The words' size and line. `11:78`.
 const THE_WORDS: (f32, f32) = (13.0, 18.0);
 /// The words' line, in whole units, which is also the caret's height.
@@ -72,29 +73,27 @@ pub(crate) fn the_field_drawn(
 ) -> (Vec<Washed>, Vec<Inked>) {
     let px = |it: i32| scaled(it, scale);
     let ground = if now.held {
-        rgb(Role::BgCool)
+        crate::window_menu_paint::SELECTED
     } else {
-        rgb(Role::BgCanvas)
+        crate::window_menu_paint::TILE
     };
-    let navy = rgb(Role::TextPrimary);
+    let navy = INK;
     let mut words = Vec::new();
     let mut rasters = Vec::new();
     let row = now.row;
     let centred = |tall: i32| px(row.loc.y) + (px(row.size.h) - tall).max(0) / 2;
 
-    // The assistant's name, which is never translated.
-    let alo = in_a_weight(
-        fonts,
-        "alo",
-        Weight::SEMIBOLD,
-        metrics(15.0, 20.0, fraction),
-        px((row.size.w - ACROSS.0).max(1)),
-        ground,
-        navy,
-    )
-    .cropped_to_its_ink();
-    let down = centred(alo.height);
-    words.extend(alo.placed(px(row.loc.x + ACROSS.0), down, output.1));
+    // Use the same outlined greeting as the dock.
+    let (width, height) = (px(32), px(24));
+    if let Some(pixels) = crate::the_docks_own_icons::greeting(width, height, ground, INK) {
+        words.push(Inked {
+            area: alo_drawing::area::Area::new(
+                (px(row.loc.x + ACROSS.0), centred(height)).into(),
+                (width, height).into(),
+            ),
+            pixels,
+        });
+    }
 
     let room = px((row.size.w - ACROSS.1 - BEFORE_THE_END).max(1));
     let line = px(THE_LINE);
@@ -118,11 +117,7 @@ pub(crate) fn the_field_drawn(
         None => {
             // **The prompt**, navy as `11:76` draws it, and quiet once the
             // keyboard is in the field so it does not read as typed words.
-            let ink = if now.has_the_keyboard {
-                rgb(Role::TextMuted)
-            } else {
-                navy
-            };
+            let ink = if now.has_the_keyboard { MUTED } else { navy };
             (now.prompt.to_owned(), ink, 0)
         }
         Some(it) => {
@@ -154,6 +149,27 @@ pub(crate) fn the_field_drawn(
         at.loc = (across + caret_across, centred(line)).into();
         at.size.w = at.size.w.max(1);
         rasters.extend(a_rounded_fill(at, 0.0, navy));
+    }
+    let target = send_target(row);
+    let at = |inset: i32| {
+        let side = target.size.w - 2 * inset;
+        in_pixels(
+            Rectangle::new(
+                (target.loc.x + inset, target.loc.y + inset).into(),
+                (side, side).into(),
+            ),
+            scale,
+        )
+    };
+    let ready = typed.is_some_and(|it| !it.typed.trim().is_empty());
+    let circle = at(6);
+    rasters.extend(a_rounded_fill(
+        circle,
+        crate::window_menu_paint::as_f32(fraction * 16.0),
+        if ready { INK } else { MUTED },
+    ));
+    if let Some(arrow) = crate::the_reply_boxs_icons::AnIcon::Send.shape() {
+        rasters.extend(a_mark(at(10), arrow, [255; 3]));
     }
     (rasters, words)
 }

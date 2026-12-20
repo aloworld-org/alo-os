@@ -244,11 +244,11 @@ fn a_press_on_window_actions_then_on_maximise_maximises_the_terminal() {
             WhatARowDoes::Tile(crate::window_menu::Tile::LeftThird),
             WhatARowDoes::Tile(crate::window_menu::Tile::MiddleThird),
             WhatARowDoes::Tile(crate::window_menu::Tile::RightThird),
-            WhatARowDoes::FitAll,
             WhatARowDoes::Tile(crate::window_menu::Tile::TopLeft),
             WhatARowDoes::Tile(crate::window_menu::Tile::TopRight),
             WhatARowDoes::Tile(crate::window_menu::Tile::BottomLeft),
             WhatARowDoes::Tile(crate::window_menu::Tile::BottomRight),
+            WhatARowDoes::FitAll,
         ],
         "a choice that does not work was drawn"
     );

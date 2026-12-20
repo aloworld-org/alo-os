@@ -13,9 +13,9 @@ use crate::window_edge_look::{INK, MUTED};
 use crate::window_menu::{WhatARowDoes, WindowMenu};
 
 /// Neutral fill for layout tiles.
-const TILE: [u8; 3] = [246; 3];
+pub(crate) const TILE: [u8; 3] = [246; 3];
 /// Hover and keyboard selection.
-const SELECTED: [u8; 3] = [232; 3];
+pub(crate) const SELECTED: [u8; 3] = [232; 3];
 
 /// What a person is doing to the panel, which is all that changes its colour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -67,7 +67,7 @@ const A_PICTURES_CORNER: f32 = 10.0;
 /// A row's corner. `11:68`.
 const A_ROWS_CORNER: f32 = 7.0;
 /// *Help with this window*'s corner. `11:76`.
-const ALOS_ROWS_CORNER: f32 = 9.0;
+const ALOS_ROWS_CORNER: f32 = 26.0;
 /// The shadow: how far down, how soft, how strong. `11:51`'s effect.
 const THE_SHADOW: (f32, f32, f32) = (16.0, 40.0, 0.10);
 /// The outline inside a placement picture: where, and how big. `11:56`.
