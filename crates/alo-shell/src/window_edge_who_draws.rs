@@ -59,17 +59,23 @@ pub fn who_draws_the_header(
     }
 }
 
-/// Whether this toplevel's acknowledged state says the shell draws its frame.
-///
-/// Reads committed state and sends nothing. Safe to ask every frame.
-#[must_use]
-fn agreed_the_shell_draws(surface: &WlSurface) -> bool {
+/// The same committed decoration decision for layout, drawing and input.
+pub(crate) fn decorations_of(surface: &WlSurface) -> Decorations {
     with_states(surface, |states| {
-        states
-            .data_map
-            .get::<XdgToplevelSurfaceData>()
-            .and_then(|data| data.lock().ok())
-            .is_some_and(|state| state.current.decoration_mode == Some(Mode::ServerSide))
+        let Some(data) = states.data_map.get::<XdgToplevelSurfaceData>() else {
+            return who_draws_the_header(false, None);
+        };
+        let Ok(state) = data.lock() else {
+            return who_draws_the_header(false, None);
+        };
+        let application = state
+            .app_id
+            .as_deref()
+            .and_then(|id| alo_dock::AppId::named(id).ok());
+        who_draws_the_header(
+            state.current.decoration_mode == Some(Mode::ServerSide),
+            application.as_ref().map(alo_dock::AppId::name),
+        )
     })
 }
 
@@ -78,11 +84,7 @@ impl crate::Server {
     /// this window told the compositor.
     #[must_use]
     pub fn who_draws_the_header_of(&self, surface: &WlSurface) -> Decorations {
-        let application = self.the_application_of(surface);
-        who_draws_the_header(
-            agreed_the_shell_draws(surface),
-            application.as_ref().map(alo_dock::AppId::name),
-        )
+        decorations_of(surface)
     }
 }
 

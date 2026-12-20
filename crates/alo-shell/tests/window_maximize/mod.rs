@@ -493,24 +493,34 @@ fn window_maximize_refuses_foreign_child_popup_unmapped_and_dead_targets_and_for
     Ok(())
 }
 
-/// **A maximised window keeps its band on the screen.**
-///
-/// `docs/design/the-window-controls.md`: *Maximise fills the work area and
-/// keeps the band*. The band is 54 tall and sits above the window, so a window
-/// maximised to the whole output at its top had its title and controls off the
-/// screen — which is what this changed on 2026-11-09. The window now fills the
-/// display under its band, and nothing of the band is above the display's top.
+/// A client header must not leave a second empty row on a normal display.
 #[test]
-fn a_maximised_window_keeps_its_band_on_the_screen() -> Result<(), Box<dyn std::error::Error>> {
+fn client_header_fills_the_work_area() -> Result<(), Box<dyn std::error::Error>> {
     let f = Fixture::new();
     let mut app = mapped(&f);
     let root = f.root();
-    f.render((200, 300), false, 1)?;
+    f.render((1152, 864), false, 1)?;
+    maximize(&f, &root, true)?;
+    ack(&mut app)?;
+    assert_eq!(app.events.sizes.last(), Some(&(1152, 864)));
+    app.surface.commit();
+    app.sync();
+    assert_eq!(origin(&f, &root), (0.0, 0.0).into());
+    Ok(())
+}
+
+/// A narrow display still needs room for its overhanging recovery grip.
+#[test]
+fn a_narrow_display_keeps_its_recovery_band() -> Result<(), Box<dyn std::error::Error>> {
+    let f = Fixture::new();
+    let mut app = mapped(&f);
+    let root = f.root();
+    f.render((160, 300), false, 1)?;
     maximize(&f, &root, true)?;
     ack(&mut app)?;
     assert_eq!(
         app.events.sizes.last(),
-        Some(&(200, 246)),
+        Some(&(160, 246)),
         "the window is the display less its band"
     );
     app.surface.commit();

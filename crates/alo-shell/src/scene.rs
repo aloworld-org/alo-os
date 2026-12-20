@@ -4,7 +4,7 @@ use crate::Popup;
 use smithay::{
     backend::renderer::utils::RendererSurfaceStateUserData,
     reexports::wayland_server::protocol::wl_surface::WlSurface,
-    utils::{Logical, Point, Rectangle},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::{
         compositor::{TraversalAction, with_states, with_surface_tree_downward},
         shell::xdg::SurfaceCachedState,
@@ -117,6 +117,12 @@ pub(crate) fn geometry_origin(surface: &WlSurface) -> Point<f64, Logical> {
 /// Committed window geometry, including its effective surface-tree bounds.
 pub(crate) fn geometry(surface: &WlSurface) -> Rectangle<f64, Logical> {
     let bounds = tree_bounds(surface);
+    // Qt can commit the requested tiled buffer without refreshing its old
+    // window geometry. Only a matching root view confirms the new extent.
+    // Never infer success from a configure or from a child surface.
+    if let Some(size) = tiled_buffer_size(surface) {
+        return Rectangle::new(Point::default(), size.to_f64());
+    }
     with_states(surface, |states| {
         states
             .cached_state
@@ -126,6 +132,59 @@ pub(crate) fn geometry(surface: &WlSurface) -> Rectangle<f64, Logical> {
             .and_then(|geometry| geometry.to_f64().intersection(bounds))
             .unwrap_or(bounds)
     })
+}
+
+/// Correct a stale, unoffset client rectangle only for shell-framed tiles.
+fn tiled_buffer_size(surface: &WlSurface) -> Option<Size<i32, Logical>> {
+    use smithay::reexports::wayland_protocols::xdg::shell::server::xdg_toplevel;
+    use smithay::wayland::shell::xdg::XdgToplevelSurfaceData;
+    with_states(surface, |states| {
+        let geometry = states
+            .cached_state
+            .get::<SurfaceCachedState>()
+            .current()
+            .geometry?;
+        let size = {
+            let data = states
+                .data_map
+                .get::<XdgToplevelSurfaceData>()?
+                .lock()
+                .ok()?;
+            if !data
+                .current
+                .states
+                .contains(xdg_toplevel::State::TiledRight)
+            {
+                return None;
+            }
+            data.current.size?
+        };
+        let view = states
+            .data_map
+            .get::<RendererSurfaceStateUserData>()?
+            .lock()
+            .ok()?
+            .view()?;
+        confirmed_tile(geometry, size, Rectangle::new(view.offset, view.dst))
+    })
+    .filter(|_| {
+        matches!(
+            crate::window_edge_who_draws::decorations_of(surface),
+            crate::window_edge::Decorations::TheShellDraws
+        )
+    })
+}
+
+/// A submitted tile must match the acknowledged size in both dimensions.
+fn confirmed_tile(
+    geometry: Rectangle<i32, Logical>,
+    requested: Size<i32, Logical>,
+    root: Rectangle<i32, Logical>,
+) -> Option<Size<i32, Logical>> {
+    (geometry.loc == Point::default()
+        && geometry.size != requested
+        && root == Rectangle::new(Point::default(), requested))
+    .then_some(requested)
 }
 
 /// Accumulate before integer conversion: a client child can sit at i32::MAX.
@@ -152,3 +211,7 @@ fn tree_bounds(surface: &WlSurface) -> Rectangle<f64, Logical> {
     );
     bounds
 }
+
+#[cfg(test)]
+#[path = "scene_tile_tests.rs"]
+mod tile_tests;

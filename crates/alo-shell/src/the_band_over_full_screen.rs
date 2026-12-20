@@ -121,7 +121,17 @@ impl crate::Server {
             .filter_map(|(_, _, reserved)| reserved.leaving)
             .map(|it| crate::an_edge_in_its_displays_units::a_window_in_the_edges_units(it, scale))
             .collect();
-        hung_over_its_top(drawn, &indicators)
+        let mut overlay = hung_over_its_top(drawn, &indicators);
+        // Keep the native trailing buttons reachable while the helper is out.
+        let clearance = 3 * (crate::window_edge::A_TARGET_IS + crate::window_edge::BETWEEN_TARGETS);
+        if matches!(
+            self.who_draws_the_header_of(surface),
+            crate::window_edge::Decorations::TheApplicationDraws(_)
+        ) && overlay.size.w >= crate::window_edge::THE_NARROWEST_EDGE_IS + clearance
+        {
+            overlay.size.w -= clearance;
+        }
+        overlay
     }
 
     /// Bring each full-screen window's band out, or put it away, for where the
@@ -134,8 +144,19 @@ impl crate::Server {
     ) {
         let mut out = Vec::new();
         for surface in mapped {
-            if self.surfaces.requested_window_mode(surface)
-                != crate::window_mode::Mode::FillingTheScreen
+            let mode = self.surfaces.requested_window_mode(surface);
+            // At the work area's top there is no spare row above a client
+            // header. Use the same transient top-edge access as full screen.
+            let client = matches!(
+                self.who_draws_the_header_of(surface),
+                crate::window_edge::Decorations::TheApplicationDraws(_)
+            );
+            if mode != crate::window_mode::Mode::FillingTheScreen
+                && !(client
+                    && matches!(
+                        mode,
+                        crate::window_mode::Mode::Maximized | crate::window_mode::Mode::InAShare(_)
+                    ))
             {
                 continue;
             }

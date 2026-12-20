@@ -85,11 +85,21 @@ impl Server {
             )
         };
         match band {
-            ABand::App(surface) => WhatTheBandSays {
-                title: crate::the_name_on_the_band::the_title_to_show(&self.the_name_of(surface))
-                    .map(str::to_owned),
-                application: self.the_application_on_the_band(surface),
-            },
+            ABand::App(surface) => {
+                let name = self.the_name_of(surface);
+                let title = crate::the_name_on_the_band::the_title_to_show(&name);
+                let application = self.the_application_on_the_band(surface).filter(|app| {
+                    !title.is_some_and(|text| {
+                        app.rsplit('.')
+                            .next()
+                            .is_some_and(|last| last.eq_ignore_ascii_case(text))
+                    })
+                });
+                WhatTheBandSays {
+                    title: title.map(str::to_owned),
+                    application,
+                }
+            }
             // **Their title is their name, so it is said once** — the owner,
             // 2026-11-21: *"Once: \"Settings\""*.
             ABand::Alos(AlosBand::Its(AlosOwnWindow::TheTerminal)) => WhatTheBandSays {
