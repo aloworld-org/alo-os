@@ -32,17 +32,25 @@ impl<'a> Draft<'a> {
         if !body.starts_with("draft ") {
             return None;
         }
-        match window.application() {
+        let title = window.title();
+        let numbered = |prefix: &str, suffix: &str| {
+            title
+                .strip_prefix(prefix)
+                .and_then(|name| name.strip_suffix(suffix))
+                .is_some_and(|number| {
+                    !number.is_empty() && number.bytes().all(|c| c.is_ascii_digit())
+                })
+        };
+        let untitled = match window.application() {
             "mousepad" | "org.xfce.mousepad" | "org.xfce.Mousepad" => {
-                let number = window
-                    .title()
-                    .strip_prefix("Untitled ")?
-                    .strip_suffix(" - Mousepad")?;
-                if number.is_empty() || !number.bytes().all(|c| c.is_ascii_digit()) {
-                    return None;
-                }
+                numbered("Untitled ", " - Mousepad")
             }
-            _ => return None,
+            "l3afpad" => title == "(Untitled)",
+            "pluma" => numbered("Unsaved Document ", " - Pluma"),
+            _ => false,
+        };
+        if !untitled {
+            return None;
         }
         verbs.of(READ_WINDOW)?;
         verbs.of(TYPE_WITHOUT_SAVING)?;
@@ -66,7 +74,7 @@ impl<'a> Draft<'a> {
         }
     }
 
-    /// One complete, readable editor field in one window. Mousepad marks
+    /// One complete, readable editor field in one window. These editors mark
     /// the title of a modified document with a leading asterisk.
     fn contents(&self, step: &AStep, modified: bool) -> Result<String, String> {
         let error = if modified {

@@ -699,3 +699,48 @@ fn an_unreadable_editor_or_revocation_stops_before_generation() {
         assert_eq!(door.asked.len(), 1);
     }
 }
+
+/// Only the offered application's own blank, unnamed document can receive a draft.
+#[test]
+fn editor_titles_are_scoped_and_a_second_field_blocks_typing() {
+    for (app, title, allowed) in [
+        ("l3afpad", "(Untitled)", true),
+        ("pluma", "Unsaved Document 2 - Pluma", true),
+        ("pluma", "Unsaved Document a - Pluma", false),
+        ("pluma", "(Untitled)", false),
+        ("l3afpad", "*(Untitled)", false),
+        ("l3afpad", "notes.txt", false),
+    ] {
+        for ambiguous in [false, true] {
+            let mut initial = editor("");
+            let ToAnAgent::Did(Done::WindowsShowed {
+                windows,
+                application,
+                ..
+            }) = &mut initial
+            else {
+                panic!()
+            };
+            *application = app.into();
+            let w = windows.first_mut().unwrap();
+            w.title = title.into();
+            if ambiguous {
+                w.things.push(w.things.first().unwrap().clone());
+            }
+            let mut door = answering(vec![Ok(initial), the_model_said("See you on Friday.")]);
+            let _ = alo_agent::driving_on(
+                &alo_instructing::TheConversationSoFar::nothing(),
+                alo_instructing::TheWindowOffered::of(title, app).as_ref(),
+                "Draft a Friday reminder.",
+                &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+                &WhatItMayReach::not_said(),
+                &mut door,
+                HowFar::THE_ORDINARY,
+                Instructions::SHOWN_TO_A_TURN,
+                &|| false,
+                vec![],
+            );
+            assert_eq!(door.asked.iter().any(|q| matches!(q, FromAnAgent::Propose { verb, .. } if verb == "accessible.type_without_saving")), allowed && !ambiguous, "{app} {title}");
+        }
+    }
+}
