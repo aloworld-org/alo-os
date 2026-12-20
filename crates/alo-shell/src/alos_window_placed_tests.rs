@@ -171,7 +171,7 @@ fn a_preview_moves_nothing() {
         server
             .the_preview_of_alos(THE_TERMINAL, Some(WhatARowDoes::Maximise), 100)
             .is_none(),
-        "only Left and Right are previewed"
+        "maximising has no tile preview"
     );
     assert_eq!(the_terminal(&server), before);
 }
@@ -240,7 +240,15 @@ fn a_press_on_window_actions_then_on_maximise_maximises_the_terminal() {
         vec![
             WhatARowDoes::Left,
             WhatARowDoes::Maximise,
-            WhatARowDoes::Right
+            WhatARowDoes::Right,
+            WhatARowDoes::Tile(crate::window_menu::Tile::LeftThird),
+            WhatARowDoes::Tile(crate::window_menu::Tile::MiddleThird),
+            WhatARowDoes::Tile(crate::window_menu::Tile::RightThird),
+            WhatARowDoes::FitAll,
+            WhatARowDoes::Tile(crate::window_menu::Tile::TopLeft),
+            WhatARowDoes::Tile(crate::window_menu::Tile::TopRight),
+            WhatARowDoes::Tile(crate::window_menu::Tile::BottomLeft),
+            WhatARowDoes::Tile(crate::window_menu::Tile::BottomRight),
         ],
         "a choice that does not work was drawn"
     );
@@ -355,4 +363,32 @@ fn the_walk_waits_for_the_words_the_panel_says() {
             .starts_with(declared),
         "the control: a placement that does not fill the work area is not read as one that does"
     );
+}
+
+#[test]
+fn tile_then_restore_then_fit_preserves_the_original_terminal() {
+    let (_runtime, mut server, _fonts) = a_terminal("alo-tile-restore");
+    let before = the_terminal(&server);
+    for tile in [
+        crate::window_menu::Tile::MiddleThird,
+        crate::window_menu::Tile::BottomRight,
+    ] {
+        let choice = WhatARowDoes::Tile(tile);
+        let preview = server
+            .the_preview_of_alos(THE_TERMINAL, Some(choice), 100)
+            .expect("preview");
+        assert_eq!(the_terminal(&server), before);
+        assert!(server.place_alos_window(THE_TERMINAL, choice));
+        let placed = the_terminal(&server);
+        assert_eq!(placed.loc.x, preview.outline.loc.x);
+        assert_eq!(placed.size.w, preview.outline.size.w);
+        assert_eq!(
+            placed.loc.y + placed.size.h,
+            preview.outline.loc.y + preview.outline.size.h
+        );
+        assert!(server.place_alos_window(THE_TERMINAL, WhatARowDoes::Restore));
+        assert_eq!(the_terminal(&server), before);
+    }
+    assert!(server.place_alos_window(THE_TERMINAL, WhatARowDoes::FitAll));
+    assert_eq!(the_terminal(&server), before);
 }

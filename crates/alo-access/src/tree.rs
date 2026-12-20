@@ -516,7 +516,7 @@ pub const EVERY_NAME_A_READER_SAYS: usize = 27;
 /// They are in this crate rather than in `alo-shell` for exactly that reason:
 /// `alo-saying`'s `EVERY_LIST` holds seventy crates and `alo-shell` is not one
 /// of them.
-pub const EVERY_WORD_ANOTHER_CRATES_SURFACE_SAYS: usize = 24;
+pub const EVERY_WORD_ANOTHER_CRATES_SURFACE_SAYS: usize = 40;
 
 /// How many names a reader says come from another crate's vocabulary.
 ///

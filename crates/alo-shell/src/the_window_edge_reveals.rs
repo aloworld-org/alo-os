@@ -167,6 +167,7 @@ impl crate::Server {
         // an application. Until 2026-11-14 each of those was laid out revealed
         // and drawn shown, whatever the pointer did.
         self.alos_bands_were_told(at, (room, scale), (now, less_motion));
+        self.layout_hover_tick(now);
     }
 
     /// Whether this window's controls are shown — which is also whether they

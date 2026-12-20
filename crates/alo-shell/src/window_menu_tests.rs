@@ -251,3 +251,23 @@ fn the_panel_tracks_the_last_visible_control_even_with_client_buttons() {
         );
     }
 }
+
+#[test]
+fn canvas_choices_have_distinct_targets_and_collapse_on_short_displays() {
+    let how = HowTheWindowIs {
+        on_canvas: true,
+        ..Default::default()
+    };
+    let menu = the_menu_of(&notes(), how, roomy()).expect("panel");
+    let extra = |row: &&MenuRow| matches!(row.does, WhatARowDoes::Tile(_) | WhatARowDoes::FitAll);
+    assert_eq!(menu.rows.iter().filter(extra).count(), 8);
+    for row in &menu.rows {
+        assert!(menu.panel.contains_rect(row.row));
+        assert_eq!(
+            menu.what_is_under(row.row.loc).expect("target").does,
+            row.does
+        );
+    }
+    let short = the_menu_of(&notes(), how, (360, 360).into()).expect("compact");
+    assert_eq!(short.rows.iter().filter(extra).count(), 0);
+}

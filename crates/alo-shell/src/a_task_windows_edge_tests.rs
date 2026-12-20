@@ -310,3 +310,49 @@ fn a_closed_windows_edge_is_gone() {
         "the edge of a closed window still took a press"
     );
 }
+
+#[test]
+fn dwell_reveals_choices_and_leaving_dismisses_without_moving_the_task() {
+    use std::time::{Duration, Instant};
+    let (_runtime, mut server, _) = a_task_window();
+    let before = server.tasks().each_open_window();
+    let edge = the_edge_of_a_task_window(
+        in_the_edges_units(before.first().expect("task window").1, 100),
+        anywhere(),
+    );
+    let button = edge
+        .the_control(OnTheEdge::WindowActions)
+        .expect("window actions")
+        .target;
+    let now = Instant::now();
+    let tick = |s: &mut Server, ms| s.layout_hover_tick(now + Duration::from_millis(ms));
+    server
+        .pointer_motion(
+            f64::from(button.loc.x + 22),
+            f64::from(button.loc.y + 22),
+            1,
+        )
+        .expect("pointer");
+    server.the_edges_were_told_where_the_pointer_is();
+    tick(&mut server, 300);
+    assert!(server.whose_bands_panel_is_open().is_none());
+    tick(&mut server, 500);
+    let band = server
+        .whose_bands_panel_is_open()
+        .expect("dwell opened panel");
+    let panel = server
+        .the_open_panel_of(&band)
+        .expect("panel drawn")
+        .1
+        .panel;
+    server
+        .pointer_motion(f64::from(panel.loc.x + 15), f64::from(panel.loc.y + 15), 2)
+        .expect("inside");
+    tick(&mut server, 850);
+    server.pointer_motion(1., 1., 3).expect("away");
+    tick(&mut server, 950);
+    assert!(server.whose_bands_panel_is_open().is_some());
+    tick(&mut server, 1200);
+    assert!(server.whose_bands_panel_is_open().is_none());
+    assert_eq!(server.tasks().each_open_window(), before);
+}

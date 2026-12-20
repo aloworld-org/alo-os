@@ -37,6 +37,7 @@ impl crate::Server {
     #[must_use]
     pub(crate) fn how_alos_window_is(&self, which: AlosBand) -> HowTheWindowIs {
         HowTheWindowIs {
+            on_canvas: true,
             maximised: self.is_alos_window_placed(which),
             full_screen: false,
             alo_may_help: false,

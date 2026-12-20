@@ -170,7 +170,38 @@ pub(crate) fn the_panel_drawn(
             rasters.extend(the_placement_picture(
                 row.row, row.does, held, scale, fraction,
             ));
-        } else if !alos
+        } else if matches!(row.does, WhatARowDoes::Tile(_) | WhatARowDoes::FitAll) {
+            let x = row.row.loc.x + 10;
+            let y = row.row.loc.y + 13;
+            let outline = Rectangle::new((x, y).into(), (24, 16).into());
+            rasters.extend(a_ring_of(
+                in_pixels(outline, scale),
+                as_f32(3.0 * fraction),
+                as_f32(fraction).max(1.0),
+                MUTED,
+            ));
+            let mut draw_part = |dx, dy, w, h| {
+                let part = Rectangle::new((x + 3 + dx, y + 3 + dy).into(), (w, h).into());
+                rasters.extend(a_rounded_fill(
+                    in_pixels(part, scale),
+                    as_f32(fraction),
+                    INK,
+                ));
+            };
+            if let WhatARowDoes::Tile(tile) = row.does {
+                let (col, line, cols, lines) = tile.grid();
+                draw_part(
+                    col * (18 / cols),
+                    line * (10 / lines),
+                    18 / cols,
+                    10 / lines,
+                );
+            } else {
+                draw_part(0, 0, 8, 10);
+                draw_part(10, 0, 8, 4);
+                draw_part(10, 6, 8, 4);
+            }
+        } else if matches!(row.does,WhatARowDoes::FullScreen|WhatARowDoes::ExitFullScreen)
             // The word *alo* stands where the other rows have a mark.
             && let Some(mark) = the_full_screen_mark()
         {
@@ -267,19 +298,23 @@ pub(crate) fn the_panel_drawn(
             words.extend(typed_words);
         } else {
             let ground = if held { SELECTED } else { [255; 3] };
+            let (inset, top) = match row.does {
+                WhatARowDoes::Tile(_) | WhatARowDoes::FitAll => (42, 14),
+                _ => A_ROWS_LABEL,
+            };
             let shaped = in_a_weight(
                 fonts,
                 label,
                 the_labels_weight(row.does),
                 metrics(13.0, 18.0, fraction),
-                px(row.row.size.w - A_ROWS_LABEL.0),
+                px(row.row.size.w - inset),
                 ground,
                 INK,
             )
             .cropped_to_its_ink();
             words.extend(shaped.placed(
-                px(row.row.loc.x + A_ROWS_LABEL.0),
-                px(row.row.loc.y + A_ROWS_LABEL.1),
+                px(row.row.loc.x + inset),
+                px(row.row.loc.y + top),
                 output.1,
             ));
         }
