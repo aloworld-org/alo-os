@@ -212,3 +212,275 @@ fn what_was_done_is_told_when_the_turn_then_ends_in_a_refusal() {
     );
     assert_eq!(happened.done_without_asking().len(), 1, "{happened:?}");
 }
+
+/// Read the counter.
+const READ: &str = r#"{"format":1,"asks":{"read":{"verb":"accessible.read_window","given":[{"named":"application","is":"org.example.Counter"}]}}}"#;
+/// Activate its only button.
+const PRESS: &str = r#"{"format":1,"asks":{"propose":{"verb":"accessible.activate_control","given":[{"named":"application","is":"org.example.Counter"},{"named":"kind","is":"button"},{"named":"name","is":"Increment"}]}}}"#;
+
+/// A complete application observation with one enabled button.
+fn observed(value: &str) -> Done {
+    Done::WindowsShowed {
+        application: "org.example.Counter".into(),
+        windows: vec![alo_protocol::AWindowShowed {
+            title: "Counter".into(),
+            things: vec![
+                alo_protocol::OneThingShown {
+                    is: "button".into(),
+                    name: "Increment".into(),
+                    shows: None,
+                    greyed_out: false,
+                    on: None,
+                    cannot_be_read: None,
+                    cut_short: false,
+                    selected: None,
+                    value: None,
+                },
+                alo_protocol::OneThingShown {
+                    is: "text".into(),
+                    name: "Count".into(),
+                    shows: Some(value.into()),
+                    greyed_out: false,
+                    on: None,
+                    cannot_be_read: None,
+                    cut_short: false,
+                    selected: None,
+                    value: None,
+                },
+            ],
+        }],
+        not_all_read: false,
+        told: vec![],
+    }
+}
+
+/// Offer the counter window for one turn.
+fn in_counter(door: &mut ADoorThatAnswers) -> WhatHappened {
+    alo_agent::driving_about(
+        &alo_instructing::TheConversationSoFar::nothing(),
+        alo_instructing::TheWindowOffered::of("Counter", "org.example.Counter").as_ref(),
+        "Increment the counter once",
+        &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+        &WhatItMayReach::not_said(),
+        door,
+        HowFar::THE_ORDINARY,
+        Instructions::SHOWN_TO_A_TURN,
+    )
+}
+
+#[test]
+fn the_agent_checks_the_window_after_a_press_before_answering() {
+    let said = everything_this_machine_says().say(
+        &alo_capability::words::DONE_AT_FULL_ACCESS.key(),
+        &Filling::of("sentence", "Increment"),
+    );
+    let mut door = answering(vec![
+        the_model_said(READ),
+        Ok(ToAnAgent::Did(observed("41"))),
+        the_model_said(PRESS),
+        Ok(ToAnAgent::done_without_asking(
+            Done::of_a_press("org.example.Counter", "button", "Increment", false),
+            &said,
+        )),
+        Ok(ToAnAgent::Did(observed("42"))),
+        the_model_said("It now shows 42."),
+    ]);
+    let result = in_counter(&mut door);
+    assert!(matches!(result, WhatHappened::ItWasAnsweredInWords { .. }));
+    let [
+        _,
+        read,
+        _,
+        press,
+        refresh,
+        FromAnAgent::Ask { question, .. },
+    ] = door.asked.as_slice()
+    else {
+        panic!()
+    };
+    assert_eq!(read, &FromAnAgent::read(READ).unwrap());
+    assert_eq!(press, &FromAnAgent::read(PRESS).unwrap());
+    assert_eq!(refresh, read);
+    assert!(question.contains("offered window itself"));
+    assert!(question.contains("42"));
+    assert_eq!(alo_agent::automatic_actions_in(result.after()).count(), 1);
+}
+
+#[test]
+fn never_guess_a_control_when_the_offered_window_is_uncertain() {
+    for case in 0..6 {
+        let mut read = observed("41");
+        let Done::WindowsShowed {
+            windows,
+            not_all_read,
+            application,
+            ..
+        } = &mut read
+        else {
+            panic!()
+        };
+        match case {
+            0 => windows.push(windows.first().unwrap().clone()),
+            1 => windows.first_mut().unwrap().title = "Something else".into(),
+            2 => {
+                windows
+                    .first_mut()
+                    .unwrap()
+                    .things
+                    .first_mut()
+                    .unwrap()
+                    .greyed_out = true
+            }
+            3 => *not_all_read = true,
+            4 => *application = "org.example.Other".into(),
+            _ => {
+                windows
+                    .first_mut()
+                    .unwrap()
+                    .things
+                    .first_mut()
+                    .unwrap()
+                    .name = "Reset".into()
+            }
+        }
+        let mut door = answering(vec![
+            the_model_said(READ),
+            Ok(ToAnAgent::Did(read)),
+            the_model_said(PRESS),
+            the_model_said("I couldn't identify that control."),
+        ]);
+        let _ = in_counter(&mut door);
+        assert_eq!(door.asked.len(), 4);
+        assert!(
+            !door
+                .asked
+                .iter()
+                .any(|q| matches!(q, FromAnAgent::Propose { .. }))
+        );
+    }
+}
+
+#[test]
+fn an_approved_press_is_checked_once_and_revocation_ends_the_turn() {
+    let pending = WhatHappened::AChangeIsWaiting {
+        number: 7,
+        sentence: "Increment".into(),
+        after: vec![],
+        stands_for: None,
+        proposed: PRESS.into(),
+    };
+    let after = pending
+        .going_on_after(&alo_protocol::ToAPerson::Did(Done::of_a_press(
+            "org.example.Counter",
+            "button",
+            "Increment",
+            false,
+        )))
+        .unwrap();
+    let refused = everything_this_machine_says().say(
+        &alo_capability::words::NOTHING_RAN_WOULD_NOT_START.key(),
+        &Filling::nothing(),
+    );
+    let mut door = answering(vec![Ok(ToAnAgent::refused(&refused))]);
+    let result = alo_agent::driving_on(
+        &alo_instructing::TheConversationSoFar::nothing(),
+        alo_instructing::TheWindowOffered::of("Counter", "org.example.Counter").as_ref(),
+        "Increment the counter once",
+        &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+        &WhatItMayReach::not_said(),
+        &mut door,
+        HowFar::THE_ORDINARY,
+        Instructions::SHOWN_TO_A_TURN,
+        &|| false,
+        after,
+    );
+    assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+    assert_eq!(door.asked, [FromAnAgent::read(READ).unwrap()]);
+    assert_eq!(alo_agent::automatic_actions_in(result.after()).count(), 0);
+}
+
+/// Supply the calculator's actual role names. A blank field can also be present.
+fn display(value: &str) -> ToAnAgent {
+    let mut read = observed(value);
+    let Done::WindowsShowed {
+        windows,
+        application,
+        ..
+    } = &mut read
+    else {
+        panic!()
+    };
+    *application = "galculator".into();
+    let w = windows.first_mut().unwrap();
+    w.title = "galculator".into();
+    w.things.last_mut().unwrap().is = "field".into();
+    w.things.last_mut().unwrap().name.clear();
+    let mut button = w.things.remove(0);
+    for ch in "0123456789+-*=".chars() {
+        button.name = ch.to_string();
+        w.things.push(button.clone());
+    }
+    ToAnAgent::Did(read)
+}
+
+/// Run against a controlled sequence of independent window observations.
+fn calculate(task: &str, keys: &str, values: &[&str]) -> (WhatHappened, ADoorThatAnswers) {
+    let mut replies = vec![Ok(display(values.first().unwrap()))];
+    for (ch, value) in keys.chars().zip(values.iter().skip(1)) {
+        let name = ch.to_string();
+        let said = everything_this_machine_says().say(
+            &alo_capability::words::DONE_AT_FULL_ACCESS.key(),
+            &Filling::of("sentence", name.clone()),
+        );
+        replies.push(Ok(ToAnAgent::done_without_asking(
+            Done::of_a_press("galculator", "button", &name, false),
+            &said,
+        )));
+        replies.push(Ok(display(value)));
+    }
+    let mut door = answering(replies);
+    let result = alo_agent::driving_about(
+        &alo_instructing::TheConversationSoFar::nothing(),
+        alo_instructing::TheWindowOffered::of("galculator", "galculator").as_ref(),
+        task,
+        &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+        &WhatItMayReach::not_said(),
+        &mut door,
+        HowFar::THE_ORDINARY,
+        Instructions::SHOWN_TO_A_TURN,
+    );
+    (result, door)
+}
+
+#[test]
+fn a_calculation_needs_real_presses_and_the_displayed_result() {
+    let (result, door) = calculate(
+        "Calculate 12 * 3 in this window.",
+        "12*3=",
+        &["0", "1", "12", "12", "3", "36"],
+    );
+    assert!(matches!(result,WhatHappened::ItWasAnsweredInWords{ref said,..} if said=="12*3=36"));
+    assert_eq!(door.asked.len(), 11);
+    for (step, ch) in door.asked.iter().skip(1).step_by(2).zip("12*3=".chars()) {
+        let FromAnAgent::Propose { verb, given } = step else {
+            panic!()
+        };
+        assert_eq!(verb, "accessible.activate_control");
+        assert_eq!(
+            given.last().unwrap().given(),
+            &alo_capability::Given::text(ch.to_string())
+        );
+    }
+}
+
+#[test]
+fn no_clearing_replay_or_success_when_the_display_disagrees() {
+    for values in [&["9"][..], &["0", "0"], &["0", "7", "7", "2", "0"]] {
+        let (result, door) = calculate("Calculate 7-2", "7-2=", values);
+        assert!(matches!(
+            result,
+            WhatHappened::TheMachineCouldNotBeAsked { .. }
+        ));
+        assert_eq!(door.asked.len(), values.len() * 2 - 1);
+    }
+}

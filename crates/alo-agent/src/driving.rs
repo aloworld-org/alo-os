@@ -284,37 +284,83 @@ fn driving_from(
     instructions: Instructions,
     mut steps: Vec<AStep>,
 ) -> WhatHappened {
+    let calculation =
+        window.and_then(|w| crate::calculator::Calculation::requested(w, request, verbs));
     for _ in 0..how_far.rounds() {
-        let shown = shown_in_progress(
-            instructions,
-            verbs,
-            ATurnInProgress::of(request, &steps, may_reach)
-                .after(earlier)
-                .about(window),
-        );
-        let asked = FromAnAgent::Ask {
-            question: shown,
-            answered: Answered::AsTheNextRequest,
-        };
-        let said = match door.asking(&asked) {
-            Ok(ToAnAgent::Answered { text, .. }) => text,
-            Ok(ToAnAgent::Refused(why)) => {
-                return WhatHappened::ItWasRefused {
-                    said: why.text().to_owned(),
+        if let (Some(target), Some(last)) = (window, steps.last())
+            && let Some(read) = crate::window_controls::refresh(target, last)
+        {
+            match door.asking(&read) {
+                Ok(reply) if crate::window_controls::for_target(target, &reply) => {
+                    steps.push(AStep::of(
+                        &read.written().unwrap_or_default(),
+                        &as_a_step(&reply),
+                    ));
+                }
+                Ok(ToAnAgent::Refused(why)) => {
+                    return WhatHappened::ItWasRefused {
+                        said: why.text().to_owned(),
+                        after: steps,
+                    };
+                }
+                Ok(_) => return WhatHappened::TheMachineCouldNotBeAsked {
+                    why: "the result of a control press could not be checked in the offered window"
+                        .into(),
                     after: steps,
-                };
+                },
+                Err(why) => return could_not_be_asked(why, steps),
             }
-            // We asked a question; an answer about a verb means this machine
-            // answered something we did not ask. Its own fault, in English.
-            Ok(
-                ToAnAgent::Did(_) | ToAnAgent::DoneWithoutAsking { .. } | ToAnAgent::Proposed(_),
-            ) => {
-                return WhatHappened::TheMachineCouldNotBeAsked {
-                    why: "a question was answered with what a verb did".to_owned(),
-                    after: steps,
-                };
+        }
+        let said = if let Some(plan) = &calculation {
+            match plan.next(&steps) {
+                Ok(Some(call)) => call.written().unwrap_or_default(),
+                Ok(None) => {
+                    return WhatHappened::ItWasAnsweredInWords {
+                        said: plan.equation(),
+                        after: steps,
+                    };
+                }
+                Err(why) => {
+                    return WhatHappened::TheMachineCouldNotBeAsked {
+                        why: why.into(),
+                        after: steps,
+                    };
+                }
             }
-            Err(not_answered) => return could_not_be_asked(not_answered, steps),
+        } else {
+            let shown = shown_in_progress(
+                instructions,
+                verbs,
+                ATurnInProgress::of(request, &steps, may_reach)
+                    .after(earlier)
+                    .about(window),
+            );
+            let asked = FromAnAgent::Ask {
+                question: shown,
+                answered: Answered::AsTheNextRequest,
+            };
+            match door.asking(&asked) {
+                Ok(ToAnAgent::Answered { text, .. }) => text,
+                Ok(ToAnAgent::Refused(why)) => {
+                    return WhatHappened::ItWasRefused {
+                        said: why.text().to_owned(),
+                        after: steps,
+                    };
+                }
+                // We asked a question; an answer about a verb means this machine
+                // answered something we did not ask. Its own fault, in English.
+                Ok(
+                    ToAnAgent::Did(_)
+                    | ToAnAgent::DoneWithoutAsking { .. }
+                    | ToAnAgent::Proposed(_),
+                ) => {
+                    return WhatHappened::TheMachineCouldNotBeAsked {
+                        why: "a question was answered with what a verb did".to_owned(),
+                        after: steps,
+                    };
+                }
+                Err(not_answered) => return could_not_be_asked(not_answered, steps),
+            }
         };
 
         // **An answer to the person ends the turn**, in the shape a held reply
@@ -370,6 +416,18 @@ fn driving_from(
             }
         };
 
+        if let Some(target) = window
+            && let Err(reason) = crate::window_controls::check(target, &next, &steps)
+        {
+            if calculation.is_some() {
+                return WhatHappened::TheMachineCouldNotBeAsked {
+                    why: reason.into(),
+                    after: steps,
+                };
+            }
+            steps.push(AStep::of(&said, reason));
+            continue;
+        }
         match next {
             FromAnAgent::Read { .. } => match door.asking(&next) {
                 Ok(answer) => {
