@@ -348,13 +348,13 @@ pub(crate) fn draw(
             ));
         } else {
             ink.push(panel(
-                10,
-                10,
-                WIDTH - 10,
-                height.saturating_sub(20),
+                1,
+                0,
+                WIDTH - 1,
+                height.saturating_sub(18),
                 bg,
                 p.surface,
-                14,
+                0,
             ));
         }
     }
@@ -480,7 +480,6 @@ pub(crate) fn draw(
         let ground = if selected { p.surface } else { p.cool };
         if selected {
             ink.push(panel(18, y, edge - 26, STEP - 4, ground, p.cool, 10));
-            ink.push(panel(22, y + 16, 3, STEP - 36, p.ink, ground, 0));
         }
         let hover = tools.hover == Some(*id);
         let room = if hover { edge - 84 } else { edge - 52 };

@@ -451,3 +451,37 @@ fn confirmation_rechecks_for_a_reply_held_after_the_prompt() {
     assert_eq!(task.held(), Some("still waiting"));
     assert_eq!(task.conversation().each().len(), 2);
 }
+
+#[test]
+fn the_last_line_beside_send_scrolls_a_long_local_draft() {
+    let (_runtime, mut server, which) = a_long_conversation();
+    let at = server
+        .the_task_windows_on_the_plane()
+        .first()
+        .expect("task window")
+        .1;
+    let button = crate::a_press_on_the_one_button::the_one_buttons_place(
+        at,
+        crate::display_scale::DisplayScale::ONE,
+    )
+    .expect("send target");
+    let task = server.tasks_mut().the_mut(which).expect("task");
+    task.alo_says(alo_tasks::conversation::Turn::from_alo("Ready."));
+    task.the_person_is_typing("long line\n".repeat(12));
+    task.draft_scroll_mut().the_frame_measured(216, 108);
+    assert!(crate::task_raster::compact_reply(task));
+    let point = (button.loc.x - 100, button.loc.y + 20).into();
+    assert_eq!(
+        server.a_scroll_over_a_task_window(point, &a_scroll_of(-15.0)),
+        Some(true)
+    );
+    assert!(
+        server
+            .tasks()
+            .the(which)
+            .expect("task")
+            .draft_scroll()
+            .the_view_starts(216, 0)
+            < 216
+    );
+}

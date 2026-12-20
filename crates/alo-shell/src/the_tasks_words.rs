@@ -31,6 +31,8 @@ use crate::task_text::{TheWordsInATaskWindow, WhatWasSaid};
 /// One task window's words, owned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ATasksWords {
+    /// Local conversation with no outstanding actions.
+    compact_reply: bool,
     /// Sidebar rows, only for the open panel.
     chats: Option<crate::task_text::OpenChats>,
     /// Where its window is on this display.
@@ -141,6 +143,7 @@ impl TheTasksWords {
             .filter_map(|(place, (task, at))| {
                 let at = (*at)?;
                 Some(ATasksWords {
+                    compact_reply: crate::task_raster::compact_reply(task),
                     chats: None,
                     at,
                     place,
@@ -333,6 +336,7 @@ impl TheTasksWords {
         nav: &crate::chat_sidebar::Navigation,
         strings: &Strings,
         hover: Option<usize>,
+        wave: i32,
     ) -> Self {
         let heading = strings
             .say(&alo_tasks::words::OPEN_CHATS.key(), &Filling::nothing())
@@ -362,7 +366,12 @@ impl TheTasksWords {
             })
         });
         for one in &mut self.each {
+            one.invitation = strings
+                .say(&alo_tasks::words::ASK_ALO.key(), &Filling::nothing())
+                .into_text();
             one.chats = Some(crate::task_text::OpenChats {
+                compact_reply: one.compact_reply,
+                wave,
                 heading: heading.clone(),
                 tools: if nav.open.is_some_and(|id| id.at() == one.place) {
                     nav.tools(strings, hover)

@@ -1426,3 +1426,65 @@ fn the_draft_grows_to_four_lines_then_scrolls_without_moving_the_toolbar() {
     let multiline = draw("first\nsecond\nthird", scroll);
     assert_eq!(multiline.draft_view, (0, 81));
 }
+
+/// Only the title band supplies upper corners. A long draft grows upwards
+/// without moving the Send target or leaking into the history column.
+#[test]
+fn native_chat_joins_the_band_and_keeps_drafts_clear_of_the_button() {
+    let list = crate::task_text::OpenChats {
+        compact_reply: true,
+        wave: 0,
+        heading: "Open chats".into(),
+        current: 0,
+        rows: Some(vec![(0, "Chat".into(), "Complete".into())]),
+        tools: Default::default(),
+        offset: 0,
+    };
+    let mut fonts = cosmic_text::FontSystem::new();
+    let at = Rectangle::new((60, 104).into(), (1032, 710).into());
+    let scale = crate::display_scale::DisplayScale::ONE;
+    let button =
+        crate::a_press_on_the_one_button::the_one_buttons_place(at, scale).expect("send target");
+    let draft = "What should I bring for the walk back? ".repeat(20);
+    let mut words = the_words(&[]);
+    words.chats = Some(&list);
+    words.status_is = alo_tasks::TheStatus::Complete;
+    words.draft = &draft;
+    let pic = furniture(
+        at,
+        a_look(),
+        0,
+        &words,
+        &[],
+        alo_tasks::TheScroll::at_the_newest(),
+        alo_tasks::TheOneButton::Send,
+        false,
+        &mut fonts,
+        scale,
+    )
+    .expect("chat");
+    assert!(pic.draft_view.0 > 0);
+    for x in [0, at.size.w / 2, at.size.w - 1] {
+        let (x, y) = in_the_raster(&pic, x, 0);
+        assert_eq!(pixel(&pic, x, y - 1)[3], 0);
+        assert_eq!(pixel(&pic, x, y)[3], 255);
+    }
+    let mark = &pic.inked.first().expect("mascot").area;
+    assert!(mark.loc.x > at.loc.x + 200);
+    let text = &pic.inked.get(1).expect("draft").area;
+    assert!(text.loc.x >= mark.loc.x + mark.size.w);
+    assert!(text.loc.x + text.size.w < button.loc.x);
+}
+
+#[test]
+fn the_compact_composer_never_hides_a_paired_destination() {
+    let mut task = alo_tasks::ATask::asked_for(
+        "Draft a checklist",
+        alo_models::InferenceSource::PairedMachine {
+            machine: "Studio".into(),
+        },
+    );
+    task.alo_says(alo_tasks::conversation::Turn::from_alo("Here it is."));
+    assert_eq!(task.its_status(), alo_tasks::TheStatus::Complete);
+    assert!(!super::compact_reply(&task));
+}

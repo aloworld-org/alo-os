@@ -101,6 +101,10 @@ pub const SPEAKER_ALO: Word = Word::saying("tasks.speaker.alo", "alo").noting(
      writes names in another script may transliterate it, and none translates it.",
 );
 
+/// A short prompt inside the Ask alo composer.
+pub const ASK_ALO: Word = Word::saying("tasks.composer.ask", "Ask alo…")
+    .noting("Invitation to type in a chat. Keep alo lowercase.");
+
 /// The invitation in an empty reply field.
 pub const REPLY_TO_ALO: Word = Word::saying(
     "tasks.composer.invitation",
@@ -259,7 +263,7 @@ pub const CHAT_PINNED: Word = Word::saying("tasks.chat.pinned", "Pinned")
 
 /// Every word this crate can say: the task window's, then its card's and
 /// square's in the right-hand panel (`crate::card_words`).
-pub const EVERY_WORD: [Word; 64] = [
+pub const EVERY_WORD: [Word; 65] = [
     CHAT_SEARCH,
     CHAT_ARCHIVED,
     CHAT_CHATS,
@@ -300,6 +304,7 @@ pub const EVERY_WORD: [Word; 64] = [
     STOPPED,
     STOPPING,
     COMPLETE,
+    ASK_ALO,
     REPLY_TO_ALO,
     SPEAKER_YOU,
     SPEAKER_ALO,

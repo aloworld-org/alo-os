@@ -50,6 +50,15 @@ use crate::task_look::TaskPalette;
 use crate::task_text::AStyle;
 use crate::the_approval_card::{self as card, TheCard};
 
+/// A shorter composer is safe only when the reply stays here. Paired
+/// machines, hosted models and outstanding actions retain the full toolbar.
+pub(crate) fn compact_reply(task: &alo_tasks::ATask) -> bool {
+    task.its_status() == alo_tasks::TheStatus::Complete
+        && !task.model().answering().causes_egress()
+        && !task.paused()
+        && task.permissions().asking().is_none()
+}
+
 /// One task window on a display: where it is, and how much it holds.
 ///
 /// **Where it goes is not decided here.** `docs/design/where-a-new-window-opens.md`
@@ -336,6 +345,10 @@ pub(crate) fn furniture(
     // layout that reads them.
     let logical = |pixels: i32| scale.logical(pixels);
     let (wide, tall) = (logical(at.size.w), logical(at.size.h));
+    // Keep approval, error and provider context intact. Only a finished local
+    // conversation uses the single-row composer.
+    let quiet =
+        words.chats.is_some_and(|chat| chat.compact_reply) && !a_cloud && how_many_files == 0;
     let expanded = words.chats.is_some_and(|list| list.rows.is_some());
     let rail = if expanded {
         crate::chat_sidebar::reserved(wide)
@@ -398,7 +411,8 @@ pub(crate) fn furniture(
     } else {
         42
     };
-    let text_width = field_is_wide.saturating_sub(2 * m::INSIDE_THE_FIELD + mark_room);
+    let text_width = field_is_wide
+        .saturating_sub(2 * m::INSIDE_THE_FIELD + mark_room + if quiet { 64 } else { 0 });
     let metrics = AStyle::Body.metrics(measure);
     let mut buffer = cosmic_text::Buffer::new(fonts, metrics);
     let typing = !words.draft.is_empty();
@@ -432,7 +446,14 @@ pub(crate) fn furniture(
     let visible = count.min((available_height / line_height).clamp(1, 4));
     let height = (visible * line_height).max(27);
     let overflow = (count - visible) * line_height;
-    let field_top = controls.from_the_top.saturating_sub(height + 18);
+    let field_top = if quiet {
+        controls
+            .from_the_top
+            .saturating_sub(height.saturating_sub(27) + 8)
+    } else {
+        controls.from_the_top.saturating_sub(height + 18)
+    };
+    let inset = if quiet { 18 } else { 12 };
     rows.conversation.tall =
         field_top.saturating_sub(rows.conversation.from_the_top + m::ABOVE_THE_FIELD);
     let (fx, fy) = inside(m::BESIDE_A_ROW, field_top);
@@ -442,7 +463,7 @@ pub(crate) fn furniture(
     );
     let (text_x, text_y) = inside(
         m::BESIDE_A_ROW + m::INSIDE_THE_FIELD + mark_room,
-        field_top + 12,
+        field_top + inset,
     );
     let draft_ink = if text.is_empty() {
         None
@@ -740,7 +761,7 @@ pub(crate) fn furniture(
     // field's; and the answer the keyboard is on has the navy outline.
     let mut the_answers: Vec<AWell> = Vec::new();
     // A single outline keeps the conversation and reply surfaces distinct.
-    let mut rings = vec![field];
+    let mut rings = if quiet { Vec::new() } else { vec![field] };
     let mut outlines: Vec<Rectangle<i32, Physical>> = Vec::new();
     let mut where_the_answers_are: Option<TheAnswersPlace> = None;
     for ((one, block), the_card) in said.iter().zip(&placed).zip(&the_cards) {
@@ -1027,7 +1048,7 @@ pub(crate) fn furniture(
         .saturating_sub(m::BESIDE_A_ROW + the_pill_is_wide);
     let the_pills_top =
         rows.heading.from_the_top + m::THE_HEADING_IS_TALL.saturating_sub(m::A_STATUS_IS_TALL) / 2;
-    if !words.status.is_empty() {
+    if !quiet && !words.status.is_empty() {
         let (x, y) = inside(the_pills_left, the_pills_top);
         grounds.push(crate::dock_surface::AGround {
             well: AWell {
@@ -1041,6 +1062,20 @@ pub(crate) fn furniture(
         });
     }
 
+    if quiet {
+        for (pad, colour) in [(0, palette.edge), (1, palette.surface)] {
+            grounds.push(crate::dock_surface::AGround {
+                well: AWell {
+                    at: Rectangle::new(
+                        (fx + px(pad), fy + px(pad)).into(),
+                        (px(field_is_wide - 2 * pad), px(height + 37 - 2 * pad)).into(),
+                    ),
+                    corner: 32 - pad,
+                },
+                colour,
+            });
+        }
+    }
     let mut panel = a_panel(
         at,
         palette.surface,
@@ -1068,10 +1103,33 @@ pub(crate) fn furniture(
         the_least: alo_tasks::layout::the_least_height(),
     }))?;
 
+    // The title band supplies both upper corners. Remove the body shadow
+    // above the join and square off the inside corners at every scale.
+    if words.chats.is_some() {
+        let stride = usize::try_from(panel.area.size.w).unwrap_or_default() * 4;
+        for (i, row) in panel.pixels.chunks_exact_mut(stride.max(1)).enumerate() {
+            let y = panel.area.loc.y + i32::try_from(i).unwrap_or_default() - at.loc.y;
+            if y >= px(20) {
+                break;
+            }
+            if y < 0 {
+                row.fill(0);
+                continue;
+            }
+            for (j, pixel) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+                let x = panel.area.loc.x + i32::try_from(j).unwrap_or_default() - at.loc.x;
+                if (0..at.size.w).contains(&x) {
+                    let [r, g, b] = palette.surface;
+                    pixel.copy_from_slice(&[r, g, b, 255]);
+                }
+            }
+        }
+    }
     // **The status's icon**, in its slot at the start of the pill, the
     // artwork's own box centred in it at the display's scale, as the card's
     // ticks are drawn.
-    if let Some((icon, size, ink)) = the_statuss_icon.filter(|_| !words.status.is_empty()) {
+    if let Some((icon, size, ink)) = the_statuss_icon.filter(|_| !quiet && !words.status.is_empty())
+    {
         let shape = match icon {
             AStatusIcon::AlosMark => crate::the_approval_cards_icons::ACardsIcon::TheMark.shape(),
             AStatusIcon::Its(its) => its.shape(),
@@ -1159,7 +1217,9 @@ pub(crate) fn furniture(
                 a_control(controls.permissions, m::A_CONTROL_IS),
             ),
         ] {
-            ink_an_icon(&mut panel, icon, control, scale, palette.ink);
+            if !quiet {
+                ink_an_icon(&mut panel, icon, control, scale, palette.ink);
+            }
         }
         for circle in &the_button {
             ink_an_icon(
@@ -1320,10 +1380,15 @@ pub(crate) fn furniture(
 
     // Share the dock's vector mark. It is decorative here, never a button.
     if mark_room > 0
-        && let Some(pixels) =
-            crate::the_docks_own_icons::greeting(px(32), px(24), palette.surface, palette.ink)
+        && let Some(pixels) = crate::the_docks_own_icons::chat_mark(
+            px(32),
+            px(24),
+            palette.surface,
+            palette.ink,
+            words.chats.map_or(0, |c| c.wave),
+        )
     {
-        let (x, y) = inside(m::BESIDE_A_ROW + m::INSIDE_THE_FIELD, field_top + 12);
+        let (x, y) = inside(m::BESIDE_A_ROW + m::INSIDE_THE_FIELD, field_top + inset);
         inked.push(crate::painted::Inked {
             area: alo_drawing::area::Area::new(
                 (x, y + (px(line_height.max(27)) - px(24)) / 2).into(),
@@ -1467,16 +1532,13 @@ pub(crate) fn furniture(
         }
     };
 
-    // Use the short task label alone when the first message is the title.
-    if repeats_request || (expanded && rail == 0) {
+    // Native conversations are already named in the title bar. Only the
+    // compact switcher replaces the conversation and needs its own heading.
+    if (repeats_request && words.chats.is_none()) || (expanded && rail == 0) {
         write(
-            if rail != 0 {
-                words.kind
-            } else {
-                words
-                    .chats
-                    .map_or(words.kind, |chats| chats.heading.as_str())
-            },
+            words
+                .chats
+                .map_or(words.kind, |chats| chats.heading.as_str()),
             &[],
             AStyle::Label,
             palette.surface,
@@ -1487,7 +1549,7 @@ pub(crate) fn furniture(
             false,
             None,
         );
-    } else {
+    } else if words.chats.is_none() {
         write(
             &title.shown,
             &[],
@@ -1516,22 +1578,23 @@ pub(crate) fn furniture(
             None,
         );
     }
-    // **The status's words, in its pill**: teal while alo is working and only
-    // then, which is the caller's wording and this crate's colour — ADR 0067's
-    // teal marks alo acting — on the pill's own ground, after its icon.
-    write(
-        words.status,
-        &[],
-        AStyle::Label,
-        the_pills_ground,
-        the_statuss_ink,
-        the_pills_left + before_the_words,
-        (the_pills_top, m::A_STATUS_IS_TALL),
-        the_pill_is_wide.saturating_sub(before_the_words + m::INSIDE_A_STATUS),
-        false,
-        None,
-    );
-
+    if !quiet {
+        // **The status's words, in its pill**: teal while alo is working and only
+        // then, which is the caller's wording and this crate's colour — ADR 0067's
+        // teal marks alo acting — on the pill's own ground, after its icon.
+        write(
+            words.status,
+            &[],
+            AStyle::Label,
+            the_pills_ground,
+            the_statuss_ink,
+            the_pills_left + before_the_words,
+            (the_pills_top, m::A_STATUS_IS_TALL),
+            the_pill_is_wide.saturating_sub(before_the_words + m::INSIDE_A_STATUS),
+            false,
+            None,
+        );
+    }
     // Each chip's label, on the chip's own cool ground.
     for (which, label) in words.files.iter().enumerate().take(how_many_files) {
         let along = u32::try_from(which).unwrap_or(0) * (m::A_CHIP_IS_WIDE + m::GAP);
@@ -1553,40 +1616,41 @@ pub(crate) fn furniture(
         );
     }
 
-    // The toolbar stays fixed below the visible draft.
-    write(
-        words.model,
-        &[],
-        AStyle::Label,
-        palette.surface,
-        palette.ink,
-        the_name_starts,
-        (controls.from_the_top, m::A_CONTROL_IS),
-        // Keep the opaque label raster clear of the dropdown arrow.
-        (the_names_width + 2).min(the_names_room),
-        false,
-        None,
-    );
-    // **After the cloud, when there is one** (`549:112`): the icon frame, then
-    // six, then the words, in the room that is left.
-    let the_words_start = if a_cloud {
-        m::THE_DESTINATIONS_ICON + m::BESIDE_THE_DESTINATIONS_ICON
-    } else {
-        0
-    };
-    write(
-        words.destination,
-        &[],
-        AStyle::Destination,
-        palette.surface,
-        palette.ink_quiet,
-        controls.destination + the_words_start,
-        (controls.from_the_top, m::A_CONTROL_IS),
-        m::THE_DESTINATION_IS_WIDE.saturating_sub(the_words_start),
-        false,
-        None,
-    );
-
+    if !quiet {
+        // The toolbar stays fixed below the visible draft.
+        write(
+            words.model,
+            &[],
+            AStyle::Label,
+            palette.surface,
+            palette.ink,
+            the_name_starts,
+            (controls.from_the_top, m::A_CONTROL_IS),
+            // Keep the opaque label raster clear of the dropdown arrow.
+            (the_names_width + 2).min(the_names_room),
+            false,
+            None,
+        );
+        // **After the cloud, when there is one** (`549:112`): the icon frame, then
+        // six, then the words, in the room that is left.
+        let the_words_start = if a_cloud {
+            m::THE_DESTINATIONS_ICON + m::BESIDE_THE_DESTINATIONS_ICON
+        } else {
+            0
+        };
+        write(
+            words.destination,
+            &[],
+            AStyle::Destination,
+            palette.surface,
+            palette.ink_quiet,
+            controls.destination + the_words_start,
+            (controls.from_the_top, m::A_CONTROL_IS),
+            m::THE_DESTINATION_IS_WIDE.saturating_sub(the_words_start),
+            false,
+            None,
+        );
+    }
     for (((((one, block), the_card), rows_shown), its_lines), heights) in said
         .iter()
         .zip(&placed)
@@ -1886,20 +1950,21 @@ pub(crate) fn furniture(
         }
     }
 
-    // *Permissions and model choices apply to this task.*
-    write(
-        words.scope_note,
-        &[],
-        AStyle::SmallLabel,
-        palette.surface,
-        palette.ink_quiet,
-        m::BESIDE_A_ROW,
-        (rows.scope_note.from_the_top, m::THE_SCOPE_NOTE_IS_TALL),
-        rows.scope_note.wide.saturating_sub(m::BESIDE_A_ROW * 2),
-        false,
-        None,
-    );
-
+    if !quiet {
+        // *Permissions and model choices apply to this task.*
+        write(
+            words.scope_note,
+            &[],
+            AStyle::SmallLabel,
+            palette.surface,
+            palette.ink_quiet,
+            m::BESIDE_A_ROW,
+            (rows.scope_note.from_the_top, m::THE_SCOPE_NOTE_IS_TALL),
+            rows.scope_note.wide.saturating_sub(m::BESIDE_A_ROW * 2),
+            false,
+            None,
+        );
+    }
     if let Some(list) = words.chats {
         crate::chat_sidebar::draw(list, at, look, scale, fonts, &mut inked);
     }

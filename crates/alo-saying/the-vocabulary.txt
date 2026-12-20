@@ -2360,6 +2360,7 @@ tasks.chat.rename	Rename
 tasks.chat.restore	Unarchive
 tasks.chat.search	Search
 tasks.chat.unpin	Unpin
+tasks.composer.ask	Ask alo…
 tasks.composer.invitation	Reply to alo or change the direction…
 tasks.control.allowed	Allowed once
 tasks.control.controls	F5 Edit last request · F6 Pause or resume approvals and replies · F7 Details · F8 Stop

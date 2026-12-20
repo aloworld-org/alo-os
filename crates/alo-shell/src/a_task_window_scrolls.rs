@@ -80,8 +80,14 @@ impl crate::Server {
                 crate::a_press_on_the_one_button::the_one_buttons_place(window, scale)
             {
                 let inset = scale.px(alo_tasks::measures::BESIDE_A_ROW);
-                let top = button.loc.y - scale.px(height + 12);
-                if (top..button.loc.y).contains(&point.y)
+                // In the compact layout the final line sits beside Send.
+                let draft = if crate::task_raster::compact_reply(self.tasks().the(which)?) {
+                    button.loc.y - scale.px(height.saturating_sub(27) + 8)
+                        ..button.loc.y + button.size.h
+                } else {
+                    button.loc.y - scale.px(height + 12)..button.loc.y
+                };
+                if draft.contains(&point.y)
                     && (window.loc.x + inset..window.loc.x + window.size.w - inset)
                         .contains(&point.x)
                 {

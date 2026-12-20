@@ -422,6 +422,10 @@ mod tests;
 /// Presentation data for open conversations in the current Place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenChats {
+    /// Whether this finished, local chat can use the compact reply layout.
+    pub(crate) compact_reply: bool,
+    /// Hand angle in the composer's greeting.
+    pub(crate) wave: i32,
     /// Localized title of the switcher.
     pub(crate) heading: String,
     /// Window whose controls these are.
