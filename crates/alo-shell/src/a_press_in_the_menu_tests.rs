@@ -29,11 +29,11 @@ fn window_actions(edge: &crate::window_edge::WindowEdge) -> Option<Rectangle<i32
 fn a_press_on_a_choice_chooses_it() {
     let (edge, menu) = notes();
     assert_eq!(
-        where_it_landed(&menu, window_actions(&edge), Point::from((900, 400))),
+        where_it_landed(&menu, window_actions(&edge), Point::from((940, 370))),
         ThePress::Chose(WhatARowDoes::Left)
     );
     assert_eq!(
-        where_it_landed(&menu, window_actions(&edge), Point::from((1000, 510))),
+        where_it_landed(&menu, window_actions(&edge), Point::from((1000, 444))),
         ThePress::Chose(WhatARowDoes::FullScreen)
     );
 }

@@ -171,3 +171,15 @@ fn a_new_window_opens_beside_alos_terminal() {
     );
     assert_eq!((at.x, at.y), (48 + 560 + 16, 116));
 }
+
+#[test]
+fn only_regular_windows_grow_and_client_limits_win() {
+    let offer = |size: (i32, i32), limit: (i32, i32)| {
+        super::opening_size(size.into(), (1440, 960).into(), limit.into())
+    };
+    assert_eq!(offer((640, 480), (0, 0)), (1080, 720).into());
+    assert_eq!(offer((351, 351), (0, 0)), (351, 351).into());
+    assert_eq!(offer((640, 480), (800, 600)), (800, 600).into());
+    assert_eq!(offer((640, 480), (640, 0)), (640, 480).into());
+    assert_eq!(offer((1280, 800), (0, 0)), (1280, 800).into());
+}
