@@ -388,6 +388,7 @@ fn a_task_window_over_everything(
         at: smithay::utils::Rectangle::new((0, 0).into(), (width, height).into()),
         how_many_files: 0,
         words: crate::task_text::TheWordsInATaskWindow {
+            chats: None,
             title: "write a 700 word story about a lighthouse keeper",
             kind: "alo task",
             status: "alo is working",

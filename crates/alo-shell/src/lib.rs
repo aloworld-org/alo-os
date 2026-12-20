@@ -311,6 +311,7 @@ mod display_resources;
 use alo_drawing::display_scale;
 /// A turn paused for an application, and told what the person answered.
 mod a_paused_turn_is_told;
+mod chat_sidebar;
 mod division_raster;
 /// The Dock's own surface: a rounded panel with a hairline and a shadow,
 /// rasterised with alpha because neither is a rectangle.

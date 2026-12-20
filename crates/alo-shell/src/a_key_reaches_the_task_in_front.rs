@@ -100,10 +100,21 @@ impl Server {
         daemon: Option<crate::an_answer_goes_off_the_frame::TheirDaemon>,
         strings: &alo_strings::Strings,
     ) {
+        // A key must never submit a draft or answer a hidden question.
+        if self.compact_list_visible(which) {
+            if typed != ComposerKey::Nothing || answering != ApprovalKey::Nothing {
+                self.tasks_mut().chats.open = None;
+            }
+            return;
+        }
         // **The question about closing comes first** while it is asked: it is
         // the newest thing on the screen, and Escape there is *Cancel* rather
         // than letting go (ADR 0139).
         if self.a_key_on_the_closing_question(which, answering) {
+            return;
+        }
+        if typed == ComposerKey::Clear && self.tasks().chats.open == Some(which) {
+            self.tasks_mut().chats.open = None;
             return;
         }
         let the_question_is_here = self

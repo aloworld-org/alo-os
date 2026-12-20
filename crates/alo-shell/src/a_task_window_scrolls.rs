@@ -63,6 +63,9 @@ impl crate::Server {
     ) -> Option<bool> {
         let which = self.the_task_window_under(at)?;
         let back = how_far_back(frame);
+        if let Some(moved) = self.chat_panel_scroll(at, back) {
+            return Some(moved);
+        }
         if let Some(height) = self.tasks().the(which)?.draft_scroll().overflowing_view() {
             let point = self.the_plane_point_under(at);
             let scale = crate::display_scale::DisplayScale::of_per_cent(

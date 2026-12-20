@@ -71,6 +71,8 @@ pub struct TheTasks {
     /// windows, and a window that moves under a hand is one somebody closes by
     /// accident.
     open: Vec<ATask>,
+    /// Transient navigation, independent of task identities and grants.
+    pub(crate) chats: crate::chat_sidebar::Navigation,
     /// Where each task's window is, in the same order.
     ///
     /// **Placed once and then kept**, which is the design's own requirement:
@@ -153,6 +155,7 @@ impl TheTasks {
     /// of the shipped surface, which only draws*. So the binary that read the
     /// setting makes the task and this holds it.
     pub fn and_now_this_one(&mut self, task: ATask) -> WhichTask {
+        self.chats = Default::default();
         self.open.push(task);
         self.placed.push(ItsWindow::NowhereYet);
         debug_assert_eq!(self.open.len(), self.placed.len());
@@ -178,6 +181,7 @@ impl TheTasks {
     pub(crate) fn closed(&mut self, which: WhichTask) -> bool {
         match self.placed.get_mut(which.at()) {
             Some(window) if *window != ItsWindow::Closed => {
+                self.chats.forget(which);
                 *window = ItsWindow::Closed;
                 true
             }
@@ -197,6 +201,7 @@ impl TheTasks {
         let ItsWindow::At(at, place) = *window else {
             return None;
         };
+        self.chats.forget(which);
         *window = ItsWindow::PutAside(at, place);
         Some(place)
     }
@@ -240,23 +245,30 @@ impl TheTasks {
         matches!(self.placed.get(which.at()), Some(ItsWindow::PutAside(..)))
     }
 
-    /// Every window on the screen and the task it is, oldest first — the
+    /// Every window on the screen and the task it is, back to front — the
     /// order they are drawn in, so the last is in front.
     #[must_use]
     pub fn each_open_window(&self) -> Vec<(WhichTask, Rectangle<i32, Physical>)> {
-        self.placed
+        let mut windows: Vec<_> = self
+            .placed
             .iter()
             .enumerate()
             .filter_map(|(at, window)| window.on_the_screen().map(|on| (WhichTask(at), on)))
-            .collect()
+            .collect();
+        if let Some(front) = self.chats.raised {
+            windows.sort_by_key(|(id, _)| *id == front);
+        }
+        windows
     }
 
     /// The open window drawn in front of every other task window, if any is
-    /// open: **the last opened**, because windows are drawn in the order they
-    /// were opened and never reordered. One asked for and not yet placed counts,
+    /// open. The selected chat takes precedence over opening order. One asked for and not yet placed counts,
     /// since the next frame places it and draws it last.
     #[must_use]
     pub fn the_one_in_front(&self) -> Option<WhichTask> {
+        if let Some(front) = self.chats.raised {
+            return Some(front);
+        }
         self.placed
             .iter()
             .rposition(|window| matches!(window, ItsWindow::NowhereYet | ItsWindow::At(..)))
@@ -283,21 +295,16 @@ impl TheTasks {
 
     /// The task window under this point on the screen, if one is.
     ///
-    /// **The last opened answers first**, because it is drawn last and so is
+    /// The selected chat answers first, because it is drawn last and so is
     /// in front: a press where two windows overlap belongs to the one a person
     /// can see. A window nothing has placed is not under anything.
     #[must_use]
     pub fn the_one_under(&self, point: Point<i32, Physical>) -> Option<WhichTask> {
-        self.placed
-            .iter()
-            .enumerate()
+        self.each_open_window()
+            .into_iter()
             .rev()
-            .find_map(|(at, placed)| {
-                placed
-                    .on_the_screen()
-                    .filter(|window| window.contains(point))
-                    .map(|_| WhichTask(at))
-            })
+            .find(|(_, window)| window.contains(point))
+            .map(|(which, _)| which)
     }
 
     /// Put the window of every task that has nowhere to be, on a display drawn

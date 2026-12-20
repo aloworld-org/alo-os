@@ -28,6 +28,7 @@ const fn said(whose: WhoseBlock, words: &'static str) -> WhatWasSaid<'static> {
 /// Leave all furniture text empty to isolate the conversation.
 fn drawn(wide: i32, said: &[WhatWasSaid<'_>], scale: DisplayScale) -> Vec<Inked> {
     let words = TheWordsInATaskWindow {
+        chats: None,
         title: "",
         kind: "",
         status: "",

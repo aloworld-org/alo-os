@@ -46,6 +46,7 @@ fn a_card_scrolled(
         at: smithay::utils::Rectangle::new((140, 8).into(), (1000, 704).into()),
         how_many_files: 0,
         words: crate::task_text::TheWordsInATaskWindow {
+            chats: None,
             title: "write hello in VSCodium",
             kind: "alo task",
             status: "Waiting for your permission",

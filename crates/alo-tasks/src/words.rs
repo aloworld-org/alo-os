@@ -201,9 +201,14 @@ pub const CONFIRMED_ACTIONS: Word = Word::saying(
 )
 .noting("The count of actions for which the daemon returned a successful result.");
 
+/// Heading for the task switcher on this desktop.
+pub const OPEN_CHATS: Word = Word::saying("tasks.window.open-chats", "Open chats")
+    .noting("A list of currently open conversations on this workspace.");
+
 /// Every word this crate can say: the task window's, then its card's and
 /// square's in the right-hand panel (`crate::card_words`).
-pub const EVERY_WORD: [Word; 46] = [
+pub const EVERY_WORD: [Word; 47] = [
+    OPEN_CHATS,
     AUTOMATIC,
     REPORTED_SUCCESS,
     ACTION_FAILED,

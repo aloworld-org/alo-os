@@ -31,6 +31,8 @@ use crate::task_text::{TheWordsInATaskWindow, WhatWasSaid};
 /// One task window's words, owned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ATasksWords {
+    /// Sidebar rows, only for the open panel.
+    chats: Option<crate::task_text::OpenChats>,
     /// Where its window is on this display.
     at: Rectangle<i32, Physical>,
     /// Its place in the list of tasks.
@@ -139,6 +141,7 @@ impl TheTasksWords {
             .filter_map(|(place, (task, at))| {
                 let at = (*at)?;
                 Some(ATasksWords {
+                    chats: None,
                     at,
                     place,
                     scroll: task.scroll(),
@@ -323,6 +326,43 @@ impl TheTasksWords {
         self
     }
 
+    /// Only placed tasks on this Place enter the switcher. Keep the task
+    /// numbers stable even when a selection changes the drawing order.
+    pub(crate) fn with_chats(
+        mut self,
+        nav: &crate::chat_sidebar::Navigation,
+        strings: &Strings,
+    ) -> Self {
+        let heading = strings
+            .say(&alo_tasks::words::OPEN_CHATS.key(), &Filling::nothing())
+            .into_text();
+        let mut rows = nav.open.and_then(|id| {
+            self.each.iter().any(|one| one.place == id.at()).then(|| {
+                self.each
+                    .iter()
+                    .rev()
+                    .map(|one| (one.place, one.title.clone(), one.status.clone()))
+                    .collect()
+            })
+        });
+        for one in &mut self.each {
+            one.chats = Some(crate::task_text::OpenChats {
+                heading: heading.clone(),
+                current: one.place,
+                offset: nav.offset,
+                rows: if nav.open.is_some_and(|id| id.at() == one.place) {
+                    rows.take()
+                } else {
+                    None
+                },
+            });
+        }
+        if let Some(front) = nav.raised {
+            self.each.sort_by_key(|one| one.place == front.at());
+        }
+        self
+    }
+
     /// The task windows a frame draws, borrowing these words.
     pub(crate) fn as_displayed(&self) -> Vec<ATaskOnTheDisplay<'_>> {
         self.each
@@ -335,6 +375,7 @@ impl TheTasksWords {
                 a_provider_answers: one.a_provider_answers,
                 how_many_files: one.files.len(),
                 words: TheWordsInATaskWindow {
+                    chats: one.chats.as_ref(),
                     title: &one.title,
                     kind: &one.kind,
                     status: &one.status,

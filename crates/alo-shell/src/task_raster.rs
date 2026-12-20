@@ -336,7 +336,13 @@ pub(crate) fn furniture(
     // layout that reads them.
     let logical = |pixels: i32| scale.logical(pixels);
     let (wide, tall) = (logical(at.size.w), logical(at.size.h));
-    let mut rows = TheRows::of(wide, tall).map_err(NoTaskPicture::TooSmall)?;
+    let expanded = words.chats.is_some_and(|list| list.rows.is_some());
+    let rail = if expanded {
+        crate::chat_sidebar::reserved(wide)
+    } else {
+        0
+    };
+    let mut rows = TheRows::of(wide - rail, tall).map_err(NoTaskPicture::TooSmall)?;
     // The title band already names a request. Keep distinct custom headings.
     let repeats_request = said.first().is_some_and(|first| {
         first.whose == alo_tasks::WhoseBlock::ThePersons && first.words == words.title
@@ -352,7 +358,7 @@ pub(crate) fn furniture(
     // one border in on each side.
     let inside = |x: u32, y: u32| {
         (
-            at.loc.x + px(m::BORDER) + px(x),
+            at.loc.x + px(m::BORDER) + px(rail) + px(x),
             at.loc.y + px(m::BORDER) + px(y),
         )
     };
@@ -1337,7 +1343,12 @@ pub(crate) fn furniture(
     // face it is drawn in, and to the room this display's window actually has.
     // The whole request is never lost: it is the first thing in the
     // conversation, drawn in full.
-    let identity_is_wide = the_pills_left.saturating_sub(m::BESIDE_A_ROW + m::GAP);
+    let heading_left = if words.chats.is_some() && rail == 0 {
+        68
+    } else {
+        m::BESIDE_A_ROW
+    };
+    let identity_is_wide = the_pills_left.saturating_sub(heading_left + m::GAP);
     let the_titles_room = THE_IDENTITY_IS_WIDE.min(identity_is_wide);
     let one_line = words.title.split_whitespace().collect::<Vec<_>>().join(" ");
     // One short of the room, so the line the writer shapes at the full room
@@ -1457,14 +1468,20 @@ pub(crate) fn furniture(
     };
 
     // Use the short task label alone when the first message is the title.
-    if repeats_request {
+    if repeats_request || (expanded && rail == 0) {
         write(
-            words.kind,
+            if rail != 0 {
+                words.kind
+            } else {
+                words
+                    .chats
+                    .map_or(words.kind, |chats| chats.heading.as_str())
+            },
             &[],
             AStyle::Label,
             palette.surface,
             palette.ink_quiet,
-            m::BESIDE_A_ROW,
+            heading_left,
             (the_pills_top, m::A_STATUS_IS_TALL),
             the_titles_room,
             false,
@@ -1477,7 +1494,7 @@ pub(crate) fn furniture(
             AStyle::Heading,
             palette.surface,
             palette.ink,
-            m::BESIDE_A_ROW,
+            heading_left,
             (rows.heading.from_the_top + IDENTITY_STARTS, TITLE_IS_TALL),
             the_titles_room,
             false,
@@ -1489,7 +1506,7 @@ pub(crate) fn furniture(
             AStyle::SmallLabel,
             palette.surface,
             palette.ink_secondary,
-            m::BESIDE_A_ROW,
+            heading_left,
             (
                 rows.heading.from_the_top + IDENTITY_STARTS + TITLE_IS_TALL + BETWEEN_THEM,
                 THE_KIND_IS_TALL,
@@ -1883,6 +1900,9 @@ pub(crate) fn furniture(
         None,
     );
 
+    if let Some(list) = words.chats {
+        crate::chat_sidebar::draw(list, at, look, scale, fonts, &mut inked);
+    }
     Ok(TaskPicture {
         draft_view: (overflow, height),
         panel,

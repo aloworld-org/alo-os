@@ -49,6 +49,7 @@ fn what_was_said() -> Vec<WhatWasSaid<'static>> {
 fn a_task_window_draws_the_pixels_it_drew_before() {
     let files = vec!["Launch brief.pdf".to_owned(), "Product notes.md".to_owned()];
     let words = TheWordsInATaskWindow {
+        chats: None,
         title: "Prepare the launch presentation",
         kind: "alo task \u{b7} Work",
         status: "alo is working",

@@ -140,6 +140,8 @@ impl AStyle {
 /// `alo-saying`'s, said by the caller that holds the `Strings`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TheWordsInATaskWindow<'a> {
+    /// Optional switcher supplied by the running desktop.
+    pub chats: Option<&'a OpenChats>,
     /// What the person asked for, which names the task.
     pub title: &'a str,
     /// What kind of task it is — *alo task · Work*.
@@ -416,3 +418,16 @@ pub(crate) fn how_tall(
 #[cfg(test)]
 #[path = "task_text_tests.rs"]
 mod tests;
+
+/// Presentation data for open conversations in the current Place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OpenChats {
+    /// Localized title of the switcher.
+    pub(crate) heading: String,
+    /// Window whose controls these are.
+    pub(crate) current: usize,
+    /// When expanded, task numbers, titles and status labels in display order.
+    pub(crate) rows: Option<Vec<(usize, String, String)>>,
+    /// First row requested by wheel scrolling.
+    pub(crate) offset: usize,
+}

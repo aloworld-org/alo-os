@@ -67,6 +67,7 @@ fn drawn(
         .say(&status.word().key(), &alo_strings::Filling::nothing())
         .into_text();
     let words = TheWordsInATaskWindow {
+        chats: None,
         title: "",
         kind: "",
         status: &said,

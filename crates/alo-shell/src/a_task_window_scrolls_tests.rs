@@ -208,3 +208,95 @@ fn a_long_draft_scrolls_independently_and_typing_returns_to_the_end() {
     assert_eq!(task.draft_scroll().the_view_starts(216, 0), 216);
     assert_eq!(task.conversation().each().len(), 1);
 }
+
+#[test]
+fn the_chat_panel_switches_overlapping_windows_without_moving_drafts() {
+    let (_runtime, mut server, first) = a_long_conversation();
+    let at = server
+        .the_task_windows_on_the_plane()
+        .first()
+        .expect("window")
+        .1;
+    server
+        .tasks_mut()
+        .the_mut(first)
+        .expect("first")
+        .the_person_is_typing("unsent");
+    let second = server
+        .tasks_mut()
+        .and_now_this_one(ATask::asked_for("second", InferenceSource::ThisMachine));
+    server.tasks_mut().put_whatever_has_nowhere_to_be(
+        smithay::utils::Rectangle::new((0, 0).into(), (1280, 800).into()),
+        alo_strings::Direction::LeftToRight,
+        &[],
+        100,
+    );
+    assert!(server.tasks_mut().the_window_is_now(second, at));
+    let point = |y| (at.loc.x + 46, at.loc.y + y).into();
+    assert!(server.chat_panel_press(point(38)));
+    assert_eq!(server.tasks().chats.open, Some(second));
+    assert!(server.chat_panel_press(point(150)));
+    assert_eq!(server.the_task_window_under(point(38)), Some(first));
+    assert_eq!(server.the_task_with_the_keyboard, Some(first));
+    assert_eq!(
+        server.tasks().the(first).expect("first").the_draft(),
+        "unsent"
+    );
+    assert_eq!(server.tasks().the(second).expect("second").the_draft(), "");
+    assert!(server.chat_panel_press(point(38)));
+    assert_eq!(server.tasks().chats.open, None);
+    assert!(server.tasks_mut().closed(first));
+    assert_eq!(server.the_task_window_under(point(38)), Some(second));
+}
+
+#[test]
+fn compact_chat_list_scrolls_and_closes_on_selection() {
+    let (_runtime, mut server, first) = a_long_conversation();
+    let mut at = server
+        .the_task_windows_on_the_plane()
+        .first()
+        .expect("window")
+        .1;
+    at.size.w = 720;
+    at.size.h = 620;
+    assert!(server.tasks_mut().the_window_is_now(first, at));
+    for _ in 0..8 {
+        let id = server
+            .tasks_mut()
+            .and_now_this_one(ATask::asked_for("another", InferenceSource::ThisMachine));
+        server.tasks_mut().put_whatever_has_nowhere_to_be(
+            smithay::utils::Rectangle::new((0, 0).into(), (1280, 800).into()),
+            alo_strings::Direction::LeftToRight,
+            &[],
+            100,
+        );
+        assert!(server.tasks_mut().the_window_is_now(id, at));
+    }
+    let point = |x, y| (at.loc.x + x, at.loc.y + y).into();
+    assert!(server.chat_panel_press(point(46, 38)));
+    let owner = server.tasks().chats.open.expect("open panel");
+    server
+        .tasks_mut()
+        .the_mut(owner)
+        .expect("chat")
+        .the_person_is_typing("keep this");
+    server.a_key_reached_the_task(
+        owner,
+        crate::composer_keys::ComposerKey::Ask,
+        crate::approval_keys::ApprovalKey::Choose,
+        None,
+        &crate::a_key_reaches_the_task_in_front::tests::in_english(),
+    );
+    assert_eq!(server.tasks().chats.open, None);
+    assert_eq!(
+        server.tasks().the(owner).expect("chat").the_draft(),
+        "keep this"
+    );
+    assert!(server.chat_panel_press(point(46, 38)));
+    let last = point(430, 550);
+    assert_eq!(server.chat_panel_scroll(last, -1), Some(true));
+    assert_eq!(server.chat_panel_scroll(last, -1), Some(false));
+    assert!(server.chat_panel_press(last));
+    assert_eq!(server.tasks().chats.open, None);
+    assert_eq!(server.the_task_with_the_keyboard, Some(first));
+}

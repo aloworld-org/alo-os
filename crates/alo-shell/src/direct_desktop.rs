@@ -2189,6 +2189,7 @@ impl LoopInput for TheDesktopLane<'_> {
             self.strings,
             server.the_change_waiting.selected(),
         )
+        .with_chats(&server.tasks().chats, self.strings)
         .with_the_closing_question(server.closing_asked, self.strings)
         .with_what_the_change_does(server.the_change_waiting.does())
         .with_the_text_alo_will_type(
