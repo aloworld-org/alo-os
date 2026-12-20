@@ -7,6 +7,11 @@ use crate::task_text::{AStyle, OpenChats};
 use crate::the_tasks_a_person_opened::WhichTask;
 use smithay::utils::{Physical, Point, Rectangle};
 
+#[path = "chat_actions.rs"]
+mod actions;
+use actions::{ITEM, MENU_TOP, Mode};
+pub(crate) use actions::{Tools, short_title};
+
 /// Preferred reserved width. In narrow windows the drawer replaces the chat.
 const WIDTH: u32 = 216;
 /// First chat starts under the heading.
@@ -17,6 +22,14 @@ const STEP: u32 = 64;
 /// Current navigation, separate from the task list and its identifiers.
 #[derive(Debug, Default)]
 pub(crate) struct Navigation {
+    /// Custom names and organisation last for the lifetime of the task.
+    pub(crate) meta: std::collections::BTreeMap<usize, actions::Meta>,
+    /// Current drawer interaction.
+    mode: Mode,
+    /// Show archived chats only.
+    archive: bool,
+    /// Last primary title press for double-click rename.
+    last: Option<(WhichTask, u32)>,
     /// The window displaying the list.
     pub(crate) open: Option<WhichTask>,
     /// First row, in newest-first order.
@@ -28,6 +41,10 @@ pub(crate) struct Navigation {
 impl Navigation {
     /// Release references when a window leaves the canvas.
     pub(crate) fn forget(&mut self, which: WhichTask) {
+        if self.open == Some(which) || self.mode.target() == Some(which) {
+            self.mode = Mode::List;
+            self.last = None;
+        }
         if self.open == Some(which) {
             self.open = None;
         }
@@ -59,6 +76,8 @@ struct Hit {
     x: u32,
     /// Distance from the top of the window.
     y: u32,
+    /// Right edge of the visible list.
+    edge: u32,
     /// How many chats fit.
     count: usize,
     /// A compact list replaces the conversation until selection.
@@ -95,6 +114,11 @@ impl crate::Server {
             owner,
             x: scale.logical(local.x),
             y: scale.logical(local.y),
+            edge: if reserved(scale.logical(window.size.w)) == 0 {
+                scale.logical(window.size.w).saturating_sub(10)
+            } else {
+                WIDTH
+            },
             count: capacity(scale.logical(window.size.h)),
             compact: reserved(scale.logical(window.size.w)) == 0,
         })
@@ -102,43 +126,127 @@ impl crate::Server {
 
     /// The drawing takes these same placed tasks, newest first.
     fn chat_ids(&self) -> Vec<WhichTask> {
-        self.tasks()
+        let nav = &self.tasks().chats;
+        let mut ids: Vec<_> = self
+            .tasks()
             .each_open_window_on(self.the_place_now())
             .into_iter()
             .rev()
             .map(|(id, _)| id)
-            .collect()
+            .filter(|id| {
+                self.tasks().the(*id).is_some_and(|t| {
+                    nav.visible(
+                        id.at(),
+                        t.conversation().the_request().map_or("", |r| r.said()),
+                    )
+                })
+            })
+            .collect();
+        ids.sort_by_key(|id| !nav.pinned(id.at()));
+        ids
     }
 
-    /// A press in the sidebar cannot activate a control underneath.
+    /// The row at the current scroll offset.
+    fn chat_at(&self, hit: &Hit) -> Option<WhichTask> {
+        let row = usize::try_from(hit.y.checked_sub(TOP)? / STEP).ok()?;
+        if row >= hit.count {
+            return None;
+        }
+        let ids = self.chat_ids();
+        let start = self
+            .tasks()
+            .chats
+            .offset
+            .min(ids.len().saturating_sub(hit.count));
+        ids.get(start + row).copied()
+    }
+
+    /// Hover exposes the row's action button without a permanent column.
+    pub(crate) fn hovered_chat(&self) -> Option<usize> {
+        let owner = self.tasks().chats.open?;
+        let p = self.where_the_pointer_is_in_logical_pixels()?;
+        let hit = self.chat_hit((p.x, p.y).into())?;
+        if hit.owner != owner || hit.x >= hit.edge {
+            return None;
+        }
+        Some(self.chat_at(&hit)?.at())
+    }
+
+    /// Primary press without multi-click timing in layout tests.
+    #[cfg(test)]
     pub(crate) fn chat_panel_press(&mut self, point: Point<i32, Physical>) -> bool {
+        self.chat_click(point, 0x110, 0)
+    }
+
+    /// Sidebar controls consume their own press, including compact overlays.
+    pub(crate) fn chat_click(
+        &mut self,
+        point: Point<i32, Physical>,
+        button: u32,
+        time: u32,
+    ) -> bool {
         let Some(hit) = self.chat_hit(point) else {
             return false;
         };
-        let expanded = self.tasks().chats.open == Some(hit.owner);
+        let nav = &self.tasks().chats;
+        let expanded = nav.open == Some(hit.owner);
+        let header = (14..62).contains(&hit.y) && (12..WIDTH).contains(&hit.x);
+        let inside = expanded && (hit.x < WIDTH || (hit.compact && hit.y >= TOP));
+        if !inside && !header {
+            if expanded && nav.mode != Mode::List {
+                self.tasks_mut().chats.mode = Mode::List;
+                return true;
+            }
+            return false;
+        }
+        let primary = button == 0x110;
         let mut target = hit.owner;
-        if (14..62).contains(&hit.y) && (12..WIDTH).contains(&hit.x) {
+        if header && primary {
             let nav = &mut self.tasks_mut().chats;
-            nav.open = (!expanded).then_some(hit.owner);
+            let searching = matches!(nav.mode, Mode::Search(_));
+            nav.mode = Mode::List;
+            nav.last = None;
             nav.offset = 0;
-        } else if expanded && (hit.x < WIDTH || (hit.compact && hit.y >= TOP)) {
-            let ids = self.chat_ids();
-            let start = self
-                .tasks()
-                .chats
-                .offset
-                .min(ids.len().saturating_sub(hit.count));
-            if let Some(relative) = hit.y.checked_sub(TOP) {
-                let row = usize::try_from(relative / STEP).unwrap_or(usize::MAX);
-                if row < hit.count
-                    && let Some(id) = ids.get(start + row)
-                {
-                    target = *id;
-                    self.tasks_mut().chats.open = (!hit.compact).then_some(target);
+            if !expanded || hit.x < 62 {
+                nav.open = (!expanded).then_some(hit.owner);
+                nav.archive = false;
+            } else if hit.x >= 130 && !searching {
+                nav.archive = !nav.archive;
+            } else if !searching {
+                nav.mode = Mode::Search(String::new());
+            }
+        } else if inside {
+            if matches!(nav.mode, Mode::Menu(_) | Mode::Confirm(_) | Mode::Busy(_)) {
+                if primary && hit.x >= 18 && hit.x < hit.edge.saturating_sub(8) {
+                    self.chat_option(hit.y);
+                }
+                return true;
+            }
+            if matches!(nav.mode, Mode::Rename(..)) {
+                self.tasks_mut().chats.mode = Mode::List;
+                return true;
+            }
+            if let Some(id) = self.chat_at(&hit) {
+                let double = primary
+                    && time != 0
+                    && nav
+                        .last
+                        .is_some_and(|(prev, then)| prev == id && time.wrapping_sub(then) < 400);
+                if button == 0x111 || (primary && hit.x >= hit.edge.saturating_sub(46)) || double {
+                    let nav = &mut self.tasks_mut().chats;
+                    nav.mode = Mode::Menu(id);
+                    nav.last = None;
+                    if double {
+                        self.chat_option(MENU_TOP);
+                    }
+                } else if primary {
+                    target = id;
+                    let nav = &mut self.tasks_mut().chats;
+                    nav.last = Some((id, time));
+                    nav.mode = Mode::List;
+                    nav.open = (!hit.compact).then_some(target);
                 }
             }
-        } else {
-            return false;
         }
         self.tasks_mut().chats.raised = Some(target);
         self.the_composer.it_gave_the_keyboard_up();
@@ -159,6 +267,9 @@ impl crate::Server {
             || (hit.x >= WIDTH && !(hit.compact && hit.y >= TOP))
         {
             return None;
+        }
+        if self.tasks().chats.mode.target().is_some() {
+            return Some(false);
         }
         let last = self.chat_ids().len().saturating_sub(hit.count);
         let nav = &mut self.tasks_mut().chats;
@@ -280,11 +391,89 @@ pub(crate) fn draw(
         let (x, y) = origin(x, y);
         shaped.placed(x, y, y + px(30))
     };
-    if !compact {
-        ink.extend(label(&list.heading, AStyle::Label, 64, 28, 144, bg, p.ink));
+    let tools = &list.tools;
+    if compact {
+        ink.push(panel(59, 15, WIDTH - 59, 48, bg, bg, 0));
+    }
+    if let Mode::Search(query) = &tools.mode {
+        let text = if query.is_empty() {
+            format!("{}… │", tools.search)
+        } else {
+            format!("{query}│")
+        };
+        ink.extend(label(&text, AStyle::SmallLabel, 63, 29, 143, bg, p.ink));
+    } else {
+        ink.extend(label(
+            &tools.search,
+            AStyle::SmallLabel,
+            64,
+            29,
+            63,
+            bg,
+            p.ink,
+        ));
+        ink.extend(label(
+            &tools.toggle,
+            AStyle::SmallLabel,
+            133,
+            29,
+            78,
+            bg,
+            p.ink_quiet,
+        ));
+    }
+    if !tools.options.is_empty() {
+        if let Some(id) = tools.mode.target()
+            && let Some((_, title, _)) = rows.iter().find(|row| row.0 == id.at())
+        {
+            ink.extend(label(
+                title,
+                AStyle::Label,
+                30,
+                TOP + 12,
+                edge - 52,
+                p.cool,
+                p.ink,
+            ));
+        }
+        let size = u32::try_from(tools.options.len()).unwrap_or_default() * ITEM;
+        ink.push(panel(18, MENU_TOP, edge - 26, size, p.surface, p.cool, 12));
+        for (i, text) in tools.options.iter().enumerate() {
+            let y = MENU_TOP + ITEM * u32::try_from(i).unwrap_or_default();
+            if i > 0 {
+                ink.push(panel(30, y, edge - 52, 1, p.cool, p.surface, 0));
+            }
+            ink.extend(label(
+                text,
+                AStyle::SmallLabel,
+                30,
+                y + 12,
+                edge - 48,
+                p.surface,
+                p.ink,
+            ));
+        }
+        return;
+    }
+    if rows.is_empty() {
+        ink.extend(label(
+            &tools.empty,
+            AStyle::SmallLabel,
+            30,
+            TOP + 16,
+            edge - 52,
+            p.cool,
+            p.ink_quiet,
+        ));
     }
     let count = capacity(height);
-    let start = list.offset.min(rows.len().saturating_sub(count));
+    // Leaving filtered search can move the edited row out of view.
+    let mut start = list.offset.min(rows.len().saturating_sub(count));
+    if let Mode::Rename(id, ..) = &tools.mode
+        && let Some(index) = rows.iter().position(|row| row.0 == id.at())
+    {
+        start = start.min(index).max((index + 1).saturating_sub(count));
+    }
     for (i, (id, title, status)) in rows.iter().skip(start).take(count).enumerate() {
         let y = TOP + u32::try_from(i).unwrap_or_default() * STEP + 2;
         let selected = *id == list.current;
@@ -293,23 +482,49 @@ pub(crate) fn draw(
             ink.push(panel(18, y, edge - 26, STEP - 4, ground, p.cool, 10));
             ink.push(panel(22, y + 16, 3, STEP - 36, p.ink, ground, 0));
         }
+        let hover = tools.hover == Some(*id);
+        let room = if hover { edge - 84 } else { edge - 52 };
+        if let Mode::Rename(target, value, selected_all) = &tools.mode
+            && target.at() == *id
+        {
+            let text = format!("{value}│");
+            let (fill, fg) = if *selected_all {
+                (p.ink, p.surface)
+            } else {
+                (p.surface, p.ink)
+            };
+            ink.push(panel(29, y + 4, edge - 45, 29, fill, ground, 6));
+            ink.extend(label(&text, AStyle::Label, 34, y + 7, edge - 56, fill, fg));
+            ink.extend(label(
+                &tools.edit,
+                AStyle::SmallLabel,
+                32,
+                y + 35,
+                edge - 52,
+                ground,
+                p.ink_quiet,
+            ));
+            continue;
+        }
+        ink.extend(label(title, AStyle::Label, 32, y + 8, room, ground, p.ink));
+        let state = if tools.pins.contains(id) {
+            format!("{} · {status}", tools.pinned)
+        } else {
+            status.clone()
+        };
         ink.extend(label(
-            title,
-            AStyle::Label,
-            32,
-            y + 8,
-            edge - 52,
-            ground,
-            p.ink,
-        ));
-        ink.extend(label(
-            status,
+            &state,
             AStyle::SmallLabel,
             32,
             y + 35,
-            edge - 52,
+            room,
             ground,
             p.ink_quiet,
         ));
+        if hover {
+            for dx in [38, 32, 26] {
+                ink.push(panel(edge - dx, y + 28, 4, 4, p.ink, ground, 2));
+            }
+        }
     }
 }

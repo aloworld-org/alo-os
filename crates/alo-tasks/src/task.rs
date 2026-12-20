@@ -530,6 +530,16 @@ impl ATask {
         )
     }
 
+    /// Clear a closed conversation without touching activity, permissions or
+    /// action history. Never discard work or a reply still waiting to go out.
+    pub fn discard_finished_chat(&mut self) {
+        if self.may_close_without_asking() && self.held.is_none() {
+            self.conversation = TheConversation::default();
+            self.the_person_is_typing("");
+            self.scroll = TheScroll::at_the_newest();
+        }
+    }
+
     /// What the right-hand panel shows while this is minimised.
     #[must_use]
     pub fn in_the_panel(&self) -> InThePanel {

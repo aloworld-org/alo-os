@@ -205,9 +205,78 @@ pub const CONFIRMED_ACTIONS: Word = Word::saying(
 pub const OPEN_CHATS: Word = Word::saying("tasks.window.open-chats", "Open chats")
     .noting("A list of currently open conversations on this workspace.");
 
+/// Chat sidebar label for search.
+pub const CHAT_SEARCH: Word = Word::saying("tasks.chat.search", "Search")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for archived.
+pub const CHAT_ARCHIVED: Word = Word::saying("tasks.chat.archived", "Archived")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for chats.
+pub const CHAT_CHATS: Word = Word::saying("tasks.chat.chats", "Chats")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for pin.
+pub const CHAT_PIN: Word = Word::saying("tasks.chat.pin", "Pin")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for unpin.
+pub const CHAT_UNPIN: Word = Word::saying("tasks.chat.unpin", "Unpin")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for rename.
+pub const CHAT_RENAME: Word = Word::saying("tasks.chat.rename", "Rename")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for archive.
+pub const CHAT_ARCHIVE: Word = Word::saying("tasks.chat.archive", "Archive")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for restore.
+pub const CHAT_RESTORE: Word = Word::saying("tasks.chat.restore", "Unarchive")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for delete.
+pub const CHAT_DELETE: Word = Word::saying("tasks.chat.delete", "Delete…")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for confirm.
+pub const CHAT_CONFIRM: Word = Word::saying("tasks.chat.confirm", "Delete chat")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for cancel.
+pub const CHAT_CANCEL: Word = Word::saying("tasks.chat.cancel", "Cancel")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for remove.
+pub const CHAT_REMOVE: Word = Word::saying("tasks.chat.remove", "Delete messages and draft?")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for keep.
+pub const CHAT_KEEP: Word = Word::saying("tasks.chat.keep", "Actions stay recorded.")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for busy.
+pub const CHAT_BUSY: Word = Word::saying("tasks.chat.busy", "Finish the task first")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for empty.
+pub const CHAT_EMPTY: Word = Word::saying("tasks.chat.empty", "No chats here")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for edit.
+pub const CHAT_EDIT: Word = Word::saying("tasks.chat.edit", "Enter to save")
+    .noting("In the current workspace chat list. Applies only to this session.");
+/// Chat sidebar label for pinned.
+pub const CHAT_PINNED: Word = Word::saying("tasks.chat.pinned", "Pinned")
+    .noting("In the current workspace chat list. Applies only to this session.");
+
 /// Every word this crate can say: the task window's, then its card's and
 /// square's in the right-hand panel (`crate::card_words`).
-pub const EVERY_WORD: [Word; 47] = [
+pub const EVERY_WORD: [Word; 64] = [
+    CHAT_SEARCH,
+    CHAT_ARCHIVED,
+    CHAT_CHATS,
+    CHAT_PIN,
+    CHAT_UNPIN,
+    CHAT_RENAME,
+    CHAT_ARCHIVE,
+    CHAT_RESTORE,
+    CHAT_DELETE,
+    CHAT_CONFIRM,
+    CHAT_CANCEL,
+    CHAT_REMOVE,
+    CHAT_KEEP,
+    CHAT_BUSY,
+    CHAT_EMPTY,
+    CHAT_EDIT,
+    CHAT_PINNED,
     OPEN_CHATS,
     AUTOMATIC,
     REPORTED_SUCCESS,

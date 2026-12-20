@@ -155,7 +155,7 @@ impl TheTasks {
     /// of the shipped surface, which only draws*. So the binary that read the
     /// setting makes the task and this holds it.
     pub fn and_now_this_one(&mut self, task: ATask) -> WhichTask {
-        self.chats = Default::default();
+        self.chats.reset_window();
         self.open.push(task);
         self.placed.push(ItsWindow::NowhereYet);
         debug_assert_eq!(self.open.len(), self.placed.len());
@@ -182,6 +182,7 @@ impl TheTasks {
         match self.placed.get_mut(which.at()) {
             Some(window) if *window != ItsWindow::Closed => {
                 self.chats.forget(which);
+                self.chats.meta.remove(&which.at());
                 *window = ItsWindow::Closed;
                 true
             }

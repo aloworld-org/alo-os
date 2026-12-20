@@ -2183,13 +2183,14 @@ impl LoopInput for TheDesktopLane<'_> {
         );
         // **Said once a frame, and kept alive for as long as the frame is.**
         // The raster borrows these strings.
+        let chat_hover = server.hovered_chat();
         let the_tasks_words = crate::the_tasks_words::TheTasksWords::said(
             server.tasks().each(),
             &server.tasks().where_each_went_on(the_place_now),
             self.strings,
             server.the_change_waiting.selected(),
         )
-        .with_chats(&server.tasks().chats, self.strings)
+        .with_chats(&server.tasks().chats, self.strings, chat_hover)
         .with_the_closing_question(server.closing_asked, self.strings)
         .with_what_the_change_does(server.the_change_waiting.does())
         .with_the_text_alo_will_type(

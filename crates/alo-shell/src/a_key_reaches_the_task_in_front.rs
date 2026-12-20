@@ -100,6 +100,9 @@ impl Server {
         daemon: Option<crate::an_answer_goes_off_the_frame::TheirDaemon>,
         strings: &alo_strings::Strings,
     ) {
+        if self.chat_key(which, typed) {
+            return;
+        }
         // A key must never submit a draft or answer a hidden question.
         if self.compact_list_visible(which) {
             if typed != ComposerKey::Nothing || answering != ApprovalKey::Nothing {

@@ -332,22 +332,43 @@ impl TheTasksWords {
         mut self,
         nav: &crate::chat_sidebar::Navigation,
         strings: &Strings,
+        hover: Option<usize>,
     ) -> Self {
         let heading = strings
             .say(&alo_tasks::words::OPEN_CHATS.key(), &Filling::nothing())
             .into_text();
+        for one in &mut self.each {
+            if let Some(title) = nav.title(one.place) {
+                one.title = title.to_owned();
+            }
+        }
         let mut rows = nav.open.and_then(|id| {
             self.each.iter().any(|one| one.place == id.at()).then(|| {
-                self.each
+                let mut visible: Vec<_> = self
+                    .each
                     .iter()
                     .rev()
-                    .map(|one| (one.place, one.title.clone(), one.status.clone()))
-                    .collect()
+                    .filter(|one| nav.visible(one.place, &one.title))
+                    .map(|one| {
+                        (
+                            one.place,
+                            crate::chat_sidebar::short_title(&one.title),
+                            one.status.clone(),
+                        )
+                    })
+                    .collect();
+                visible.sort_by_key(|row| !nav.pinned(row.0));
+                visible
             })
         });
         for one in &mut self.each {
             one.chats = Some(crate::task_text::OpenChats {
                 heading: heading.clone(),
+                tools: if nav.open.is_some_and(|id| id.at() == one.place) {
+                    nav.tools(strings, hover)
+                } else {
+                    Default::default()
+                },
                 current: one.place,
                 offset: nav.offset,
                 rows: if nav.open.is_some_and(|id| id.at() == one.place) {

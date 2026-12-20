@@ -365,7 +365,7 @@ impl Server {
                 }
                 // **The one button, when it shows Stop** (ADR 0139), before the
                 // window it sits in takes the press for the keyboard.
-                if self.chat_panel_press(on_the_screen) {
+                if self.chat_click(on_the_screen, button, time) {
                     return Ok(false);
                 }
                 if self.a_press_on_a_one_button(on_the_screen) {

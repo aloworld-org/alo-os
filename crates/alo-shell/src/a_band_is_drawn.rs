@@ -110,8 +110,14 @@ impl Server {
             ABand::Alos(AlosBand::ATask(which)) => WhatTheBandSays {
                 title: self
                     .tasks()
-                    .the(*which)
-                    .map(|task| task.in_the_panel().request)
+                    .chats
+                    .title(which.at())
+                    .map(str::to_owned)
+                    .or_else(|| {
+                        self.tasks()
+                            .the(*which)
+                            .map(|task| task.in_the_panel().request)
+                    })
                     .filter(|request| !request.trim().is_empty())
                     .or_else(|| say(alo_tasks::words::A_TASK)),
                 application: Some(ALOS_NAME.to_owned()),

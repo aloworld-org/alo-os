@@ -428,6 +428,8 @@ pub struct OpenChats {
     pub(crate) current: usize,
     /// When expanded, task numbers, titles and status labels in display order.
     pub(crate) rows: Option<Vec<(usize, String, String)>>,
+    /// Sidebar controls, excluded from model input.
+    pub(crate) tools: crate::chat_sidebar::Tools,
     /// First row requested by wheel scrolling.
     pub(crate) offset: usize,
 }

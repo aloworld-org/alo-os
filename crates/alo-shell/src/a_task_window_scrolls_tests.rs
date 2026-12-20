@@ -300,3 +300,154 @@ fn compact_chat_list_scrolls_and_closes_on_selection() {
     assert_eq!(server.tasks().chats.open, None);
     assert_eq!(server.the_task_with_the_keyboard, Some(first));
 }
+
+#[test]
+fn renaming_a_chat_keeps_the_request_and_draft_and_escape_cancels() {
+    use crate::composer_keys::ComposerKey::{Ask, Clear, Letter};
+    let (_runtime, mut server, id) = a_long_conversation();
+    let at = server
+        .the_task_windows_on_the_plane()
+        .first()
+        .expect("window")
+        .1
+        .loc;
+    let point = |x, y| (at.x + x, at.y + y).into();
+    server
+        .tasks_mut()
+        .the_mut(id)
+        .expect("task")
+        .the_person_is_typing("keep");
+    let before = server.tasks().the(id).expect("task").clone();
+    assert!(server.chat_panel_press(point(38, 38)));
+    assert!(server.chat_click(point(80, 100), 0x111, 1));
+    assert!(server.chat_panel_press(point(80, 145)));
+    assert!(server.chat_key(id, Letter('Z')));
+    assert!(server.chat_key(id, Clear));
+    assert!(server.tasks().chats.title(id.at()).is_none());
+    assert!(server.chat_click(point(80, 100), 0x110, 100));
+    assert!(server.chat_click(point(80, 100), 0x110, 240));
+    for c in "Brief".chars() {
+        assert!(server.chat_key(id, Letter(c)));
+    }
+    server.a_key_reached_the_task(
+        id,
+        Ask,
+        crate::approval_keys::ApprovalKey::Choose,
+        None,
+        &crate::a_key_reaches_the_task_in_front::tests::in_english(),
+    );
+    assert_eq!(server.tasks().chats.title(id.at()), Some("Brief"));
+    assert_eq!(server.tasks().the(id), Some(&before));
+}
+
+#[test]
+fn pinned_order_archive_search_and_restore_follow_ids() {
+    let (_runtime, mut server, first) = a_long_conversation();
+    let at = server
+        .the_task_windows_on_the_plane()
+        .first()
+        .expect("window")
+        .1;
+    let point = |x, y| (at.loc.x + x, at.loc.y + y).into();
+    assert!(server.chat_panel_press(point(38, 38)));
+    assert!(server.chat_panel_press(point(185, 100)));
+    assert!(server.chat_panel_press(point(70, 188)));
+    assert!(server.tasks().chats.pinned(first.at()));
+    let second = server
+        .tasks_mut()
+        .and_now_this_one(ATask::asked_for("second", InferenceSource::ThisMachine));
+    server.tasks_mut().put_whatever_has_nowhere_to_be(
+        smithay::utils::Rectangle::new((0, 0).into(), (1280, 800).into()),
+        alo_strings::Direction::LeftToRight,
+        &[],
+        100,
+    );
+    assert!(server.tasks_mut().the_window_is_now(second, at));
+    assert!(server.chat_panel_press(point(38, 38)));
+    assert!(server.chat_panel_press(point(185, 100)));
+    assert!(server.chat_panel_press(point(70, 230)));
+    assert!(!server.tasks().chats.visible(first.at(), "invoice"));
+    assert!(server.tasks().chats.visible(second.at(), "second"));
+    assert!(server.chat_panel_press(point(175, 38)));
+    assert!(server.chat_panel_press(point(80, 38)));
+    for c in "INVOICE".chars() {
+        assert!(server.chat_key(second, crate::composer_keys::ComposerKey::Letter(c)));
+    }
+    assert!(server.tasks().chats.visible(first.at(), "an invoice"));
+    assert!(!server.tasks().chats.visible(first.at(), "unrelated"));
+    assert!(server.chat_panel_press(point(185, 100)));
+    assert!(server.chat_panel_press(point(70, 230)));
+    assert!(server.chat_panel_press(point(175, 38)));
+    assert!(server.tasks().chats.visible(first.at(), "invoice"));
+    assert!(server.tasks().is_open(first));
+}
+
+#[test]
+fn deleting_needs_a_finished_task_and_a_separate_confirmation() {
+    let (_runtime, mut server, id) = a_long_conversation();
+    let at = server
+        .the_task_windows_on_the_plane()
+        .first()
+        .expect("window")
+        .1
+        .loc;
+    let point = |x, y| (at.x + x, at.y + y).into();
+    assert!(server.chat_panel_press(point(38, 38)));
+    let delete = |server: &mut Server| {
+        assert!(server.chat_panel_press(point(188, 100)));
+        assert!(server.chat_panel_press(point(70, 278)));
+    };
+    delete(&mut server);
+    assert!(server.chat_panel_press(point(70, 235)));
+    assert!(server.tasks().is_open(id));
+    let task = server.tasks_mut().the_mut(id).expect("task");
+    task.automatic_action(
+        1,
+        1,
+        "installed".into(),
+        alo_tasks::ActionOutcome::Completed,
+    );
+    task.alo_says(alo_tasks::conversation::Turn::from_alo("Done"));
+    task.the_person_is_typing("unsent");
+    delete(&mut server);
+    assert!(server.chat_panel_press(point(70, 278)));
+    assert!(server.tasks().is_open(id));
+    delete(&mut server);
+    assert!(server.tasks().is_open(id));
+    assert!(server.chat_panel_press(point(70, 235)));
+    assert!(!server.tasks().is_open(id));
+    let task = server.tasks().the(id).expect("stable slot");
+    assert_eq!(task.action_history().count(), 1);
+    assert!(task.conversation().each().is_empty());
+    assert_eq!(task.the_draft(), "");
+}
+
+#[test]
+fn confirmation_rechecks_for_a_reply_held_after_the_prompt() {
+    let (_runtime, mut server, id) = a_long_conversation();
+    let at = server
+        .the_task_windows_on_the_plane()
+        .first()
+        .expect("window")
+        .1
+        .loc;
+    let point = |x, y| (at.x + x, at.y + y).into();
+    server
+        .tasks_mut()
+        .the_mut(id)
+        .expect("chat")
+        .alo_says(alo_tasks::conversation::Turn::from_alo("Done"));
+    for (x, y) in [(38, 38), (185, 100), (70, 278)] {
+        assert!(server.chat_panel_press(point(x, y)));
+    }
+    server
+        .tasks_mut()
+        .the_mut(id)
+        .expect("chat")
+        .hold("still waiting");
+    assert!(server.chat_panel_press(point(70, 235)));
+    assert!(server.tasks().is_open(id));
+    let task = server.tasks().the(id).expect("chat");
+    assert_eq!(task.held(), Some("still waiting"));
+    assert_eq!(task.conversation().each().len(), 2);
+}
