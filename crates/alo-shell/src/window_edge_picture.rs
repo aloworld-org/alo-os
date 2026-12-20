@@ -138,6 +138,7 @@ impl EdgePicture {
             return over.alo.map(|alo| {
                 let alone = crate::alos_band_in_a_window::AlosBand {
                     card: alo.window,
+                    status: None,
                     ..alo
                 };
                 let (rasters, words) =
@@ -193,7 +194,10 @@ impl EdgePicture {
         let mut inked = Vec::new();
         let mut solids = Vec::new();
         let mut whole = window.title.unwrap_or_default().to_owned();
-        if let Some(at) = edge.title {
+        if let Some(at) = edge
+            .title
+            .filter(|_| over.alo.is_none_or(|alo| alo.status.is_none()))
+        {
             let room = edge.the_room_a_title_has();
             let (title, application) = what_the_band_says(window.title, window.application);
             let fraction = as_f32(as_a_fraction);
