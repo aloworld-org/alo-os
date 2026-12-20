@@ -40,6 +40,7 @@
 #![forbid(unsafe_code)]
 
 pub mod at_the_daemons_socket;
+mod calculator;
 pub mod driving;
 pub mod holding_the_turn;
 pub mod how_far;
@@ -51,6 +52,7 @@ pub mod waiting_for_an_application;
 pub mod waiting_for_the_answer;
 pub mod what_happened;
 pub mod what_the_person_sent;
+mod window_controls;
 
 pub use at_the_daemons_socket::AtTheDaemonsSocket;
 pub use driving::{
