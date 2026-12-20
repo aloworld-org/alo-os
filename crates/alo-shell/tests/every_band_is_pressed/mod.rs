@@ -8,14 +8,9 @@
 //! reader was told an application's band controls and could press none of
 //! them (`Pressed` had no way to name one).
 //!
-//! Two kinds of application, by what each draws itself
-//! (`window_edge_who_draws`): one alo knows nothing about, which gets Window
-//! actions alone, and Firefox, measured drawing Close and no Minimise, which
-//! gets Window actions and Minimise. **Not covered here: an application that
-//! leaves its header to the shell** (Dolphin and Qt), because this test's
-//! client does not bind `xdg_decoration`. Its band is pressed by the same
-//! function with a longer list of controls; the walk's band section presses
-//! Dolphin's three on a booted machine.
+//! A measured client with both buttons gets Window actions alone. Firefox
+//! and unlisted applications get Minimise as well. A client that delegates
+//! its header to the shell is exercised separately in the VM with GTK 3 and Qt.
 #![expect(
     clippy::expect_used,
     reason = "an unexpected None or Err here is the failure this test reports"
@@ -71,7 +66,8 @@ fn a_reader_presses(fixture: &Fixture, band: &ABand, control: OnTheEdge) -> What
 #[test]
 fn a_reader_presses_every_control_on_every_kind_of_application_window() {
     for (app_id, has) in [
-        (None, vec![OnTheEdge::WindowActions]),
+        (Some("org.gnome.TextEditor"), vec![OnTheEdge::WindowActions]),
+        (None, vec![OnTheEdge::Minimise, OnTheEdge::WindowActions]),
         (
             Some("org.mozilla.firefox"),
             vec![OnTheEdge::Minimise, OnTheEdge::WindowActions],
@@ -176,7 +172,16 @@ fn one_header_for_known_and_new_wayland_clients() {
         for shown in [false, true] {
             let edge = edge_of(window, decoration, shown, (1200, 800).into());
             assert!(edge.title.is_none(), "{id}");
-            assert_eq!(edge.controls.len(), usize::from(shown));
+            let extra_minimise = id == "org.example.NewApp";
+            assert_eq!(
+                edge.controls.len(),
+                usize::from(shown) * (1 + usize::from(extra_minimise))
+            );
+            assert_eq!(
+                edge.the_control(OnTheEdge::Minimise).is_some(),
+                shown && extra_minimise
+            );
+            assert_eq!(edge.strip.size.w, window.size.w);
             assert_eq!(edge.the_control(OnTheEdge::WindowActions).is_some(), shown);
             assert_eq!(what_is_under(&edge, (920, 90).into()), None);
             if !shown {
