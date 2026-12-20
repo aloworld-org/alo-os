@@ -41,8 +41,8 @@ use crate::window_edge::WindowEdge;
 /// What this pointer is to one window band's reveal machine: in the band, or
 /// elsewhere.
 pub(crate) fn what_the_pointer_is(edge: &WindowEdge, at: Point<i32, Logical>) -> ThePointer {
-    // Approaching from the browser reveals the pull-out. This extension
-    // affects discovery only. It never intercepts a click in the tab strip.
+    // Approaching from a client header reveals the controls. This extension
+    // affects discovery only. It never intercepts a click in the application.
     let mut reach = edge.region;
     if edge.title.is_none() {
         reach.size.h += crate::window_edge::A_TARGET_IS;

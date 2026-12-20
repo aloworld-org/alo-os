@@ -127,7 +127,7 @@ impl EdgePicture {
         let whole_output = Rectangle::from_size((output.0, output.1).into());
         let region = into_pixels(edge.region, scale);
         let visible = edge.strip.size.h > 0;
-        if visible && whole_output.intersection(region) != Some(region) {
+        if whole_output.intersection(region) != Some(region) {
             // **The band is not drawn, but alo's presence still is.** A band
             // half off the screen is not drawn half; a window alo is working
             // in still wears alo, round the window alone, because whose hands

@@ -20,7 +20,7 @@ fn a_window_that_agreed_gets_the_shells_band() {
 fn a_window_that_never_asked_is_told_apart_by_its_row() {
     assert_eq!(
         who_draws_the_header(false, Some("org.mozilla.firefox")),
-        Decorations::TabStrip(ItsOwnButtons {
+        Decorations::TheApplicationDraws(ItsOwnButtons {
             minimise: false,
             close: true,
         })

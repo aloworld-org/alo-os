@@ -91,11 +91,11 @@ impl crate::Server {
             .into_iter()
             .filter(|(surface, _)| roots.contains(surface))
             .find(|(surface, _)| {
-                // A tab strip has no permanent name band. Keep the nominal
+                // A client header has no second name band. Keep the nominal
                 // geometry for canvas recovery, but only grab the visible grip
                 // and controls. The rest belongs to whatever is underneath.
                 let decoration = self.who_draws_the_header_of(surface);
-                if matches!(decoration, crate::Decorations::TabStrip(_)) {
+                if matches!(decoration, crate::Decorations::TheApplicationDraws(_)) {
                     let scale = self.the_scale_an_edge_is_measured_at();
                     let edge = crate::window_edge::edge_of(
                         self.the_window_a_band_hangs_from(surface, scale),

@@ -94,7 +94,7 @@ pub fn the_controls_of(decorations: Decorations) -> Vec<OnTheEdge> {
         // alo's panel, so Window actions is always added; Minimise and Close
         // are added where the application has none of its own, and never a
         // second one beside its own.
-        Decorations::TheApplicationDraws(its_own) | Decorations::TabStrip(its_own) => [
+        Decorations::TheApplicationDraws(its_own) => [
             (!its_own.minimise).then_some(OnTheEdge::Minimise),
             Some(OnTheEdge::WindowActions),
             (!its_own.close).then_some(OnTheEdge::Close),

@@ -102,9 +102,6 @@ pub enum Decorations {
     /// 2026-11-12: *No need to add controls if the app has, we can only add
     /// the ones that are not there.* Its own buttons stay.
     TheApplicationDraws(ItsOwnButtons),
-    /// A browser tab strip already carries the document title. Only the
-    /// missing controls slide into view, outside client-owned tab targets.
-    TabStrip(ItsOwnButtons),
     /// The application leaves it to the shell: the band carries the title, the
     /// application's name and all three controls.
     TheShellDraws,
@@ -196,14 +193,13 @@ pub struct WindowEdge {
     /// The band: where a pointer reveals the controls from, and keeps them
     /// revealed within.
     pub region: Rectangle<i32, Logical>,
-    /// Paint and input bounds. Zero height while the browser controls are hidden.
+    /// Paint and input bounds. Zero height while the supplementary controls are hidden.
     pub strip: Rectangle<i32, Logical>,
     /// Where dragging moves the window. The band less the controls that are
     /// shown — so a press where a hidden control would be is a press on the
     /// band, because a control nobody can see is never pressed.
     pub drag: Rectangle<i32, Logical>,
-    /// Where the title starts. Every band carries one since 2026-11-21; kept an
-    /// [`Option`] for a band too narrow to hold it.
+    /// Where the shell title starts. Absent when the client owns its header.
     pub title: Option<Point<i32, Logical>>,
     /// How wide the title and the application's name may run, from
     /// [`Self::title`]: to one gap before where the first control is **whether
@@ -324,21 +320,33 @@ pub fn edge_of(
         })
         .collect();
 
-    // Firefox owns the tab pixels including its native Close button. Keep
-    // the browser's full input area, with a small pull-out above the right
-    // corner for the remaining controls and a draggable leading grip.
-    if matches!(decorations, Decorations::TabStrip(_)) {
-        let start = first_at - A_TARGET_IS - BETWEEN_TARGETS;
+    // Client headers may contain tabs, menus or document controls. Keep the
+    // whole client area available and reveal only the extra controls above it.
+    if matches!(decorations, Decorations::TheApplicationDraws(_)) {
+        // A very small surface can be narrower than even one control. Keep
+        // its existing recovery grip reachable at every canvas zoom, without
+        // drawing a second title or overlaying its contents.
+        let narrow = window.size.w < THE_NARROWEST_EDGE_IS;
+        let start = if narrow {
+            region.loc.x
+        } else {
+            (first_at - A_TARGET_IS - BETWEEN_TARGETS).max(region.loc.x)
+        };
         region.size.w = region.loc.x + region.size.w - start;
         region.loc.x = start;
         let mut strip = region;
-        if !revealed {
+        if !revealed && !narrow {
             strip.size.h = 0;
         }
+        let grip = if revealed {
+            (first_at - BETWEEN_TARGETS - start).max(0)
+        } else {
+            strip.size.w
+        };
         return WindowEdge {
             region,
             strip,
-            drag: Rectangle::new(strip.loc, (A_TARGET_IS, strip.size.h).into()),
+            drag: Rectangle::new(strip.loc, (grip, strip.size.h).into()),
             title: None,
             title_room: 0,
             controls: if revealed { laid_out } else { Vec::new() },
@@ -367,11 +375,7 @@ pub fn edge_of(
         Size::from(((drag_until - region.loc.x).max(0), THE_REGION_IS_TALL)),
     );
 
-    // **Every band carries the title**, whoever draws the window's header:
-    // the owner, 2026-11-21 — the band always shows the window's title and the
-    // application's name, an application with its own header and a task
-    // window included. Until then only the shell's and alo's own windows'
-    // bands had one.
+    // Shell-decorated applications and native alo windows keep one title.
     let title = Some(Point::from((title_at, region.loc.y + THE_TITLE_SITS_AT)));
 
     WindowEdge {

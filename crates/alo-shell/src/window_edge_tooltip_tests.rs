@@ -162,15 +162,9 @@ fn the_panel_is_never_on_the_drag_region_or_a_control() {
     }
 }
 
-/// **A cut title on the band over an application that draws its own header
-/// is shown whole on hover, as on every band.**
-///
-/// Until 2026-11-21 this held the opposite: such a band carried no title, so
-/// there was nothing of alo's to show whole. The owner's decision of that day
-/// puts the window's title and the application's name on every band, and the
-/// 2026-10-10 ruling that a cut title is shown whole on hover is every band's.
+/// A client-owned title never gets a second tooltip from the shell.
 #[test]
-fn a_cut_title_over_an_application_with_its_own_header_is_shown_whole() {
+fn the_application_owns_its_title_tooltip() {
     let mut fonts = fonts();
     let edge = edge_of(
         window(),
@@ -178,9 +172,7 @@ fn a_cut_title_over_an_application_with_its_own_header_is_shown_whole() {
         true,
         smithay::utils::Size::from((1920, 1080)),
     );
-    // **Since the owner's decision of 2026-11-21 every band carries the
-    // title**, a window that draws its own header included.
-    assert!(edge.title.is_some());
+    assert!(edge.title.is_none());
     let cut = fitted(
         &mut fonts,
         A_LONG_TITLE,
@@ -189,8 +181,8 @@ fn a_cut_title_over_an_application_with_its_own_header_is_shown_whole() {
     );
     assert!(cut.cut, "a long title was not cut in 200 pixels");
     assert!(
-        tooltip_of(&edge, &cut, Because::APointerIsOnIt, &mut fonts, THE_OUTPUT).is_some(),
-        "a cut title on this band is not shown whole on hover"
+        tooltip_of(&edge, &cut, Because::APointerIsOnIt, &mut fonts, THE_OUTPUT).is_none(),
+        "the shell showed a second title over the application"
     );
 }
 

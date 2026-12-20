@@ -53,9 +53,6 @@ pub fn who_draws_the_header(
     application: Option<&str>,
 ) -> Decorations {
     match application.and_then(crate::the_buttons_an_application_draws::measured) {
-        Some(its_own) if application == Some("org.mozilla.firefox") => {
-            Decorations::TabStrip(its_own)
-        }
         Some(its_own) => Decorations::TheApplicationDraws(its_own),
         None if agreed_the_shell_draws => Decorations::TheShellDraws,
         None => Decorations::TheApplicationDraws(crate::ItsOwnButtons::NOT_KNOWN),

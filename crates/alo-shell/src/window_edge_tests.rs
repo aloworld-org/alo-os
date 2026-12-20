@@ -122,8 +122,7 @@ fn revealing_the_controls_does_not_move_or_narrow_the_title() {
 }
 
 /// **An application with its own header gets the controls it lacks**, laid
-/// out at the trailing end like the shell's — and, since the owner's decision
-/// of 2026-11-21, the title as every band does.
+/// out at the trailing end without duplicating its title.
 #[test]
 fn an_application_with_its_own_header_gets_the_controls_it_lacks() {
     let close_only = Decorations::TheApplicationDraws(crate::window_edge::ItsOwnButtons {
@@ -133,7 +132,7 @@ fn an_application_with_its_own_header_gets_the_controls_it_lacks() {
     let edge = edge_of(specimen(), close_only, true, roomy());
     let does: Vec<OnTheEdge> = edge.controls.iter().map(|it| it.does).collect();
     assert_eq!(does, vec![OnTheEdge::Minimise, OnTheEdge::WindowActions]);
-    assert!(edge.title.is_some());
+    assert!(edge.title.is_none());
     // The last one ends where the shell's Close ends: the trailing inset.
     assert_eq!(
         edge.controls
@@ -281,15 +280,11 @@ fn the_usable_output_is_divided_by_the_scale_once() {
     );
 }
 
-/// A tab strip supplies the title itself. All other decorations keep the
+/// A client header supplies the title itself. All other decorations keep the
 /// shared title location whether the controls are visible or hidden.
 #[test]
 fn the_window_title_has_one_owner_for_every_kind_of_band() {
     let every = [
-        Decorations::TabStrip(ItsOwnButtons {
-            minimise: false,
-            close: true,
-        }),
         Decorations::TheShellDraws,
         Decorations::TheApplicationDraws(crate::window_edge::ItsOwnButtons::NOT_KNOWN),
         Decorations::TheApplicationDraws(crate::window_edge::ItsOwnButtons {
@@ -304,7 +299,7 @@ fn the_window_title_has_one_owner_for_every_kind_of_band() {
         let shown = edge_of(specimen(), decorations, true, roomy());
         let concealed = edge_of(specimen(), decorations, false, roomy());
         match decorations {
-            Decorations::TabStrip(_) => {
+            Decorations::TheApplicationDraws(_) => {
                 for edge in [shown, concealed] {
                     assert_eq!(edge.title, None);
                     assert_eq!(edge.the_room_a_title_has(), 0);
@@ -312,7 +307,6 @@ fn the_window_title_has_one_owner_for_every_kind_of_band() {
                 continue;
             }
             Decorations::TheShellDraws
-            | Decorations::TheApplicationDraws(_)
             | Decorations::ATaskWindow
             | Decorations::AlosOwnWindow
             | Decorations::AlosOwnWindowThatIsPlaced => {}
@@ -331,5 +325,27 @@ fn the_window_title_has_one_owner_for_every_kind_of_band() {
             (concealed.title, concealed.title_room),
             "{decorations:?}: revealing the controls moved the title"
         );
+    }
+}
+
+/// Tiny clients still need a grip, including on the left edge of an output.
+#[test]
+fn a_narrow_client_keeps_a_grip_without_covering_the_client() {
+    use crate::window_edge_pointing::{UnderThePointer, what_is_under};
+    let client = Rectangle::new((0, 60).into(), (16, 16).into());
+    for shown in [false, true] {
+        let edge = edge_of(
+            client,
+            Decorations::TheApplicationDraws(ItsOwnButtons::NOT_KNOWN),
+            shown,
+            roomy(),
+        );
+        assert_eq!(
+            what_is_under(&edge, (4, 44).into()),
+            Some(UnderThePointer::Drag)
+        );
+        assert_eq!(what_is_under(&edge, (4, 64).into()), None);
+        assert!(edge.title.is_none());
+        assert_eq!(edge.controls.len(), usize::from(shown));
     }
 }
