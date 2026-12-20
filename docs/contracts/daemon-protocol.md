@@ -1030,6 +1030,17 @@ was offered — `install_application` had been in
 nobody. A client written against the six reads `installed` as a shape it has no
 arm for; none of the six changed, and nothing was renamed or removed.
 
+**Install verification and compatibility.** Format 1 has no separate inventory
+observation. The daemon can record a successful installer exit followed by
+a missing application or an unavailable inventory. Both can reach a legacy
+client as `refused`. Do not infer from that reply that nothing ran, retry
+automatically, or parse translated wording to decide what happened.
+
+The [compatibility tests](../../crates/alo-protocol/tests/install_compatibility.rs)
+pin the existing replies and the agent's `alo-action-v1` report. Those readers
+reject an extra `verification` field. A sender must negotiate support before
+sending richer evidence and keep the existing reply for older clients.
+
 `reached` was added **additively on 2026-10-13 too**, with the third family —
 `open_application`, `focus_application` and `close_application`. A client
 written against the six, or against the seven, reads it as a shape it has no arm
