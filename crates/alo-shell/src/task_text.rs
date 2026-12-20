@@ -172,7 +172,7 @@ pub struct TheWordsInATaskWindow<'a> {
     pub how_many_files: &'a str,
     /// Localized speaker name, retained for nonvisual descriptions.
     pub you: &'a str,
-    /// Localized assistant name. The window uses the greeting icon.
+    /// Localized assistant name, retained for nonvisual descriptions.
     pub alo: &'a str,
 }
 

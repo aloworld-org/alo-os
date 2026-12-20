@@ -122,31 +122,31 @@ const BEFORE: [Drawn; 6] = [
     Drawn {
         scale: 100,
         text: 100,
-        hash: 0x5bac_764f_7814_4f36,
+        hash: 0xa2b5_e526_08b8_edfa,
     },
     Drawn {
         scale: 100,
         text: 125,
-        hash: 0x163b_f119_26c9_5004,
+        hash: 0x7362_365b_5037_4baa,
     },
     Drawn {
         scale: 150,
         text: 100,
-        hash: 0xbab4_9305_859c_351f,
+        hash: 0xd7dc_96c9_864f_a90d,
     },
     Drawn {
         scale: 150,
         text: 125,
-        hash: 0x9164_3d27_e788_3f65,
+        hash: 0x300e_43c4_77b7_010a,
     },
     Drawn {
         scale: 200,
         text: 100,
-        hash: 0x35c3_7085_38d3_1efa,
+        hash: 0x7d6a_2546_6153_c580,
     },
     Drawn {
         scale: 200,
         text: 125,
-        hash: 0x9ec4_c073_723d_68fa,
+        hash: 0x6826_d49e_81f8_78d3,
     },
 ];

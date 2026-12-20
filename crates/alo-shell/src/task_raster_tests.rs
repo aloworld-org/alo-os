@@ -416,14 +416,10 @@ fn the_words_are_drawn_and_an_empty_window_draws_none() {
     // the first version of this test said *eleven* from a miscount of the
     // seven, and a magic total cannot say which part of it moved.
     let fixed = 7 + 1; // Seven strings and the composer greeting.
-    let labels = said
-        .iter()
-        .filter(|one| one.whose == alo_tasks::WhoseBlock::Alos)
-        .count();
     assert_eq!(
         spoken.inked.len(),
-        fixed + files.len() + said.len() + labels,
-        "the window drew {} pieces and {fixed} + {} + {} + {labels} were given to it",
+        fixed + files.len() + said.len(),
+        "the window drew {} pieces and {fixed} + {} + {} were given to it",
         spoken.inked.len(),
         files.len(),
         said.len()
@@ -493,7 +489,7 @@ fn no_word_is_drawn_outside_the_window() {
 /// The mark that tells whose words they are without relying on colour, checked
 /// where it finally becomes pixels rather than only in the layout's own tests.
 ///
-/// Order the greeting and words by their positions on the page.
+/// Order the words by their positions on the page.
 #[test]
 fn a_persons_words_are_drawn_further_right_than_alos() {
     let said = what_was_said();
@@ -530,17 +526,9 @@ fn a_persons_words_are_drawn_further_right_than_alos() {
 
     let mut pieces = drawn.inked;
     pieces.sort_by_key(|one| one.area.loc.y);
-    assert_eq!(
-        pieces.len(),
-        said.len() + 1,
-        "three blocks and one greeting"
-    );
+    assert_eq!(pieces.len(), said.len(), "one text block per message");
     let request = pieces.first().expect("a request").area.loc.x;
-    let mark = pieces.get(1).expect("a greeting").area;
-    let reply = pieces.get(2).expect("a reply").area.loc.x;
-    assert_eq!(mark.loc.x, reply);
-    assert_eq!((mark.size.w, mark.size.h), (32, 24));
-
+    let reply = pieces.get(1).expect("a reply").area.loc.x;
     assert!(
         request > reply,
         "a person's request was drawn at x {request} and alo's reply at x \

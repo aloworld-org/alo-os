@@ -155,23 +155,12 @@ const fn ground_of(whose: alo_tasks::WhoseBlock, palette: &TaskPalette) -> [u8; 
     }
 }
 
-/// Height of the dock greeting above an assistant reply.
-const GREETING_HEIGHT: u32 = 24;
-
 /// Vertical inset of a message. Approval and activity cards keep their own padding.
 const fn vertical_inset(whose: alo_tasks::WhoseBlock) -> u32 {
     match whose {
         alo_tasks::WhoseBlock::ThePersons => 10,
         alo_tasks::WhoseBlock::AnAccount => m::INSIDE_A_BLOCK,
         alo_tasks::WhoseBlock::Alos => 0,
-    }
-}
-
-/// Reserve the same space in measurement and painting.
-const fn above_message(whose: alo_tasks::WhoseBlock) -> u32 {
-    match whose {
-        alo_tasks::WhoseBlock::Alos => GREETING_HEIGHT + m::UNDER_ALOS_LABEL,
-        _ => 0,
     }
 }
 
@@ -688,7 +677,7 @@ pub(crate) fn furniture(
             // Two pixels of slack avoid a second wrap after fractional scaling.
             let fitted = (one.whose == alo_tasks::WhoseBlock::ThePersons)
                 .then(|| (logical(message.width) + 2 + 2 * m::INSIDE_A_BLOCK).min(wide));
-            let tall = tall + vertical_inset(one.whose) * 2 + above_message(one.whose);
+            let tall = tall + vertical_inset(one.whose) * 2;
             // **And a card with answers under it, by the choices row and the
             // gap above it**, so the row is inside the card rather than over
             // whatever is said next.
@@ -1339,34 +1328,6 @@ pub(crate) fn furniture(
     }
 
     inked.extend(draft_ink);
-    // Clip the monochrome mark to the same viewport as its reply.
-    for block in &placed {
-        if block.whose != alo_tasks::WhoseBlock::Alos {
-            continue;
-        }
-        let top = top_of_the_column + block.from_the_top;
-        if top + GREETING_HEIGHT <= the_view.0 + scrolled || top >= the_view.1 + scrolled {
-            continue;
-        }
-        let (width, height) = (px(32), px(GREETING_HEIGHT));
-        if let Some(pixels) =
-            crate::the_docks_own_icons::greeting(width, height, palette.surface, palette.ink)
-        {
-            let (x, y) = inside(m::INSIDE_THE_CONVERSATION + block.from_the_left, top);
-            let mark = crate::painted_text::Shaped {
-                width_of_box: width,
-                width,
-                height,
-                pixels,
-            };
-            inked.extend(mark.placed_between(
-                x,
-                y - px(scrolled),
-                inside(0, the_view.0).1,
-                inside(0, the_view.1).1,
-            ));
-        }
-    }
     // **The title keeps to its one line, and ends in an ellipsis when it must.**
     // The design's identity is 680 × 54: one Heading line of 30, a gap of 4 and
     // the kind at 16, so a second line has nowhere to go but over the kind —
@@ -1830,7 +1791,6 @@ pub(crate) fn furniture(
             0
         };
         let left = m::INSIDE_THE_CONVERSATION + block.from_the_left + padding;
-        let above = above_message(block.whose);
         write(
             one.words,
             one.marks,
@@ -1838,10 +1798,7 @@ pub(crate) fn furniture(
             ground_of(block.whose, &palette),
             palette.ink,
             left,
-            (
-                down + above,
-                block.tall.saturating_sub(vertical * 2 + below + above),
-            ),
+            (down, block.tall.saturating_sub(vertical * 2 + below)),
             block.wide.saturating_sub(padding * 2),
             false,
             Some((scrolled, the_view)),
@@ -1956,7 +1913,7 @@ mod icons_tests;
 #[path = "task_raster_closing_tests.rs"]
 mod closing_tests;
 
-/// Message alignment, fitted bubbles and the assistant greeting.
+/// Message alignment, fitted bubbles and plain replies.
 #[cfg(test)]
 #[path = "task_raster_speaker_tests.rs"]
 mod speaker_tests;

@@ -126,7 +126,7 @@ fn at_one_hundred_the_window_draws_the_bytes_it_drew_before() {
 }
 
 /// The neutral panel with the greeting in the composer. See the test above.
-const BEFORE: u64 = 0x5bac_764f_7814_4f36;
+const BEFORE: u64 = 0xa2b5_e526_08b8_edfa;
 
 /// **At 200 the panel and its shadow are exactly twice**, the window measures
 /// the same conversation in the same logical units, and every word is there
@@ -229,7 +229,7 @@ fn two_displays_at_two_scales_each_get_a_window_of_their_own() {
     assert_eq!(laptop.size.w, 2 * monitor.size.w);
     let on_the_laptop = drawn(laptop, two_times());
     let on_the_monitor = drawn(monitor, DisplayScale::ONE);
-    let (Some(big), Some(small)) = (on_the_laptop.inked.get(3), on_the_monitor.inked.get(3)) else {
+    let (Some(big), Some(small)) = (on_the_laptop.inked.get(2), on_the_monitor.inked.get(2)) else {
         unreachable!("a window with a title drew no words");
     };
     let ratio = f64::from(big.area.size.h) / f64::from(small.area.size.h);
