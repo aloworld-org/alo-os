@@ -1336,6 +1336,26 @@ mod tests {
     }
 
     #[test]
+    fn storage_without_intent_support_refuses_before_a_result_write() {
+        let mut disk = ANoSpaceLeftDisk::default();
+        let id = alo_record::ActionAttempt {
+            task: [5; 16],
+            step: 1,
+            attempt: 0,
+        };
+        for kind in [
+            alo_keeping::ActionKind::Install,
+            alo_keeping::ActionKind::OpenFile,
+        ] {
+            assert!(matches!(
+                disk.begin_action(id, kind),
+                Err(NotKept::NotAddedTo { .. })
+            ));
+        }
+        assert!(disk.tried.is_empty());
+    }
+
+    #[test]
     fn legacy_turns_stay_untagged_and_exhausted_steps_cannot_wrap() {
         let mut record = Record::default();
         on_a_machine("attempt-limit", &mut record, |turn, _, _, _| {
