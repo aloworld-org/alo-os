@@ -125,3 +125,22 @@ fn long_requests_wrap_at_three_quarters_of_the_reading_area() {
         assert_eq!(text.area.loc.x + text.area.size.w + 16, width - 33);
     }
 }
+
+#[test]
+fn replies_and_the_mascot_share_a_centered_reading_column() {
+    let reply = said(
+        WhoseBlock::Alos,
+        "Meet at the station at noon and walk together to the lakeside picnic tables. Bring a loaf of bread, hummus, sliced vegetables and fruit to share.",
+    );
+    for (width, expected) in [(720, 523), (840, 619), (1280, 640)] {
+        let ink = drawn(width, std::slice::from_ref(&reply), DisplayScale::ONE);
+        let [mark, text] = ink.as_slice() else {
+            panic!("one greeting and one reply")
+        };
+        assert_eq!(text.area.size.w, expected);
+        assert!(text.area.size.h >= 2 * 24);
+        assert_eq!(mark.area.loc.x, text.area.loc.x);
+        let right = width - text.area.loc.x - text.area.size.w;
+        assert!(text.area.loc.x.abs_diff(right) <= 1);
+    }
+}

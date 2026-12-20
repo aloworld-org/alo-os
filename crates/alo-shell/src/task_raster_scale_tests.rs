@@ -126,7 +126,7 @@ fn at_one_hundred_the_window_draws_the_bytes_it_drew_before() {
 }
 
 /// The neutral panel with the greeting in the composer. See the test above.
-const BEFORE: u64 = 0x92a1_9695_45e6_e659;
+const BEFORE: u64 = 0x5bac_764f_7814_4f36;
 
 /// **At 200 the panel and its shadow are exactly twice**, the window measures
 /// the same conversation in the same logical units, and every word is there

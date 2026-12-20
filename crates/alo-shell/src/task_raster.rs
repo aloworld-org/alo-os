@@ -648,6 +648,10 @@ pub(crate) fn furniture(
         what_each_does.push(lines);
         the_texts_heights.push(heights);
     }
+    // Center assistant prose in a narrower reading column. Measure at
+    // the final width so wrapped lines count toward the scroll range.
+    let inside_width = row_is_wide.saturating_sub(m::INSIDE_THE_CONVERSATION * 2);
+    let reply_width = (inside_width * 4 / 5).min(640);
     let (heights, widths): (Vec<_>, Vec<_>) = said
         .iter()
         .zip(&the_cards)
@@ -655,13 +659,10 @@ pub(crate) fn furniture(
             if let Some(card) = card {
                 return ((one.whose, card.tall()), None);
             }
-            let inside = row_is_wide.saturating_sub(m::INSIDE_THE_CONVERSATION * 2);
-            let wide = one.whose.how_wide().min(inside);
-            // Break lines at the same cap used for the right-aligned bubble.
-            let wide = if one.whose == alo_tasks::WhoseBlock::ThePersons {
-                wide.min(inside * 3 / 4)
-            } else {
-                wide
+            let wide = match one.whose {
+                alo_tasks::WhoseBlock::ThePersons => one.whose.how_wide().min(inside_width * 3 / 4),
+                alo_tasks::WhoseBlock::Alos => reply_width,
+                alo_tasks::WhoseBlock::AnAccount => one.whose.how_wide().min(inside_width),
             };
             // A bubble's padding comes off the width its words get, so a
             // request and a reply of the same length wrap differently — which
@@ -714,7 +715,10 @@ pub(crate) fn furniture(
     let the_newest = blocks.scrolled_to_the_newest(view);
     let mut placed = blocks.each().to_vec();
     for (block, width) in placed.iter_mut().zip(widths) {
-        if let Some(width) = width {
+        if block.whose == alo_tasks::WhoseBlock::Alos {
+            block.from_the_left = (inside_width - reply_width) / 2;
+            block.wide = reply_width;
+        } else if let Some(width) = width {
             let inset = block.wide.saturating_sub(width);
             block.from_the_left += inset;
             block.wide -= inset;
