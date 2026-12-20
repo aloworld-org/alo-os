@@ -353,6 +353,63 @@ pub const RIGHT: Word = Word::saying("access.right", "Right").noting(
     "A choice in the window panel, under a small picture of a window filling the right half of a      screen. The window moves to the right half; no other window moves. One word.",
 );
 
+/// Left third in the window layout menu.
+pub const TILE_LEFT_THIRD: Word = Word::saying("access.tile-left-third", "Left third")
+    .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Left third · preview in the window layout menu.
+pub const TILE_LEFT_THIRD_PREVIEW: Word =
+    Word::saying("access.tile-left-third-preview", "Left third · preview")
+        .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Middle third in the window layout menu.
+pub const TILE_MIDDLE_THIRD: Word = Word::saying("access.tile-middle-third", "Middle third")
+    .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Middle third · preview in the window layout menu.
+pub const TILE_MIDDLE_THIRD_PREVIEW: Word =
+    Word::saying("access.tile-middle-third-preview", "Middle third · preview")
+        .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Right third in the window layout menu.
+pub const TILE_RIGHT_THIRD: Word = Word::saying("access.tile-right-third", "Right third")
+    .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Right third · preview in the window layout menu.
+pub const TILE_RIGHT_THIRD_PREVIEW: Word =
+    Word::saying("access.tile-right-third-preview", "Right third · preview")
+        .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Top left in the window layout menu.
+pub const TILE_TOP_LEFT: Word = Word::saying("access.tile-top-left", "Top left")
+    .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Top left · preview in the window layout menu.
+pub const TILE_TOP_LEFT_PREVIEW: Word =
+    Word::saying("access.tile-top-left-preview", "Top left · preview")
+        .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Top right in the window layout menu.
+pub const TILE_TOP_RIGHT: Word = Word::saying("access.tile-top-right", "Top right")
+    .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Top right · preview in the window layout menu.
+pub const TILE_TOP_RIGHT_PREVIEW: Word =
+    Word::saying("access.tile-top-right-preview", "Top right · preview")
+        .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Bottom left in the window layout menu.
+pub const TILE_BOTTOM_LEFT: Word = Word::saying("access.tile-bottom-left", "Bottom left")
+    .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Bottom left · preview in the window layout menu.
+pub const TILE_BOTTOM_LEFT_PREVIEW: Word =
+    Word::saying("access.tile-bottom-left-preview", "Bottom left · preview")
+        .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Bottom right in the window layout menu.
+pub const TILE_BOTTOM_RIGHT: Word = Word::saying("access.tile-bottom-right", "Bottom right")
+    .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Bottom right · preview in the window layout menu.
+pub const TILE_BOTTOM_RIGHT_PREVIEW: Word =
+    Word::saying("access.tile-bottom-right-preview", "Bottom right · preview")
+        .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// Fit all in the window layout menu.
+pub const TILE_FIT_ALL: Word = Word::saying("access.tile-fit-all", "Fit all")
+    .noting("Window menu placement or canvas command, also spoken by the screen reader.");
+/// A tile cannot accommodate this window.
+pub const TILE_TOO_SMALL: Word =
+    Word::saying("access.tile-too-small", "This window needs more room")
+        .noting("The requested tile cannot fit the window at its minimum size.");
+
 /// What the outline of where Left would put a window says, before anything
 /// moves.
 pub const LEFT_HALF_PREVIEW: Word = Word::saying("access.left-half-preview", "Left half · preview")
@@ -401,7 +458,7 @@ pub const STOP: Word = Word::saying("access.stop", "Stop").noting(
 );
 
 /// Every string this crate can say, in the order this file declares them.
-pub const EVERY_WORD: [Word; 51] = [
+pub const EVERY_WORD: [Word; 67] = [
     SCREEN_READER,
     MAGNIFIER,
     HIGH_CONTRAST,
@@ -448,6 +505,22 @@ pub const EVERY_WORD: [Word; 51] = [
     EXIT_FULL_SCREEN,
     LEFT,
     RIGHT,
+    TILE_LEFT_THIRD,
+    TILE_LEFT_THIRD_PREVIEW,
+    TILE_MIDDLE_THIRD,
+    TILE_MIDDLE_THIRD_PREVIEW,
+    TILE_RIGHT_THIRD,
+    TILE_RIGHT_THIRD_PREVIEW,
+    TILE_TOP_LEFT,
+    TILE_TOP_LEFT_PREVIEW,
+    TILE_TOP_RIGHT,
+    TILE_TOP_RIGHT_PREVIEW,
+    TILE_BOTTOM_LEFT,
+    TILE_BOTTOM_LEFT_PREVIEW,
+    TILE_BOTTOM_RIGHT,
+    TILE_BOTTOM_RIGHT_PREVIEW,
+    TILE_FIT_ALL,
+    TILE_TOO_SMALL,
     LEFT_HALF_PREVIEW,
     RIGHT_HALF_PREVIEW,
     NO_ROOM_IN_HALF,

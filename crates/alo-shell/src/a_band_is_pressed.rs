@@ -280,7 +280,7 @@ impl Server {
     /// The band over one of alo's windows of `kind` under `at`, in the
     /// display's pixels, newest first, and what on it is under the pointer: a
     /// control only while the band shows it.
-    fn alos_band_under(
+    pub(crate) fn alos_band_under(
         &self,
         kind: AKindOfWindow,
         at: Point<i32, Logical>,

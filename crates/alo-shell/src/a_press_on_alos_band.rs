@@ -13,14 +13,12 @@
 //!
 //! # Only the window in front of the pointer
 //!
-//! The band is drawn over its window's content, so a press there is one the
-//! application would otherwise have had. It is the band's only where its window
-//! is the one under the pointer: a window lying over the band's corner keeps
-//! its own presses.
+//! The status and Stop share the header's geometry. A press on the client
+//! surface must never be treated as a request to stop.
 
 use smithay::backend::input::ButtonState;
 
-use smithay::utils::{Logical, Point, Rectangle};
+use smithay::utils::{Logical, Point};
 
 use crate::alo_in_a_window::{AloHere, HowAloIsHere, Wears};
 
@@ -50,13 +48,13 @@ pub(crate) enum Lands {
 /// the task window's (the owner, 2026-11-15).
 pub(crate) fn where_a_press_lands(
     here: &AloHere,
-    window: Rectangle<i32, Logical>,
+    edge: &crate::window_edge::WindowEdge,
     at: Point<i32, Logical>,
 ) -> Option<Lands> {
     if here.wears != Wears::TheBand {
         return None;
     }
-    let band = crate::alos_band_in_a_window::the_band_of(window)?;
+    let band = crate::alos_band_in_a_window::the_band_of(edge)?;
     if !band.band.contains(at) {
         return None;
     }
@@ -80,13 +78,26 @@ impl crate::Server {
     /// Where a press now lands on alo's band, and what it did there.
     pub(crate) fn what_a_press_on_alos_band_did(&mut self) -> Option<OnAlosBand> {
         let location = self.surfaces.pointer.as_ref().map(|it| it.location)?;
-        let in_front = self.the_window_under(location)?;
+        let in_front = self.the_name_under(location)?;
+        if self.is_its_band_out_over_full_screen(&in_front) {
+            return None;
+        }
         let here = self.alo_in_this_window(&in_front)?;
         let at = self.where_the_pointer_is_in_logical_pixels()?;
         let scale = self.the_scale_an_edge_is_measured_at();
         let at = crate::an_edge_in_its_displays_units::a_point_in_the_edges_units(at, scale);
         let window = self.the_window_a_band_hangs_from(&in_front, scale);
-        match where_a_press_lands(&here, window, at)? {
+        let room = self.the_room_an_edge_is_clamped_in();
+        let (edge, _) = self.the_band_as_drawn(
+            &crate::which_band::ABand::App(in_front),
+            window,
+            room,
+            std::time::Instant::now(),
+        );
+        if !smithay::utils::Rectangle::from_size(room).contains_rect(edge.region) {
+            return None;
+        }
+        match where_a_press_lands(&here, &edge, at)? {
             Lands::OnTheBand => return Some(OnAlosBand::OnTheBand),
             Lands::OnStop => {}
         }

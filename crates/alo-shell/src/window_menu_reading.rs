@@ -114,6 +114,22 @@ pub fn every_word_this_surface_says() -> Vec<Word> {
         words.push(does.its_own_word());
     }
     words.extend([
+        alo_access::words::TILE_LEFT_THIRD,
+        alo_access::words::TILE_LEFT_THIRD_PREVIEW,
+        alo_access::words::TILE_MIDDLE_THIRD,
+        alo_access::words::TILE_MIDDLE_THIRD_PREVIEW,
+        alo_access::words::TILE_RIGHT_THIRD,
+        alo_access::words::TILE_RIGHT_THIRD_PREVIEW,
+        alo_access::words::TILE_TOP_LEFT,
+        alo_access::words::TILE_TOP_LEFT_PREVIEW,
+        alo_access::words::TILE_TOP_RIGHT,
+        alo_access::words::TILE_TOP_RIGHT_PREVIEW,
+        alo_access::words::TILE_BOTTOM_LEFT,
+        alo_access::words::TILE_BOTTOM_LEFT_PREVIEW,
+        alo_access::words::TILE_BOTTOM_RIGHT,
+        alo_access::words::TILE_BOTTOM_RIGHT_PREVIEW,
+        alo_access::words::TILE_FIT_ALL,
+        alo_access::words::TILE_TOO_SMALL,
         alo_access::words::LEFT_HALF_PREVIEW,
         alo_access::words::RIGHT_HALF_PREVIEW,
         alo_access::words::NO_ROOM_IN_HALF,

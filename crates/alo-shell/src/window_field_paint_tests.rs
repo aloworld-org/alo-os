@@ -28,15 +28,15 @@ fn now<'a>(typed: Option<TheFieldAsTyped<'a>>, has_the_keyboard: bool) -> TheFie
 }
 
 /// **The caret is drawn only while the keyboard is in the field**, and the
-/// words are *alo* and one more line — the prompt or what was typed.
+/// layers are the mascot and one more line — the prompt or what was typed.
 #[test]
 fn the_caret_is_there_only_with_the_keyboard() {
     let (caret, words) = the_field_drawn(&mut fonts(), now(None, false), 100, 1.0, (4000, 3000));
-    assert!(caret.is_empty(), "a caret in a field nobody is typing in");
+    assert_eq!(caret.len(), 2, "send circle and arrow only");
     assert_eq!(words.len(), 2, "alo and the prompt");
 
     let (caret, words) = the_field_drawn(&mut fonts(), now(None, true), 100, 1.0, (4000, 3000));
-    assert_eq!(caret.len(), 1, "no caret in the field with the keyboard");
+    assert_eq!(caret.len(), 3, "caret plus send circle and arrow");
     assert_eq!(words.len(), 2);
 }
 

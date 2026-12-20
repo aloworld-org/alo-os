@@ -50,6 +50,8 @@ pub(crate) enum OneSide {
     Left,
     /// The right half.
     Right,
+    /// A column or quadrant.
+    Tile(crate::window_menu::Tile),
 }
 
 /// Why a window cannot go on a half.
@@ -71,16 +73,6 @@ pub(crate) struct TheHalf {
     pub(crate) share: Result<Share, NoRoom>,
 }
 
-impl OneSide {
-    /// The side `alo-dividing` calls this.
-    const fn in_the_division(self) -> Side {
-        match self {
-            Self::Left => Side::Left,
-            Self::Right => Side::Right,
-        }
-    }
-}
-
 /// This side of this room, for this window.
 ///
 /// [`None`] where the room has no half to give — a work area too small to
@@ -89,7 +81,11 @@ pub(crate) fn the_half(room: ADisplaysRoom, side: OneSide, window: Window) -> Op
     let (outline, share) = crate::window_dividing::alone_on_one_side(
         room.work,
         room.band,
-        side.in_the_division(),
+        match side {
+            OneSide::Tile(tile) => return crate::window_dividing::tile_in(room, tile, window),
+            OneSide::Left => Side::Left,
+            OneSide::Right => Side::Right,
+        },
         window,
     )?;
     let share = share.map_err(|refused| match refused {
@@ -172,6 +168,8 @@ impl crate::Server {
 /// nothing has moved, or that the window cannot fit there.
 pub(crate) const fn the_words_of(side: OneSide, share: Result<Share, NoRoom>) -> alo_strings::Word {
     match (share, side) {
+        (Ok(_), OneSide::Tile(tile)) => tile.label(true),
+        (Err(_), OneSide::Tile(_)) => alo_access::words::TILE_TOO_SMALL,
         (Err(_), _) => alo_access::words::NO_ROOM_IN_HALF,
         (Ok(_), OneSide::Left) => alo_access::words::LEFT_HALF_PREVIEW,
         (Ok(_), OneSide::Right) => alo_access::words::RIGHT_HALF_PREVIEW,

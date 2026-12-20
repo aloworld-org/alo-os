@@ -260,3 +260,91 @@ fn a_window_that_closes_before_enter_asks_nothing() {
     );
     assert!(plain.is_empty(), "the request left without its window");
 }
+
+/// Clicking the arrow submits only the focused field, once, just like Enter.
+#[test]
+fn the_arrow_sends_only_the_question_for_this_window() -> Result<(), Box<dyn std::error::Error>> {
+    use smithay::backend::input::ButtonState;
+    let f = Fixture::keyboard();
+    let (_notes, root) = a_window(&f, "Notes", "org.gnome.TextEditor");
+    f.backend(|s| s.enable_pointer())?;
+    f.render((1152, 864), false, 1)?;
+    assert!(the_field_reached(&f, &root));
+    let target = root.clone();
+    let row = f
+        .backend(move |s| {
+            let room = (1152, 864).into();
+            let edge = alo_shell::edge_of(
+                alo_shell::where_a_window_is(&target),
+                s.who_draws_the_header_of(&target),
+                true,
+                room,
+            );
+            alo_shell::the_menu_of(
+                &edge,
+                alo_shell::HowTheWindowIs {
+                    on_canvas: true,
+                    alo_may_help: true,
+                    ..Default::default()
+                },
+                room,
+            )
+            .and_then(|menu| {
+                menu.rows
+                    .into_iter()
+                    .find(|r| r.does == alo_shell::WhatARowDoes::HelpWithThisWindow)
+            })
+        })
+        .ok_or("missing Ask field")?
+        .row;
+    let click = |offset: i32| {
+        f.backend(move |s| {
+            s.pointer_motion(
+                f64::from(row.loc.x + row.size.w - offset),
+                f64::from(row.loc.y + row.size.h / 2),
+                2,
+            )?;
+            s.pointer_button(0x110, ButtonState::Pressed, 3)?;
+            s.pointer_button(0x110, ButtonState::Released, 4)?;
+            Ok::<(), alo_shell::InputError>(())
+        })
+    };
+    click(26)?;
+    assert!(
+        f.backend(|s| s.take_what_was_asked_about_a_window())
+            .is_empty()
+    );
+    let _ = type_and_press(&f, "Summarise", AFieldKey::End);
+    click(100)?;
+    assert!(
+        f.backend(|s| s.take_what_was_asked_about_a_window())
+            .is_empty()
+    );
+    click(26)?;
+    let sent = f.backend(|s| s.take_what_was_asked_about_a_window());
+    assert_eq!(sent.len(), 1);
+    let one = sent.first().ok_or("nothing sent")?;
+    assert_eq!(one.request, "Summarise");
+    assert_eq!(one.surface, root);
+    click(26)?;
+    assert!(
+        f.backend(|s| s.take_what_was_asked_about_a_window())
+            .is_empty()
+    );
+    Ok(())
+}
+
+/// GTK 3 and XDG clients can both hand the title bar to alo. Merely
+/// advertising a protocol must not hide a custom header's window actions.
+#[test]
+fn both_decoration_protocols_and_window_actions_are_available_without_hover() {
+    let f = Fixture::keyboard();
+    let (app, root) = a_window(&f, "Calculator", "org.example.CustomHeader");
+    assert!(app.was_offered("org_kde_kwin_server_decoration_manager"));
+    assert!(app.was_offered("zxdg_decoration_manager_v1"));
+    f.backend(move |s| {
+        assert!(s.is_this_windows_edge_revealed(&root));
+        s.the_window_controls_are(alo_appearance::WindowControls::WhenApproached);
+        assert!(!s.is_this_windows_edge_revealed(&root));
+    });
+}

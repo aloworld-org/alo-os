@@ -41,7 +41,13 @@ use crate::window_edge::WindowEdge;
 /// What this pointer is to one window band's reveal machine: in the band, or
 /// elsewhere.
 pub(crate) fn what_the_pointer_is(edge: &WindowEdge, at: Point<i32, Logical>) -> ThePointer {
-    if holds(edge.region, at) {
+    // Approaching from a client header reveals the controls. This extension
+    // affects discovery only. It never intercepts a click in the application.
+    let mut reach = edge.region;
+    if edge.title.is_none() {
+        reach.size.h += crate::window_edge::A_TARGET_IS;
+    }
+    if holds(reach, at) {
         ThePointer::AtTheEdge
     } else {
         ThePointer::Elsewhere
@@ -167,6 +173,7 @@ impl crate::Server {
         // an application. Until 2026-11-14 each of those was laid out revealed
         // and drawn shown, whatever the pointer did.
         self.alos_bands_were_told(at, (room, scale), (now, less_motion));
+        self.layout_hover_tick(now);
     }
 
     /// Whether this window's controls are shown — which is also whether they

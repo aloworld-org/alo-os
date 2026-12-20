@@ -31,8 +31,8 @@ fn the_terminal(x: i32, controls: Vec<(OnTheEdge, OnTheScreen)>) -> SaidOfOneBan
 /// Its three controls, revealed.
 fn its_three(x: i32) -> Vec<(OnTheEdge, OnTheScreen)> {
     vec![
-        (OnTheEdge::WindowActions, at(x + 482, 51, 44, 44)),
-        (OnTheEdge::Minimise, at(x + 530, 51, 44, 44)),
+        (OnTheEdge::Minimise, at(x + 482, 51, 44, 44)),
+        (OnTheEdge::WindowActions, at(x + 530, 51, 44, 44)),
         (OnTheEdge::Close, at(x + 578, 51, 44, 44)),
     ]
 }
@@ -94,7 +94,7 @@ fn a_bands_controls_are_said_when_they_appear() {
             .iter()
             .map(|(name, _)| name.as_str())
             .collect::<Vec<_>>(),
-        ["Window actions", "Minimise", "Close"]
+        ["Minimise", "Window actions", "Close"]
     );
     assert_eq!(
         controls.get(2).map(|(_, at)| *at),

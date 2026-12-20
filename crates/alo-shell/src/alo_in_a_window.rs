@@ -264,7 +264,10 @@ impl crate::Server {
     ) -> bool {
         let request = request.trim();
         // **Asked first, and nothing read from a window that has gone.**
-        if request.is_empty() || !self.mapped_surfaces().any(|it| it == surface) {
+        if !self.alo_in_a_window.may_be_asked()
+            || request.is_empty()
+            || !self.mapped_surfaces().any(|it| it == surface)
+        {
             return false;
         }
         let title = self

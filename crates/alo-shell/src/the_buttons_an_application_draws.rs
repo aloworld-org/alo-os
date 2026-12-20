@@ -14,7 +14,7 @@
 //! was seen to draw**. Every row names its `app_id` (which the application
 //! declares itself) and points to the measurement. A row changes only when
 //! somebody measures again. An application with no row is
-//! [`ItsOwnButtons::NOT_KNOWN`]: alo adds Window actions and nothing else, and
+//! [`ItsOwnButtons::NOT_KNOWN`]: alo adds Minimise and Window actions, and
 //! `docs/quirks/an-application-that-draws-its-own-header-is-not-asked-which-buttons.md`
 //! says what that costs.
 //!

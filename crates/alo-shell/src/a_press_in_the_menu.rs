@@ -88,9 +88,22 @@ impl crate::Server {
         let window_actions = edge
             .the_control(OnTheEdge::WindowActions)
             .map(|it| it.target);
+        let transient = self.layout_hover.pin(&band);
         match where_it_landed(&menu, window_actions, at) {
             ThePress::Chose(does) => {
                 if let Some(row) = menu.rows.iter().copied().find(|it| it.does == does) {
+                    // A click in the composer only focuses it. Send uses the
+                    // same checked, single-consumption path as Enter.
+                    if does == WhatARowDoes::HelpWithThisWindow
+                        && let crate::which_band::ABand::App(surface) = &band
+                        && crate::window_field_paint::send_target(row.row).contains(at)
+                        && self.whose_window_field_has_the_keyboard().as_ref() == Some(surface)
+                    {
+                        let _ = self.a_key_reached_the_window_field(
+                            crate::the_window_panels_field::AFieldKey::Send,
+                        );
+                        return true;
+                    }
                     let does = self.a_row_of_the_menu_was_pressed(&band, row);
                     self.carry_out_the_row_on(&band, does);
                 }
@@ -101,7 +114,7 @@ impl crate::Server {
                 self.the_menu_was_dismissed_on_the_band(&band, ByWhat::ThePointer);
                 true
             }
-            ThePress::OnWindowActions => false,
+            ThePress::OnWindowActions => transient,
         }
     }
 
@@ -146,6 +159,7 @@ impl crate::Server {
     pub(crate) fn how_this_window_is(&self, surface: &WlSurface) -> HowTheWindowIs {
         let mode = self.surfaces.requested_window_mode(surface);
         HowTheWindowIs {
+            on_canvas: true,
             // **A window on a half reads Restore too**: a share cannot be
             // dragged, so Restore is how it goes back to the size and place
             // it had.
@@ -170,7 +184,8 @@ impl crate::Server {
         let done = match does {
             WhatARowDoes::Maximise => self.set_window_maximized(surface, true).is_ok(),
             WhatARowDoes::Restore => self.set_window_maximized(surface, false).is_ok(),
-            WhatARowDoes::Left | WhatARowDoes::Right => does
+            WhatARowDoes::FitAll => self.show_all_on_the_canvas().is_some(),
+            WhatARowDoes::Left | WhatARowDoes::Right | WhatARowDoes::Tile(_) => does
                 .the_side()
                 .is_some_and(|side| self.put_this_window_on(surface, side).is_ok()),
             WhatARowDoes::FullScreen => self.set_window_full_screen(surface, true).is_ok(),

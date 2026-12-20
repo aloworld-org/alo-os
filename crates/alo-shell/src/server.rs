@@ -671,6 +671,8 @@ pub struct Server {
         crate::which_band::ABand,
         crate::window_edge_keys::TheKeyboardOnTheEdge,
     )>,
+    /// Pointer dwell and ownership of a transient window panel.
+    pub(crate) layout_hover: crate::layout_hover::LayoutHover,
     /// Where the **person** clicked the panel, not yet acted on.
     ///
     /// The point of the press, rather than the pointer read again later. A peek asks where the
@@ -1092,6 +1094,7 @@ impl Server {
             what_the_bands_said: crate::the_bands_drawn_are_said::WhatTheBandsSaid::default(),
             where_the_bands_were_said: Vec::new(),
             keyboard_on_edges: Vec::new(),
+            layout_hover: Default::default(),
             asked_to_bring_back: Vec::new(),
             the_task_card_open: None,
             tasks_asked_to_go_aside: Vec::new(),

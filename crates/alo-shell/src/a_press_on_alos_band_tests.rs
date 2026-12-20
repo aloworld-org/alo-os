@@ -32,20 +32,20 @@ fn alo(wears: Wears) -> AloHere {
 /// band's**; off the band, the press is the window's.
 #[test]
 fn on_an_offered_window_stop_and_the_band_take_their_presses() {
-    let band = crate::alos_band_in_a_window::the_band_of(notes()).expect("room for the band");
+    let band = crate::alos_band_in_a_window::the_band_of(&header()).expect("room for the band");
     let here = alo(Wears::TheBand);
     let on_stop = Point::from((band.stop.loc.x + 2, band.stop.loc.y + 2));
     let on_the_band = Point::from((band.band.loc.x + 2, band.band.loc.y + 2));
     assert_eq!(
-        where_a_press_lands(&here, notes(), on_stop),
+        where_a_press_lands(&here, &header(), on_stop),
         Some(Lands::OnStop)
     );
     assert_eq!(
-        where_a_press_lands(&here, notes(), on_the_band),
+        where_a_press_lands(&here, &header(), on_the_band),
         Some(Lands::OnTheBand)
     );
     assert_eq!(
-        where_a_press_lands(&here, notes(), Point::from((60, 130))),
+        where_a_press_lands(&here, &header(), Point::from((60, 130))),
         None
     );
 }
@@ -55,16 +55,25 @@ fn on_an_offered_window_stop_and_the_band_take_their_presses() {
 /// its own content.
 #[test]
 fn on_a_window_alo_operates_no_press_is_the_bands() {
-    let band = crate::alos_band_in_a_window::the_band_of(notes()).expect("room for the band");
+    let band = crate::alos_band_in_a_window::the_band_of(&header()).expect("room for the band");
     let here = alo(Wears::TheBorder);
     for at in [
         Point::from((band.stop.loc.x + 2, band.stop.loc.y + 2)),
         Point::from((band.band.loc.x + 2, band.band.loc.y + 2)),
     ] {
         assert_eq!(
-            where_a_press_lands(&here, notes(), at),
+            where_a_press_lands(&here, &header(), at),
             None,
             "a press at {at:?} on a window alo operates was taken from it"
         );
     }
+}
+
+fn header() -> crate::window_edge::WindowEdge {
+    crate::window_edge::edge_of(
+        notes(),
+        crate::Decorations::TheShellDraws,
+        true,
+        (1920, 1080).into(),
+    )
 }

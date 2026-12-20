@@ -8,14 +8,9 @@
 //! reader was told an application's band controls and could press none of
 //! them (`Pressed` had no way to name one).
 //!
-//! Two kinds of application, by what each draws itself
-//! (`window_edge_who_draws`): one alo knows nothing about, which gets Window
-//! actions alone, and Firefox, measured drawing Close and no Minimise, which
-//! gets Window actions and Minimise. **Not covered here: an application that
-//! leaves its header to the shell** (Dolphin and Qt), because this test's
-//! client does not bind `xdg_decoration`. Its band is pressed by the same
-//! function with a longer list of controls; the walk's band section presses
-//! Dolphin's three on a booted machine.
+//! A measured client with both buttons gets Window actions alone. Firefox
+//! and unlisted applications get Minimise as well. A client that delegates
+//! its header to the shell is exercised separately in the VM with GTK 3 and Qt.
 #![expect(
     clippy::expect_used,
     reason = "an unexpected None or Err here is the failure this test reports"
@@ -71,10 +66,11 @@ fn a_reader_presses(fixture: &Fixture, band: &ABand, control: OnTheEdge) -> What
 #[test]
 fn a_reader_presses_every_control_on_every_kind_of_application_window() {
     for (app_id, has) in [
-        (None, vec![OnTheEdge::WindowActions]),
+        (Some("org.gnome.TextEditor"), vec![OnTheEdge::WindowActions]),
+        (None, vec![OnTheEdge::Minimise, OnTheEdge::WindowActions]),
         (
             Some("org.mozilla.firefox"),
-            vec![OnTheEdge::WindowActions, OnTheEdge::Minimise],
+            vec![OnTheEdge::Minimise, OnTheEdge::WindowActions],
         ),
     ] {
         let f = Fixture::keyboard();
@@ -156,4 +152,42 @@ fn alt_f4_closes_an_application_whose_band_has_no_close() {
         other.events.close_requests, 0,
         "the window behind was asked"
     );
+}
+
+/// Newly installed client-decorated applications get the same header policy
+/// as measured ones, without needing a row in the shipped application list.
+#[test]
+fn one_header_for_known_and_new_wayland_clients() {
+    use alo_shell::{edge_of, what_is_under};
+    for id in [
+        "org.gnome.TextEditor",
+        "com.vscodium.codium",
+        "org.example.NewApp",
+    ] {
+        let f = Fixture::keyboard();
+        let _app = mapped(&f, Some(id));
+        let root = f.root();
+        let decoration = f.backend(move |server| server.who_draws_the_header_of(&root));
+        let window = smithay::utils::Rectangle::new((40, 80).into(), (900, 600).into());
+        for shown in [false, true] {
+            let edge = edge_of(window, decoration, shown, (1200, 800).into());
+            assert!(edge.title.is_none(), "{id}");
+            let extra_minimise = id == "org.example.NewApp";
+            assert_eq!(
+                edge.controls.len(),
+                usize::from(shown) * (1 + usize::from(extra_minimise))
+            );
+            assert_eq!(
+                edge.the_control(OnTheEdge::Minimise).is_some(),
+                shown && extra_minimise
+            );
+            assert_eq!(edge.strip.size.w, window.size.w);
+            assert_eq!(edge.the_control(OnTheEdge::WindowActions).is_some(), shown);
+            assert_eq!(what_is_under(&edge, (920, 90).into()), None);
+            if !shown {
+                assert_eq!(edge.strip.size.h, 0);
+                assert_eq!(what_is_under(&edge, (920, 60).into()), None);
+            }
+        }
+    }
 }

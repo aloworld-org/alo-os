@@ -12,22 +12,14 @@
 //! the designer's stroke of 1.4 with round caps rather than a staircase of
 //! rectangles.
 //!
-//! # The looks, measured
-//!
-//! | | at rest, revealed | hovered | panel open |
-//! |---|---|---|---|
-//! | Window actions | `bg/cool` square, corner 8, navy mark (`11:164`) | the same | navy square, white mark (`11:42`) |
-//! | Minimise | navy mark, no square (`11:45`) | `bg/cool` square | — |
-//! | Close | navy mark, no square (`11:49`) | `bg/cool` square, `status/danger` mark | — |
-//!
-//! **Red only on Close, and only while it is pointed at** — the specification's
-//! *restrained red hover*. The keyboard's focus ring is navy, 2 wide, round the
-//! whole target with the same corner, so focus is never shown by colour alone.
-//! An unfocused window's marks are its look's quieter ink, as its title is.
+//! The three marks sit directly on the title bar. Hover adds a compact
+//! backing. Close inverts on hover, as does Window actions while open.
+//! The full 44-unit pointer target and keyboard ring stay independent of
+//! the smaller fill, leaving a visible gap even on an inverted control.
 
 use std::sync::OnceLock;
 
-use alo_appearance::Role;
+use crate::window_edge_look::INK;
 use alo_vector_shapes::AShape;
 use smithay::utils::{Physical, Rectangle};
 
@@ -91,20 +83,13 @@ fn the_mark(of: OnTheEdge) -> Option<&'static AShape> {
 /// The colours one control is drawn in: its square (if any) and its mark.
 #[must_use]
 pub(crate) fn its_colours(does: OnTheEdge, how: &HowTheControlsLook) -> (Option<[u8; 3]>, [u8; 3]) {
-    let rgb = |role: Role| {
-        let it = role.colour();
-        [it.red(), it.green(), it.blue()]
-    };
     let hovered = how.pointing.hovered == Some(does);
-    let ink = how.look.colours().ink;
-    match does {
-        OnTheEdge::WindowActions if how.open => {
-            (Some(rgb(Role::TextPrimary)), rgb(Role::BgSurface))
-        }
-        OnTheEdge::WindowActions => (Some(rgb(Role::BgCool)), ink),
-        OnTheEdge::Close if hovered => (Some(rgb(Role::BgCool)), rgb(Role::StatusDanger)),
-        OnTheEdge::Minimise | OnTheEdge::Close if hovered => (Some(rgb(Role::BgCool)), ink),
-        OnTheEdge::Minimise | OnTheEdge::Close => (None, ink),
+    if (does == OnTheEdge::WindowActions && how.open) || (does == OnTheEdge::Close && hovered) {
+        (Some(INK), [255; 3])
+    } else if hovered {
+        (Some([239; 3]), INK)
+    } else {
+        (None, how.look.colours().ink)
     }
 }
 
@@ -150,15 +135,13 @@ fn one_control(
         clippy::cast_possible_truncation,
         reason = "a corner and a ring at a display's scale are well inside an f32"
     )]
-    let (corner, ring) = (
+    // Six units on each side center a 32-unit fill within the 44-unit target.
+    let (corner, ring, inset) = (
         (f64::from(A_SQUARES_CORNER) * fraction) as f32,
         (f64::from(A_FOCUS_RING_IS) * fraction).max(1.0) as f32,
+        (6.0 * fraction) as f32,
     );
     let focused = how.pointing.focused == Some(does);
-    let navy = {
-        let it = Role::TextPrimary.colour();
-        [it.red(), it.green(), it.blue()]
-    };
     let shown = f32::from(how.how_shown) / 1000.0;
     #[expect(
         clippy::cast_precision_loss,
@@ -176,7 +159,15 @@ fn one_control(
             reason = "a pixel's place in a control is far inside an f32's exact range"
         )]
         let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-        let inside = (0.5 - away_from_a_rounded_square(px, py, w, h, corner)).clamp(0.0, 1.0);
+        let inside = (0.5
+            - away_from_a_rounded_square(
+                px - inset,
+                py - inset,
+                w - 2.0 * inset,
+                h - 2.0 * inset,
+                corner,
+            ))
+        .clamp(0.0, 1.0);
         let (mut colour, mut alpha) = match square {
             Some(fill) => (fill, inside),
             None => ([0, 0, 0], 0.0),
@@ -192,7 +183,7 @@ fn one_control(
             let d = away_from_a_rounded_square(px, py, w, h, corner);
             let on_the_ring = ((0.5 - d).clamp(0.0, 1.0)) * ((d + ring + 0.5).clamp(0.0, 1.0));
             if on_the_ring > 0.0 {
-                (colour, alpha) = over((colour, alpha), (navy, on_the_ring));
+                (colour, alpha) = over((colour, alpha), (INK, on_the_ring));
             }
         }
         #[expect(

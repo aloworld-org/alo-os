@@ -204,33 +204,44 @@ fn a_band_that_would_fall_off_the_display_is_not_drawn() {
     );
 }
 
-/// **A pointed-at control's name is shown**, so an icon-only control always
-/// has its word.
+/// A button gets visual feedback without a floating description.
 #[test]
-fn a_pointed_at_control_shows_its_name() {
-    let mut window = notes(crate::the_controls_fade::ALL_THE_WAY);
-    window.controls.pointing.hovered = Some(OnTheEdge::WindowActions);
-    let drawn = EdgePicture::of(
-        &band(),
-        OverTheEdge {
-            menu: None,
-            field: None,
-            showing: Some(crate::window_edge_tooltip::Because::APointerIsOnIt),
-            alo: None,
-        },
-        window,
-        &mut fonts(),
-        (4000, 3000),
-        100,
-    );
-    let (solids, words) = drawn
-        .as_ref()
-        .map_or((0, 0), |it| (it.flat().0.len(), it.flat().1.len()));
-    assert_eq!(solids, 2, "the tooltip's line and ground");
-    assert_eq!(words, 3, "the title, the name, and the control's name");
+fn hovered_and_focused_controls_stay_icon_only() {
+    for control in band().controls.iter() {
+        for keyboard in [false, true] {
+            let mut window = notes(crate::the_controls_fade::ALL_THE_WAY);
+            if keyboard {
+                window.controls.pointing.focused = Some(control.does);
+            } else {
+                window.controls.pointing.hovered = Some(control.does);
+            }
+            let drawn = EdgePicture::of(
+                &band(),
+                OverTheEdge {
+                    menu: None,
+                    field: None,
+                    showing: Some(if keyboard {
+                        crate::window_edge_tooltip::Because::TheKeyboardIsOnIt
+                    } else {
+                        crate::window_edge_tooltip::Because::APointerIsOnIt
+                    }),
+                    alo: None,
+                },
+                window,
+                &mut fonts(),
+                (4000, 3000),
+                100,
+            );
+            let (solids, words) = drawn
+                .as_ref()
+                .map_or((0, 0), |it| (it.flat().0.len(), it.flat().1.len()));
+            assert_eq!(solids, 0, "no tooltip");
+            assert_eq!(words, 2, "only the title and application name");
+        }
+    }
 }
 
-/// **An open panel goes on the layer above every window**, with its words.
+/// **An open panel goes on the layer above every window** without captions.
 #[test]
 fn an_open_panel_is_drawn_above_every_window() {
     let edge = band();
@@ -258,8 +269,8 @@ fn an_open_panel_is_drawn_above_every_window() {
     assert!(
         drawn
             .as_ref()
-            .is_some_and(|it| it.on_top_words().len() == 5),
-        "the heading and one word for each of the four rows: Left, Maximise, Right and Full screen"
+            .is_some_and(|it| it.on_top_words().is_empty()),
+        "the panel uses icons alone"
     );
 }
 
@@ -376,6 +387,7 @@ fn a_window_alo_operates_near_the_top_still_wears_the_border() {
                 here: &here,
                 card: edge.region.merge(window),
                 window,
+                status: None,
                 stop_pointed_at: false,
             }),
         },
@@ -459,6 +471,7 @@ fn a_window_alo_operates_past_the_left_of_the_screen_wears_the_border_on_it() {
                 here: &here,
                 card: edge.region.merge(window),
                 window,
+                status: None,
                 stop_pointed_at: false,
             }),
         },
@@ -489,5 +502,65 @@ fn a_window_alo_operates_past_the_left_of_the_screen_wears_the_border_on_it() {
             Some(area),
             "{area:?} is off the display"
         );
+    }
+}
+
+/// Firefox supplies the tab and its Close button. The shell should never
+/// intercept a tab click, even when hovering reveals the missing controls.
+#[test]
+fn firefox_keeps_one_header_and_the_tab_strip_owns_its_clicks() {
+    use crate::the_window_edge_reveals::what_the_pointer_is;
+    use crate::window_edge_pointing::{UnderThePointer, what_is_under};
+    use alo_dock::revealing::ThePointer;
+    let decoration =
+        crate::window_edge_who_draws::who_draws_the_header(false, Some("org.mozilla.firefox"));
+    let tab = Point::from((1060, 116));
+    for shown in [false, true] {
+        let edge = edge_of(window(), decoration, shown, Size::from((1920, 1080)));
+        assert_eq!(what_the_pointer_is(&edge, tab), ThePointer::AtTheEdge);
+        assert_eq!(what_is_under(&edge, tab), None);
+        // Above the client, only the visible strip acts as a drag handle.
+        assert_eq!(
+            what_is_under(&edge, (80, 80).into()),
+            shown.then_some(UnderThePointer::Drag)
+        );
+        assert_eq!(what_is_under(&edge, (60, 120).into()), None);
+        assert!(edge.title.is_none());
+        assert!(!edge.strip.overlaps(window()));
+        assert!(edge.the_control(OnTheEdge::Close).is_none());
+        for action in [OnTheEdge::Minimise, OnTheEdge::WindowActions] {
+            assert_eq!(edge.the_control(action).is_some(), shown);
+            if let Some(control) = edge.the_control(action) {
+                assert_eq!(
+                    what_is_under(&edge, control.target.loc),
+                    Some(UnderThePointer::Control(action))
+                );
+            }
+        }
+        if !shown {
+            assert_eq!(what_is_under(&edge, (1060, 80).into()), None);
+        }
+        for scale in [100, 150, 200] {
+            let picture = EdgePicture::of(
+                &edge,
+                OverTheEdge::default(),
+                notes(if shown {
+                    crate::the_controls_fade::ALL_THE_WAY
+                } else {
+                    0
+                }),
+                &mut fonts(),
+                (2600, 1500),
+                scale,
+            )
+            .expect("Firefox edge");
+            assert!(picture.flat().1.is_empty());
+            assert_eq!(picture.the_whole_title(), "The next chapter");
+            assert_eq!(picture.where_it_is_on_the_display().is_some(), shown);
+            assert_eq!(
+                picture.where_its_controls_are_on_the_display().len(),
+                if shown { 2 } else { 0 }
+            );
+        }
     }
 }

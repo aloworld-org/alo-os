@@ -171,17 +171,17 @@ fn every_task_window_carries_its_own_minimise_and_close() {
                 "tidy my invoices".to_owned(),
                 vec![
                     (
-                        window_actions(),
-                        Some(Pressed::on_a_task_window(
-                            first,
-                            crate::window_edge::OnTheEdge::WindowActions
-                        ))
-                    ),
-                    (
                         minimise(),
                         Some(Pressed::on_a_task_window(
                             first,
                             crate::window_edge::OnTheEdge::Minimise
+                        ))
+                    ),
+                    (
+                        window_actions(),
+                        Some(Pressed::on_a_task_window(
+                            first,
+                            crate::window_edge::OnTheEdge::WindowActions
                         ))
                     ),
                     (
@@ -197,17 +197,17 @@ fn every_task_window_carries_its_own_minimise_and_close() {
                 "explain an invoice".to_owned(),
                 vec![
                     (
-                        window_actions(),
-                        Some(Pressed::on_a_task_window(
-                            second,
-                            crate::window_edge::OnTheEdge::WindowActions
-                        ))
-                    ),
-                    (
                         minimise(),
                         Some(Pressed::on_a_task_window(
                             second,
                             crate::window_edge::OnTheEdge::Minimise
+                        ))
+                    ),
+                    (
+                        window_actions(),
+                        Some(Pressed::on_a_task_window(
+                            second,
+                            crate::window_edge::OnTheEdge::WindowActions
                         ))
                     ),
                     (

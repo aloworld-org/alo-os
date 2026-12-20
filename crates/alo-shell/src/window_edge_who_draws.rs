@@ -17,9 +17,9 @@
 //!   `xdg_decoration`. A toplevel whose current, acknowledged state carries
 //!   that mode **agreed that the shell draws its frame**. Qt and KDE
 //!   applications do this.
-//! - A toplevel with no decoration mode **never asked**, and draws its own
-//!   header. GTK 3, GTK 4 and libadwaita never bind the protocol (measured, see
-//!   `docs/quirks/an-application-that-draws-its-own-header-is-not-asked-which-buttons.md`).
+//! - GTK 3 can instead delegate through the KDE server-decoration global.
+//!   The decision belongs to the individual surface until release.
+//! - A window with neither agreement retains its own header.
 //!
 //! **And, for a window that draws its own header, which buttons it shows**,
 //! from its `app_id` (which it declared itself) in a reviewed table of what
@@ -59,17 +59,26 @@ pub fn who_draws_the_header(
     }
 }
 
-/// Whether this toplevel's acknowledged state says the shell draws its frame.
-///
-/// Reads committed state and sends nothing. Safe to ask every frame.
-#[must_use]
-fn agreed_the_shell_draws(surface: &WlSurface) -> bool {
+/// The same committed decoration decision for layout, drawing and input.
+pub(crate) fn decorations_of(surface: &WlSurface) -> Decorations {
+    if crate::legacy_decoration::server_draws(surface) {
+        return Decorations::TheShellDraws;
+    }
     with_states(surface, |states| {
-        states
-            .data_map
-            .get::<XdgToplevelSurfaceData>()
-            .and_then(|data| data.lock().ok())
-            .is_some_and(|state| state.current.decoration_mode == Some(Mode::ServerSide))
+        let Some(data) = states.data_map.get::<XdgToplevelSurfaceData>() else {
+            return who_draws_the_header(false, None);
+        };
+        let Ok(state) = data.lock() else {
+            return who_draws_the_header(false, None);
+        };
+        let application = state
+            .app_id
+            .as_deref()
+            .and_then(|id| alo_dock::AppId::named(id).ok());
+        who_draws_the_header(
+            state.current.decoration_mode == Some(Mode::ServerSide),
+            application.as_ref().map(alo_dock::AppId::name),
+        )
     })
 }
 
@@ -78,11 +87,7 @@ impl crate::Server {
     /// this window told the compositor.
     #[must_use]
     pub fn who_draws_the_header_of(&self, surface: &WlSurface) -> Decorations {
-        let application = self.the_application_of(surface);
-        who_draws_the_header(
-            agreed_the_shell_draws(surface),
-            application.as_ref().map(alo_dock::AppId::name),
-        )
+        decorations_of(surface)
     }
 }
 

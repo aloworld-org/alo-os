@@ -41,7 +41,7 @@ fn the_band_is_fifty_four_and_all_of_it_is_drawn() {
 }
 
 /// **The three controls are where `11:41` draws them**: 140 wide at 898, y 5,
-/// each 44 and 4 apart — Window actions at 898, Minimise at 946, Close at 994.
+/// each 44 and 4 apart — Minimise at 898, Window actions at 946, Close at 994.
 #[test]
 fn the_three_controls_are_where_the_design_draws_them() {
     let edge = shown(specimen());
@@ -53,8 +53,8 @@ fn the_three_controls_are_where_the_design_draws_them() {
     assert_eq!(
         at,
         vec![
-            (OnTheEdge::WindowActions, 898, 5),
-            (OnTheEdge::Minimise, 946, 5),
+            (OnTheEdge::Minimise, 898, 5),
+            (OnTheEdge::WindowActions, 946, 5),
             (OnTheEdge::Close, 994, 5),
         ]
     );
@@ -122,8 +122,7 @@ fn revealing_the_controls_does_not_move_or_narrow_the_title() {
 }
 
 /// **An application with its own header gets the controls it lacks**, laid
-/// out at the trailing end like the shell's — and, since the owner's decision
-/// of 2026-11-21, the title as every band does.
+/// out at the trailing end without duplicating its title.
 #[test]
 fn an_application_with_its_own_header_gets_the_controls_it_lacks() {
     let close_only = Decorations::TheApplicationDraws(crate::window_edge::ItsOwnButtons {
@@ -132,8 +131,10 @@ fn an_application_with_its_own_header_gets_the_controls_it_lacks() {
     });
     let edge = edge_of(specimen(), close_only, true, roomy());
     let does: Vec<OnTheEdge> = edge.controls.iter().map(|it| it.does).collect();
-    assert_eq!(does, vec![OnTheEdge::WindowActions, OnTheEdge::Minimise]);
-    assert!(edge.title.is_some());
+    assert_eq!(does, vec![OnTheEdge::Minimise, OnTheEdge::WindowActions]);
+    assert!(edge.title.is_none());
+    assert_eq!(edge.strip.size.w, specimen().size.w);
+    assert_eq!(edge.drag.loc.x, specimen().loc.x);
     // The last one ends where the shell's Close ends: the trailing inset.
     assert_eq!(
         edge.controls
@@ -192,8 +193,8 @@ fn alos_windows_carry_what_their_panels_can_reach() {
             .collect()
     };
     let all_three = vec![
-        OnTheEdge::WindowActions,
         OnTheEdge::Minimise,
+        OnTheEdge::WindowActions,
         OnTheEdge::Close,
     ];
     assert_eq!(does(Decorations::ATaskWindow), all_three);
@@ -281,17 +282,10 @@ fn the_usable_output_is_divided_by_the_scale_once() {
     );
 }
 
-/// **Every band carries the window's title, whoever draws the window's
-/// header** — the owner, 2026-11-21: the band always shows the window's title
-/// and the application's name, on every window, an application that draws its
-/// own header and a task window included (`docs/design/the-window-controls.md`).
-///
-/// A test of the rule: every kind of band there is, through an exhaustive
-/// match, so a new kind does not compile until it is listed. Until this change
-/// `edge_of` laid a title out "only where the shell carries the title", and an
-/// application with its own header or a task window had a band with no title.
+/// A client header supplies the title itself. All other decorations keep the
+/// shared title location whether the controls are visible or hidden.
 #[test]
-fn every_kind_of_band_carries_a_title_where_it_starts_on_the_shells() {
+fn the_window_title_has_one_owner_for_every_kind_of_band() {
     let every = [
         Decorations::TheShellDraws,
         Decorations::TheApplicationDraws(crate::window_edge::ItsOwnButtons::NOT_KNOWN),
@@ -304,15 +298,21 @@ fn every_kind_of_band_carries_a_title_where_it_starts_on_the_shells() {
         Decorations::AlosOwnWindowThatIsPlaced,
     ];
     for decorations in every {
+        let shown = edge_of(specimen(), decorations, true, roomy());
+        let concealed = edge_of(specimen(), decorations, false, roomy());
         match decorations {
+            Decorations::TheApplicationDraws(_) => {
+                for edge in [shown, concealed] {
+                    assert_eq!(edge.title, None);
+                    assert_eq!(edge.the_room_a_title_has(), 0);
+                }
+                continue;
+            }
             Decorations::TheShellDraws
-            | Decorations::TheApplicationDraws(_)
             | Decorations::ATaskWindow
             | Decorations::AlosOwnWindow
             | Decorations::AlosOwnWindowThatIsPlaced => {}
         }
-        let shown = edge_of(specimen(), decorations, true, roomy());
-        let concealed = edge_of(specimen(), decorations, false, roomy());
         assert_eq!(
             shown.title,
             Some(Point::from((22, 18))),
@@ -327,5 +327,27 @@ fn every_kind_of_band_carries_a_title_where_it_starts_on_the_shells() {
             (concealed.title, concealed.title_room),
             "{decorations:?}: revealing the controls moved the title"
         );
+    }
+}
+
+/// Tiny clients still need a grip, including on the left edge of an output.
+#[test]
+fn a_narrow_client_keeps_a_grip_without_covering_the_client() {
+    use crate::window_edge_pointing::{UnderThePointer, what_is_under};
+    let client = Rectangle::new((0, 60).into(), (16, 16).into());
+    for shown in [false, true] {
+        let edge = edge_of(
+            client,
+            Decorations::TheApplicationDraws(ItsOwnButtons::NOT_KNOWN),
+            shown,
+            roomy(),
+        );
+        assert_eq!(
+            what_is_under(&edge, (4, 44).into()),
+            Some(UnderThePointer::Drag)
+        );
+        assert_eq!(what_is_under(&edge, (4, 64).into()), None);
+        assert!(edge.title.is_none());
+        assert_eq!(edge.controls.len(), 2 * usize::from(shown));
     }
 }

@@ -46,37 +46,46 @@ fn fonts() -> FontSystem {
     fonts
 }
 
-/// **The band and Stop where `11:173` and `11:175` put them**: 20 in, 20 up,
-/// 48 tall; Stop 64 × 30, 12 from the band's end and 9 down.
-#[test]
-fn the_band_and_stop_are_where_the_frame_puts_them() {
-    let band = the_band_of(notes()).expect("room for the band");
-    assert_eq!(
-        band.band,
-        Rectangle::new(
-            Point::from((76, 124 + 466 - 20 - 48)),
-            Size::from((1016, 48))
-        )
-    );
-    assert_eq!(
-        band.stop,
-        Rectangle::new(
-            Point::from((76 + 1016 - 12 - 64, 124 + 466 - 20 - 48 + 9)),
-            Size::from((64, 30))
-        )
-    );
+fn header() -> crate::window_edge::WindowEdge {
+    crate::window_edge::edge_of(
+        notes(),
+        crate::Decorations::TheShellDraws,
+        true,
+        (1920, 1080).into(),
+    )
 }
 
-/// **A window too small for the band draws none**, rather than a band whose
-/// Stop falls off it; Stop is then in the task window, as always.
 #[test]
-fn a_window_too_small_for_the_band_draws_none() {
-    let small = Rectangle::new(Point::from((0, 0)), Size::from((200, 466)));
-    assert!(the_band_of(small).is_none());
-    let short = Rectangle::new(Point::from((0, 0)), Size::from((1056, 80)));
-    assert!(the_band_of(short).is_none());
+fn status_and_stop_stay_in_the_header_and_clear_of_controls() {
+    for width in [351, 600, 1056] {
+        let mut client = notes();
+        client.size.w = width;
+        let edge = crate::window_edge::edge_of(
+            client,
+            crate::Decorations::TheShellDraws,
+            true,
+            (1920, 1080).into(),
+        );
+        let band = the_band_of(&edge).expect("space in header");
+        assert!(edge.strip.contains_rect(band.band));
+        assert!(band.band.contains_rect(band.stop));
+        assert!(client.intersection(band.band).is_none());
+        assert!(
+            edge.controls
+                .iter()
+                .all(|c| c.target.intersection(band.band).is_none())
+        );
+    }
 }
-
+#[test]
+fn no_space_never_means_overlaying_the_client() {
+    let mut edge = header();
+    edge.strip.size.h = 0;
+    assert!(the_band_of(&edge).is_none());
+    let mut edge = header();
+    edge.title_room = 40;
+    assert!(the_band_of(&edge).is_none());
+}
 /// **What the band says is the task's status and the person's own words.**
 #[test]
 fn the_band_says_the_status_and_what_was_asked() {
@@ -119,6 +128,7 @@ fn teal_only_while_alo_is_acting() {
                 here: &here,
                 card,
                 window: notes(),
+                status: the_band_of(&header()),
                 stop_pointed_at: false,
             },
             &mut fonts(),
@@ -148,6 +158,7 @@ fn the_edge_goes_round_the_whole_card() {
             here: &here,
             card,
             window: notes(),
+            status: the_band_of(&header()),
             stop_pointed_at: false,
         },
         &mut fonts(),
@@ -178,6 +189,7 @@ fn the_border(
             here: &here,
             card,
             window: card,
+            status: the_band_of(&header()),
             stop_pointed_at: false,
         },
         &mut fonts(),
@@ -319,6 +331,7 @@ fn while_sending_the_border_doubles_and_says_nothing() {
                 here,
                 card,
                 window: card,
+                status: the_band_of(&header()),
                 stop_pointed_at: false,
             },
             &mut fonts(),
@@ -362,6 +375,7 @@ fn at_rest_the_border_is_heavier_than_the_bands_edge() {
                 here,
                 card,
                 window: notes(),
+                status: the_band_of(&header()),
                 stop_pointed_at: false,
             },
             &mut fonts(),

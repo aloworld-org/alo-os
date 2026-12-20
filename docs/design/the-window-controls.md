@@ -106,27 +106,32 @@ whole title is shown on hover or keyboard focus (the 2026-10-10 ruling, kept).
 
 ### Revealed (`11:24`)
 
-Exactly **three** controls, at the trailing end of the band, each a 44 × 44
-target:
+The monochrome title bar keeps the original marks and hit targets. All three
+marks appear directly on white. Hovering over Window actions or Minimise adds
+a light grey background. Each background is 32 × 32 with an 8-unit corner
+radius, centered in a 44 × 44 target. A separate keyboard focus ring surrounds
+the full target. The measurements below preserve the original design colours.
 
-1. **Window actions** — the layout mark, no word on it; tooltip and accessible
-   name *Window actions*; pressing it opens and closes the window panel, and
-   while the panel is open it wears the open look (navy square, white mark).
-2. **Minimise** — puts this window aside, travelling toward the panel of
-   put-aside windows on the right; restoring returns it to its Place and its
-   size.
-3. **Close** — asks this window to close; the application handles unsaved work;
-   never forced. A restrained red on hover and press. It sits on the far side of
-   Minimise from the panel, so the pointer that opened the panel does not land
-   on it.
+The three controls sit at the trailing end of the band. The layout panel aligns with the last visible control and stays within the display.
+
+1. **Minimise** puts the window aside in the right panel. Restoring it returns
+   it to its Place and size.
+2. **Window actions** opens the layout panel for Maximise, Restore and tiling.
+   Its mark turns white on charcoal while open. Keyboard entry prefers this
+   control, so Enter opens the panel. Home moves to the first visible control.
+3. **Close** asks the application to close, leaving unsaved work to the
+   application. Hover shows a white cross on charcoal.
 
 **There is no full-screen button on the band.** Full screen is in the panel.
 
 **When they appear:** as the pointer enters **anywhere in the band** — on an
 inactive window too, **without activating or raising it**. They stay while the
 pointer is in the band or on a control, while the panel or anything it opened is
-open, and while the keyboard is on them. Pointing at Window actions does not
-open the panel; pressing it does. **Always show window controls** in Settings
+open, and while the keyboard is on them. Pausing on Window actions for 450 ms reveals the panel when
+it fits clear of the band. It stays open across the gap and dismisses after
+240 ms away. A click on the trigger pins it open. Keyboard interaction takes
+over from hover. Dragging never opens the panel. An explicit press still opens
+it immediately, including when space is tight. **Always show window controls** in Settings
 keeps them shown. A control that cannot be seen cannot be pressed, and the
 keyboard never rests on one that cannot be seen.
 
@@ -149,6 +154,10 @@ Heading **Window**, then:
 
 - three placement choices drawn as pictures — **Left**, **Maximise** (which
   reads **Restore** while the window is maximised) and **Right**;
+- On canvas windows with room for four more rows, choose a **third** or
+  **corner** of the work area. **Fit all** adjusts the canvas view to show
+  the windows together and leaves their sizes and positions unchanged.
+  Full-screen windows and short displays keep the compact panel.
 - **Full screen** (reads **Exit full screen** while it is);
 - **Move to…** — the person's Places, and displays only when more than one is
   connected;
@@ -159,7 +168,7 @@ No promotional text and no duplicates: Minimise and Close are on the band and
 are not repeated here. **A choice that does not work yet is not drawn** — not
 greyed, not shown as coming soon.
 
-**Left and Right** preview where the window would go when pointed at or reached
+**Halves, thirds and corners** preview where the window would go when pointed at or reached
 by keyboard (`11:84`: a 2-wide navy outline of the destination with *Left half ·
 preview* in its corner). **The preview never moves or resizes the real
 window.** Click or Enter commits; Escape or dismissing cancels. Other windows
@@ -601,3 +610,34 @@ that part is **not built**.
 | 5 | Every application's window offers the three; alo adds only the ones an application that draws its own header does not show (the owner, 2026-11-12) | #1189 |
 | 5a | alo's own windows — the terminal, Settings, the record and the task windows — draw no controls at rest, through the same reveal as every band; the KVM walk checks the terminal at rest | this change |
 | 5b | Window actions on the terminal and the task windows (the owner, 2026-11-14: *"Yes add that"*, *"Yes, it too"*, *"Terminal first"*): the one panel, keyed to any band; Left, Maximise / Restore and Right, previewed, by pointer, by Alt+F3 and the arrows and by Super+Up; the KVM walk maximises the terminal. **Not yet:** Full screen and Help with this window on alo's windows (not drawn until they work), Settings and the record (their pages lay out at one size), a reader's press on a task window's Window actions | this change |
+
+## One header for installed applications (#1485)
+
+Each window has a single owner for its title. When an application draws
+its own header, alo leaves the whole client area to the application. This
+also applies to newly installed applications with no entry in the button
+table. When the application delegates decoration to the shell, alo draws
+the full title bar. The existing measured exceptions for client headers
+still apply. Native alo windows keep their shared controls.
+
+The controls are visible by default. Turning off **Always show window
+controls** restores reveal on approach. Applications using XDG decoration
+or the KDE server-decoration protocol can delegate their frame to alo.
+This includes GTK 3 windows such as Galculator. A client asking for its own
+header keeps it. The attached strip spans the window without repeating
+the title. It adds missing controls for known clients. For unknown headers
+alo provides Minimise and Window actions and assumes the client owns Close.
+This can duplicate Minimise on an unrecognised client.
+
+Window actions (Alt+F3) includes the Ask alo field when an assistant is
+configured and permitted. The shell checks availability again before
+collecting the window title and application ID on submission. Opening
+the panel alone sends nothing.
+
+Wayland supplies no rectangle for unused space inside application headers.
+Controls directly in a tab strip or toolbar would require the application
+to reserve space. The shell keeps header clicks with the application and
+retains the full title for assistive technology.
+
+Firefox also receives a default of 1 for `browser.tabs.inTitlebar` through
+its Flatpak system configuration. A profile can override it.

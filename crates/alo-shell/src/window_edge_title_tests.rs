@@ -236,7 +236,7 @@ fn a_fitted_title_never_reaches_the_controls() {
             true,
             smithay::utils::Size::from((1920, 1080)),
         );
-        // **The first control**, which is Window actions: the title must end
+        // **The first control**, which is Minimise: the title must end
         // before it whether or not it is shown.
         let first = edge
             .controls

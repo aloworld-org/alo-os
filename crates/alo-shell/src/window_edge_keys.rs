@@ -168,16 +168,16 @@ impl TheKeyboardOnTheEdge {
         }
     }
 
-    /// The keyboard arrives on this edge, on its first control.
-    ///
-    /// **The first, not none.** This is a person tabbing *to* the edge, which
-    /// is a deliberate arrival and must land somewhere — unlike a menu opened
-    /// by pointer, where a ring on the first row would be a highlight nobody
-    /// asked for. [`WhatTheEdgeKeyDid::Nothing`] for an edge with no controls,
-    /// which is every concealed one: `edge_of` lays a concealed edge out with
-    /// none, so arriving must reveal it first.
+    /// Prefer the layout menu on keyboard entry, so pressing Enter
+    /// immediately cannot accidentally minimise a placeable window.
+    /// Arrow navigation and Home still follow the visible order.
     pub fn reached(&mut self, edge: &WindowEdge) -> WhatTheEdgeKeyDid {
-        match edge.controls.first() {
+        match edge
+            .controls
+            .iter()
+            .find(|it| it.does == OnTheEdge::WindowActions)
+            .or_else(|| edge.controls.first())
+        {
             Some(control) => {
                 *self = Self::OnAControl(control.does);
                 WhatTheEdgeKeyDid::TheKeyboardIsOn(control.does)

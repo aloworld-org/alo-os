@@ -110,8 +110,8 @@ fn the_edge_carries_the_title_and_its_three_controls() {
     assert_eq!(
         controls,
         vec![
-            OnTheEdge::WindowActions,
             OnTheEdge::Minimise,
+            OnTheEdge::WindowActions,
             OnTheEdge::Close
         ]
     );

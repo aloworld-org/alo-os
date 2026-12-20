@@ -85,11 +85,21 @@ impl Server {
             )
         };
         match band {
-            ABand::App(surface) => WhatTheBandSays {
-                title: crate::the_name_on_the_band::the_title_to_show(&self.the_name_of(surface))
-                    .map(str::to_owned),
-                application: self.the_application_on_the_band(surface),
-            },
+            ABand::App(surface) => {
+                let name = self.the_name_of(surface);
+                let title = crate::the_name_on_the_band::the_title_to_show(&name);
+                let application = self.the_application_on_the_band(surface).filter(|app| {
+                    !title.is_some_and(|text| {
+                        app.rsplit('.')
+                            .next()
+                            .is_some_and(|last| last.eq_ignore_ascii_case(text))
+                    })
+                });
+                WhatTheBandSays {
+                    title: title.map(str::to_owned),
+                    application,
+                }
+            }
             // **Their title is their name, so it is said once** — the owner,
             // 2026-11-21: *"Once: \"Settings\""*.
             ABand::Alos(AlosBand::Its(AlosOwnWindow::TheTerminal)) => WhatTheBandSays {
@@ -274,8 +284,16 @@ impl Server {
             }
             ABand::Alos(_) => (None, false, None, None),
         };
-        let card = edge.region.merge(window);
-        let stop_pointed_at = crate::alos_band_in_a_window::the_band_of(window)
+        let card = if edge.title.is_none() {
+            window
+        } else {
+            edge.region.merge(window)
+        };
+        let status = alo
+            .as_ref()
+            .filter(|here| here.wears == crate::alo_in_a_window::Wears::TheBand && !laid_over)
+            .and_then(|_| crate::alos_band_in_a_window::the_band_of(&edge));
+        let stop_pointed_at = status
             .zip(self.where_the_pointer_is_in_logical_pixels())
             .is_some_and(|(foot, at)| foot.stop.contains(a_point_in_the_edges_units(at, scale)));
         let picture = EdgePicture::of(
@@ -290,6 +308,7 @@ impl Server {
                         here,
                         card,
                         window,
+                        status,
                         stop_pointed_at,
                     }),
             },

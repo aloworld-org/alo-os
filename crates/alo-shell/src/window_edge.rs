@@ -26,7 +26,7 @@
 //! Minimise, Maximise, Close), an application icon, and a compact layout below
 //! 196 units that moved two of them into a menu. The owner's specification
 //! replaced all of it: **the title and the application's name are always on the
-//! band**, and **exactly three controls** — Window actions, Minimise, Close —
+//! band**, and **exactly three controls** — Minimise, Window actions, Close —
 //! appear as the pointer approaches. Maximise, Left, Right and Full screen are
 //! in the window panel Window actions opens (`crate::window_menu`). With three
 //! controls at every width there is no second layout, so there is no
@@ -108,7 +108,7 @@ pub enum Decorations {
     /// A task window — the alo chat window — which is alo's own and carries
     /// its title inside it.
     ///
-    /// **Window actions, Minimise and Close**, since the owner's *"Yes, it
+    /// **Minimise, Window actions and Close**, since the owner's *"Yes, it
     /// too"* of 2026-11-14, which overruled *a task window does not move* of
     /// 2026-10-28: its panel places it as any window's does
     /// (`crate::alos_window_placed`). Minimising puts the task in the
@@ -123,7 +123,7 @@ pub enum Decorations {
     /// looks live and is not. `crate::an_alo_windows_edge` draws and presses
     /// it.
     AlosOwnWindow,
-    /// **alo's terminal**: its title, **Window actions, Minimise and Close**,
+    /// **alo's terminal**: its title, **Minimise, Window actions and Close**,
     /// since the owner's *"Yes add that"* and *"Terminal first"* of
     /// 2026-11-14. It lays its grid out at whatever size its window is, so
     /// the panel's Left, Maximise and Right reach it
@@ -148,13 +148,10 @@ pub struct ItsOwnButtons {
 }
 
 impl ItsOwnButtons {
-    /// What alo assumes where it cannot know: that the application shows both,
-    /// so alo adds **Window actions only** and never a duplicate. The cost — a
-    /// window that in fact has neither reaches Minimise and Close through the
-    /// keyboard alone — is named in
-    /// `docs/quirks/an-application-that-draws-its-own-header-is-not-asked-which-buttons.md`.
+    /// Unknown client headers often have only Close. Keep Minimise reachable
+    /// without inspecting the application's pixels or accessibility tree.
     pub const NOT_KNOWN: Self = Self {
-        minimise: true,
+        minimise: false,
         close: true,
     };
 }
@@ -193,14 +190,13 @@ pub struct WindowEdge {
     /// The band: where a pointer reveals the controls from, and keeps them
     /// revealed within.
     pub region: Rectangle<i32, Logical>,
-    /// What is drawn of the band. The whole of it, always.
+    /// Paint and input bounds. Zero height while the supplementary controls are hidden.
     pub strip: Rectangle<i32, Logical>,
     /// Where dragging moves the window. The band less the controls that are
     /// shown — so a press where a hidden control would be is a press on the
     /// band, because a control nobody can see is never pressed.
     pub drag: Rectangle<i32, Logical>,
-    /// Where the title starts. Every band carries one since 2026-11-21; kept an
-    /// [`Option`] for a band too narrow to hold it.
+    /// Where the shell title starts. Absent when the client owns its header.
     pub title: Option<Point<i32, Logical>>,
     /// How wide the title and the application's name may run, from
     /// [`Self::title`]: to one gap before where the first control is **whether
@@ -321,6 +317,35 @@ pub fn edge_of(
         })
         .collect();
 
+    // Client headers may contain tabs, menus or document controls. Keep the
+    // whole client area available and reveal only the extra controls above it.
+    if matches!(decorations, Decorations::TheApplicationDraws(_)) {
+        // A very small surface can be narrower than even one control. Keep
+        // its existing recovery grip reachable at every canvas zoom, without
+        // drawing a second title or overlaying its contents.
+        let narrow = window.size.w < THE_NARROWEST_EDGE_IS;
+        // A single attached strip spans the client width. Its unoccupied
+        // area is a drag handle, never an overlay over application content.
+        let start = region.loc.x;
+        let mut strip = region;
+        if !revealed && !narrow {
+            strip.size.h = 0;
+        }
+        let grip = if revealed {
+            (first_at - BETWEEN_TARGETS - start).max(0)
+        } else {
+            strip.size.w
+        };
+        return WindowEdge {
+            region,
+            strip,
+            drag: Rectangle::new(strip.loc, (grip, strip.size.h).into()),
+            title: None,
+            title_room: 0,
+            controls: if revealed { laid_out } else { Vec::new() },
+        };
+    }
+
     // **The title's room ends one gap before where the first control is,
     // shown or not**, so a title never runs under a control that appears.
     let controls_start = laid_out
@@ -343,11 +368,7 @@ pub fn edge_of(
         Size::from(((drag_until - region.loc.x).max(0), THE_REGION_IS_TALL)),
     );
 
-    // **Every band carries the title**, whoever draws the window's header:
-    // the owner, 2026-11-21 — the band always shows the window's title and the
-    // application's name, an application with its own header and a task
-    // window included. Until then only the shell's and alo's own windows'
-    // bands had one.
+    // Shell-decorated applications and native alo windows keep one title.
     let title = Some(Point::from((title_at, region.loc.y + THE_TITLE_SITS_AT)));
 
     WindowEdge {

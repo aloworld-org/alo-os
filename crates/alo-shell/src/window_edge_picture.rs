@@ -126,6 +126,7 @@ impl EdgePicture {
     ) -> Option<Self> {
         let whole_output = Rectangle::from_size((output.0, output.1).into());
         let region = into_pixels(edge.region, scale);
+        let visible = edge.strip.size.h > 0;
         if whole_output.intersection(region) != Some(region) {
             // **The band is not drawn, but alo's presence still is.** A band
             // half off the screen is not drawn half; a window alo is working
@@ -137,6 +138,7 @@ impl EdgePicture {
             return over.alo.map(|alo| {
                 let alone = crate::alos_band_in_a_window::AlosBand {
                     card: alo.window,
+                    status: None,
                     ..alo
                 };
                 let (rasters, words) =
@@ -170,14 +172,14 @@ impl EdgePicture {
             ));
         }
         let mut over_the_window = Vec::new();
-        if window.laid_over {
+        if visible && window.laid_over {
             over_the_window.extend(crate::the_title_strip_drawn::the_strip_over_full_screen(
                 into_pixels(edge.strip, scale),
                 as_a_fraction,
                 window.look,
                 output,
             ));
-        } else {
+        } else if visible {
             behind.extend(crate::the_title_strip_drawn::the_strip(
                 into_pixels(edge.strip, scale),
                 as_a_fraction,
@@ -191,8 +193,11 @@ impl EdgePicture {
 
         let mut inked = Vec::new();
         let mut solids = Vec::new();
-        let mut whole = String::new();
-        if let Some(at) = edge.title {
+        let mut whole = window.title.unwrap_or_default().to_owned();
+        if let Some(at) = edge
+            .title
+            .filter(|_| over.alo.is_none_or(|alo| alo.status.is_none()))
+        {
             let room = edge.the_room_a_title_has();
             let (title, application) = what_the_band_says(window.title, window.application);
             let fraction = as_f32(as_a_fraction);
@@ -248,7 +253,7 @@ impl EdgePicture {
                 } else {
                     at.x
                 };
-                let quiet = alo_appearance::Role::TextMuted.colour();
+
                 let shaped = painted_text::sentence_in_runs(
                     fonts,
                     &[(name, regular.clone())],
@@ -259,7 +264,7 @@ impl EdgePicture {
                         THE_APPLICATIONS_NAME_IS.1 * fraction,
                     ),
                     colours.strip,
-                    [quiet.red(), quiet.green(), quiet.blue()],
+                    crate::window_edge_look::MUTED,
                 )
                 .cropped_to_its_ink();
                 inked.extend(shaped.placed(
@@ -268,27 +273,20 @@ impl EdgePicture {
                     output.1,
                 ));
             }
-            // **A tooltip: a control's name while it is pointed at or the
-            // keyboard is on it, or else the whole of a cut title.**
+            // Only a clipped title can expand. Control names belong to
+            // the accessibility tree, including while focused or hovered.
             let tooltip = over.showing.and_then(|because| {
-                let control = window
-                    .controls
-                    .pointing
-                    .hovered
-                    .or(window.controls.pointing.focused);
-                match control {
-                    Some(does) => crate::window_edge_tooltip::the_name_of_a_control(
-                        edge,
-                        does,
-                        crate::window_edge_reading::what_it_is_called(does).says(),
-                        because,
-                        fonts,
-                        output,
-                    ),
-                    None => fitted.as_ref().and_then(|fitted| {
-                        crate::window_edge_tooltip::tooltip_of(edge, fitted, because, fonts, output)
-                    }),
+                let pointing = window.controls.pointing;
+                if pointing.hovered.is_some() || pointing.focused.is_some() {
+                    return None;
                 }
+                crate::window_edge_tooltip::tooltip_of(
+                    edge,
+                    fitted.as_ref()?,
+                    because,
+                    fonts,
+                    output,
+                )
             });
             if let Some(shown) = tooltip {
                 draw_a_tooltip(&shown, fonts, scale, output, &mut solids, &mut inked);
@@ -324,7 +322,7 @@ impl EdgePicture {
             whole,
             controls_drawn,
             band: None,
-            on_the_display: Some(region),
+            on_the_display: visible.then_some(region),
             controls_on_the_display: if controls_drawn > 0 {
                 edge.controls
                     .iter()
@@ -491,17 +489,15 @@ fn draw_a_tooltip(
     solids: &mut Vec<Solid>,
     inked: &mut Vec<Inked>,
 ) {
-    let ground = alo_appearance::Role::BgSurface.colour();
-    let ink = alo_appearance::Role::TextPrimary.colour();
-    let edging = alo_appearance::Role::BorderDefault.colour();
+    let palette = WhichLook::Focused.colours();
     solids.push(Solid {
         area: crate::painted::drawn_at(into_pixels(shown.panel, scale)),
-        colour: [edging.red(), edging.green(), edging.blue()],
+        colour: palette.edge,
     });
     if let Some(inside) = shrunk(shown.panel) {
         solids.push(Solid {
             area: crate::painted::drawn_at(into_pixels(inside, scale)),
-            colour: [ground.red(), ground.green(), ground.blue()],
+            colour: palette.strip,
         });
     }
     let fraction = as_f32(f64::from(scale.max(1)) / 100.0);
@@ -512,8 +508,8 @@ fn draw_a_tooltip(
             line,
             scaled(crate::window_edge_tooltip::AT_MOST_WIDE, scale),
             metrics,
-            [ground.red(), ground.green(), ground.blue()],
-            [ink.red(), ink.green(), ink.blue()],
+            palette.strip,
+            palette.ink,
         )
         .cropped_to_its_ink();
         let placed = into_pixels(Rectangle::new(*at, (1, 1).into()), scale);

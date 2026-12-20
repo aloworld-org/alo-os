@@ -48,6 +48,7 @@ fn a_session(named: &str) -> (tempfile::TempDir, Server, cosmic_text::FontSystem
     )
     .expect("a display with a keyboard");
     server.enable_pointer().expect("a pointer on this seat");
+    server.the_window_controls_are(alo_appearance::WindowControls::WhenApproached);
     server.surfaces.popups.output_size = Some(Size::from(A_DISPLAY));
     let fonts = crate::WindowControlLabels::new()
         .expect("the bundled faces load")

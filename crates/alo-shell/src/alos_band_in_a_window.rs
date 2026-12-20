@@ -1,5 +1,5 @@
 //! **The window alo is working in wears its presence**: a thin deep teal edge
-//! round the window, and across its foot a band with alo's mark, what it is
+//! round the window, and in its title bar a band with alo's mark, what it is
 //! doing in plain words, and **Stop**.
 //!
 //! Two promises, drawn as one surface:
@@ -9,13 +9,13 @@
 //!   no other window, gone when the turn ends — and deep teal never alone, so
 //!   it comes with alo's mark and its word (ADR 0067).
 //! - *alo working in this window* (`docs/design/the-window-controls.md`,
-//!   `11:146`): the band across the window's foot, with **Stop** always there.
+//!   `11:146`): the band in the title bar, with **Stop** always there.
 //!
 //! # Measured, from `11:173` and `11:175`
 //!
 //! | | figure |
 //! |---|---|
-//! | band | 20 in from each side of the window, 20 above its foot, 48 tall; corner 10; `accent/soft` |
+//! | band | in the available title area, 48 tall; corner 10; `accent/soft` |
 //! | words | Medium 13, deep teal, 14 down — after alo's mark, which `11:174` does not draw |
 //! | Stop | 64 × 30, 12 in from the band's end and 9 down; white, corner 7; SemiBold 12, deep teal |
 //!
@@ -53,10 +53,6 @@ use crate::painted::{Inked, Washed};
 use crate::window_menu_paint::{
     a_mark, a_ring_of, a_rounded_fill, as_f32, in_a_weight, in_pixels, metrics, rgb, scaled,
 };
-
-/// How far in from each side of the window, and up from its foot, the band
-/// is. `11:173` at (20, 452) in a 1056 × 520 window: `520 − 452 − 48`.
-pub const IN_FROM_THE_WINDOW: i32 = 20;
 
 /// How tall the band is. `11:173`.
 pub const THE_BAND_IS_TALL: i32 = 48;
@@ -111,7 +107,7 @@ const THE_TAB_IN: i32 = 16;
 const THE_TABS_MARK: i32 = 14;
 
 /// The narrowest band worth drawing: the mark, a few words and Stop.
-const THE_NARROWEST_BAND: i32 = THE_WORDS_START + 96 + STOP.0 + STOP.2;
+const THE_NARROWEST_BAND: i32 = THE_WORDS_START + 62 + STOP.0 + STOP.2;
 
 /// Where the band and its Stop are, for a window, in the band's own units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,20 +118,24 @@ pub struct TheBand {
     pub stop: Rectangle<i32, Logical>,
 }
 
-/// The band across the foot of `window`, or [`None`] where the window is too
-/// small to hold it — then only the edge is drawn, and Stop is in the task
-/// window, as it always is.
+/// Use only shell chrome, leaving the application's entire surface untouched.
+/// The title reserves space for controls even while they fade. Without room
+/// the task window still offers Stop.
 #[must_use]
-pub fn the_band_of(window: Rectangle<i32, Logical>) -> Option<TheBand> {
-    let wide = window.size.w - 2 * IN_FROM_THE_WINDOW;
-    let room_down = window.size.h - 2 * IN_FROM_THE_WINDOW - THE_BAND_IS_TALL;
-    if wide < THE_NARROWEST_BAND || room_down < 0 {
+pub fn the_band_of(edge: &crate::window_edge::WindowEdge) -> Option<TheBand> {
+    let strip = edge.strip;
+    let wide = if edge.title.is_some() {
+        edge.title_room + crate::window_edge::THE_TITLE_STARTS_AT - 6
+    } else {
+        edge.drag.size.w - 12
+    };
+    if wide < THE_NARROWEST_BAND || strip.size.h < THE_BAND_IS_TALL {
         return None;
     }
     let band = Rectangle::new(
         (
-            window.loc.x + IN_FROM_THE_WINDOW,
-            window.loc.y + window.size.h - IN_FROM_THE_WINDOW - THE_BAND_IS_TALL,
+            strip.loc.x + 6,
+            strip.loc.y + (strip.size.h - THE_BAND_IS_TALL) / 2,
         )
             .into(),
         (wide, THE_BAND_IS_TALL).into(),
@@ -228,8 +228,10 @@ pub struct AlosBand<'a> {
     /// The whole window card, its title band included, which the edge goes
     /// round.
     pub card: Rectangle<i32, Logical>,
-    /// The window's own content, whose foot the band crosses.
+    /// The window's own content, never covered by the status.
     pub window: Rectangle<i32, Logical>,
+    /// Reserved space in the visible title strip.
+    pub status: Option<TheBand>,
     /// Whether the pointer is on Stop.
     pub stop_pointed_at: bool,
 }
@@ -275,7 +277,7 @@ pub(crate) fn drawn(
         rasters.extend(the_tab_drawn(alo.card, ink, scale, output));
         return (rasters, words);
     }
-    let Some(the_band) = the_band_of(alo.window) else {
+    let Some(the_band) = alo.status else {
         return (rasters, words);
     };
     let ground = if acting {
@@ -301,9 +303,20 @@ pub(crate) fn drawn(
     // **What alo is doing**, on one line, cut with an ellipsis before Stop.
     let room = the_band.stop.loc.x - 12 - (band.loc.x + THE_WORDS_START);
     let medium = crate::painted_text::alos_own_text().weight(Weight::MEDIUM);
+    // Keep the state readable even in a calculator-sized header.
+    let label = if room < 120 {
+        match alo.here.how {
+            HowAloIsHere::Working => "Working",
+            HowAloIsHere::WaitingForThePerson => "Waiting",
+            HowAloIsHere::Stopping => "Stopping",
+        }
+        .to_owned()
+    } else {
+        what_the_band_says(alo.here)
+    };
     let fitted = crate::window_edge_title::fitted_as(
         fonts,
-        &what_the_band_says(alo.here),
+        &label,
         room.max(0),
         metrics(13.0, 18.0, 1.0),
         &medium,
