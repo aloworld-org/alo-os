@@ -537,3 +537,37 @@ fn automatic_reports_are_idempotent_and_never_become_approvals() {
     );
     assert_eq!(task.action_history().count(), 5);
 }
+
+#[test]
+fn inventory_is_bound_to_one_completed_install_even_after_stop() {
+    use crate::{
+        ActionOutcome::Completed,
+        InstallObservation::{Missing, Present, Unknown},
+        TaskAction,
+    };
+    let mut task = a_task();
+    task.automatic_action(1, 0, "Install".into(), Completed);
+    task.automatic_install(1, 0, "Install".into(), Present);
+    task.automatic_install(1, 1, "Install".into(), Missing);
+    task.automatic_install(1, 1, "Install".into(), Present);
+    task.is_asking("Install");
+    task.allow_once();
+    task.stop();
+    task.it_stopped(task.what_it_changed());
+    task.automatic_install(2, 0, "Install".into(), Unknown);
+    task.automatic_action(2, 0, "Install".into(), Completed);
+    task.automatic_install(2, 1, "Install".into(), Present);
+    let ran = TaskAction::Automatic("Install", Completed);
+    assert_eq!(
+        task.action_history_with_inventory().collect::<Vec<_>>(),
+        [
+            (ran, None),
+            (ran, Some(Missing)),
+            (TaskAction::Approved("Install", None), None),
+            (ran, Some(Unknown)),
+            (ran, Some(Present)),
+        ]
+    );
+    assert_eq!(task.what_it_changed().each().len(), 4);
+    assert_eq!(task.answers_given().each().len(), 1);
+}
