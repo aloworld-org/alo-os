@@ -124,9 +124,73 @@ impl ActionReport {
     }
 }
 
+/// A separate opt-in for reports that distinguish execution from an inventory check.
+/// A peer that does not support this version must refuse before starting a turn.
+pub const WITH_OUTCOME_REPORTS: &str = "alo-answer-follows:v2";
+
+/// Reserved even in plain replies so text can never impersonate evidence.
+pub const OUTCOME_PREFIX: &str = "alo-action-v2:";
+
+/// What a fresh inventory showed about the exact requested application.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum InventoryObservation {
+    /// The requested identifier was found.
+    Present,
+    /// The inventory was read and did not include the requested identifier.
+    Missing,
+    /// The check could not establish presence or absence.
+    Unknown,
+}
+
+/// Evidence from the machine. Only a successful installer exit can carry a
+/// post-install observation. A refusal is not an execution report.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ActionOutcome {
+    /// No independent verification is asserted.
+    Execution(crate::ExecutionStatus),
+    /// Execution completed, even if verification failed or was inconclusive.
+    InstallerCompleted(InventoryObservation),
+}
+
+/// One automatic step on an opted-in asking socket. Carry no inventory,
+/// paths, grant information or tool output beyond the existing display text.
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OutcomeReport {
+    /// Zero-based ordinal within this request, including earlier pauses.
+    pub step: usize,
+    /// Typed evidence, independent of the display language.
+    pub outcome: ActionOutcome,
+    /// The machine's existing display sentence.
+    pub sentence: String,
+}
+
+impl OutcomeReport {
+    /// Write a single line. The caller supplies its terminating newline.
+    pub fn written(&self) -> Result<String, serde_json::Error> {
+        serde_json::to_string(self).map(|body| format!("{OUTCOME_PREFIX}{body}"))
+    }
+
+    /// Accept only the next complete report on a socket that requested v2.
+    /// Advance the expected step only after accepting a report.
+    #[must_use]
+    pub fn read(line: &str, expected_step: usize) -> Option<Self> {
+        let body = line.strip_suffix('\n')?.strip_prefix(OUTCOME_PREFIX)?;
+        if body.contains(['\r', '\n']) {
+            return None;
+        }
+        let report: Self = serde_json::from_str(body).ok()?;
+        (report.step == expected_step).then_some(report)
+    }
+}
+
 /// Keep control lines out of free text, including multiline proposals.
 fn reserved(line: &str) -> bool {
-    line.starts_with(REPORT_PREFIX) || line.trim_end_matches(is_a_return) == THE_REPLY_WAITS
+    line.starts_with(REPORT_PREFIX)
+        || line.starts_with(OUTCOME_PREFIX)
+        || line.trim_end_matches(is_a_return) == THE_REPLY_WAITS
 }
 
 /// Whether an eighth line says the answer follows: `yes` after the marker, or
