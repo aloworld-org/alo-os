@@ -46,6 +46,7 @@
 
 use alo_capability::Authorised;
 use alo_record::Entry;
+use alo_software::installing::{InstallEvidence, install_with_evidence};
 use alo_software::{Enabled, Installed, Stopped};
 
 use crate::machine::Machine;
@@ -129,18 +130,35 @@ pub(crate) fn installing_an_application(
     // Steps 4, 5 and 6. From here the machine is reaching somewhere else and
     // the person can see that it is.
     let underway = indicator.beginning_on_its_own(errand, now);
-    let done = alo_software::install(&underway, &enabled, wanted, tool);
+    let done = install_with_evidence(&underway, &enabled, wanted, tool);
     // **The line comes down whatever happened.** A refused install that left it
     // lit would be law 1's surface saying something is leaving when nothing is,
     // for the rest of the session.
     indicator.ended_on_its_own(underway);
 
+    let entry = Entry::ran(&authorised, strings);
+    // Only a verified identifier can feed a dependent step. The existing
+    // record line carries a bounded observation, never tool diagnostics.
     let outcome = match done {
-        Ok(installed) => Ok(installed),
+        Ok(evidence) => {
+            let result = match evidence {
+                InstallEvidence::Present(app) => Ok(app),
+                InstallEvidence::Missing { .. } => Err(NotDone::InstallMissing),
+                InstallEvidence::Unknown(_) => Err(NotDone::InstallUnknown),
+            };
+            let observation = match &result {
+                Ok(_) => strings.say(
+                    &crate::words::INSTALL_PRESENT.key(),
+                    &alo_strings::Filling::nothing(),
+                ),
+                Err(why) => why.said(strings),
+            };
+            return (entry.telling(&[observation]), result);
+        }
         Err(Stopped::Refused(refused)) => refused_here(refused),
         Err(Stopped::NotShown(not_shown)) => Err(NotDone::CouldNotInstallHere(not_shown.into())),
     };
-    (Entry::ran(&authorised, strings), outcome)
+    (entry, outcome)
 }
 
 /// The identifier of the installed application this name means, when this
@@ -203,6 +221,8 @@ pub(crate) mod tests {
     pub(crate) struct TwoPlaces {
         /// Every application it was asked to install, in order.
         installed: RefCell<Vec<String>>,
+        /// Replace only the inventory read following the mutation.
+        after: RefCell<Option<Result<Vec<String>, Failed>>>,
     }
 
     impl Tool for TwoPlaces {
@@ -224,6 +244,11 @@ pub(crate) mod tests {
         }
 
         fn installed(&self) -> Result<Vec<String>, Failed> {
+            if !self.installed.borrow().is_empty()
+                && let Some(result) = self.after.borrow().as_ref()
+            {
+                return result.clone();
+            }
             Ok(self.installed.borrow().clone())
         }
 
@@ -720,6 +745,68 @@ pub(crate) mod tests {
         });
         assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 2);
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    /// Identical successful tool exits can yield three different observations.
+    /// The record must not expose an inventory error or a different app's ID.
+    #[test]
+    fn install_evidence_survives_recording_and_duplicate_approval() {
+        use crate::words::{INSTALL_MISSING, INSTALL_PRESENT, INSTALL_UNKNOWN};
+        for (after, expected, word) in [
+            (None, None, INSTALL_PRESENT),
+            (
+                Some(Ok(vec!["org.gnome.TextEditor.Preview".to_owned()])),
+                Some(NotDone::InstallMissing),
+                INSTALL_MISSING,
+            ),
+            (
+                Some(Err(Failed::DidNotAnswer {
+                    said: "private diagnostic".to_owned(),
+                })),
+                Some(NotDone::InstallUnknown),
+                INSTALL_UNKNOWN,
+            ),
+        ] {
+            on_a_machine_that_can_install(Bound::Nobodys, |turning, grants, tool| {
+                *tool.after.borrow_mut() = after;
+                let id = turning
+                    .proposing(
+                        INSTALL_APPLICATION,
+                        &installing_the_text_editor(),
+                        grants,
+                        hour(),
+                        noon(),
+                    )
+                    .unwrap();
+                let result = turning.approving(id, grants, noon());
+                match expected {
+                    None => assert!(result.unwrap().installed().is_some()),
+                    Some(reason) => {
+                        assert!(!reason.was_refused());
+                        assert_eq!(reason.said(&in_english()).text(), word.says());
+                        assert_eq!(result.unwrap_err(), reason);
+                    }
+                }
+                let record = turning.machine().kept().written_down().unwrap();
+                let entry = record.everything().last().unwrap();
+                assert!(entry.happened().ran());
+                assert_eq!(
+                    entry.action_attempt(),
+                    Some(alo_record::ActionAttempt {
+                        task: [7; 16],
+                        step: 0,
+                        attempt: 0
+                    })
+                );
+                assert_eq!(entry.told().len(), 1);
+                assert_eq!(entry.told().first().unwrap().as_str(), word.says());
+                assert!(matches!(
+                    turning.approving(id, grants, noon()),
+                    Err(NotDone::NotAnswered(_))
+                ));
+                assert_eq!(*tool.installed.borrow(), ["org.gnome.TextEditor"]);
+            });
+        }
     }
 
     #[test]

@@ -1,9 +1,7 @@
 //! What comes back instead, when a turn did not do what it was asked.
 //!
-//! Eight things, and they are eight rather than one because a caller has a
-//! different thing to do about each. Two of them mean the capability model
-//! stopped something, three mean the machine could not, one means a question was
-//! answered by nobody, and two mean this machine is no longer keeping evidence.
+//! A caller needs to distinguish a refusal before execution from an action
+//! that ran without establishing its requested outcome.
 //!
 //! | What came back | What happened | What is written down |
 //! |---|---|---|
@@ -16,17 +14,12 @@
 //! | [`NotDone::NotRecorded`] | What happened could not be written down | nothing, which is the problem |
 //! | [`NotDone::TurnClosed`] | Something earlier in this turn could not be written down | nothing |
 //!
-//! # None of these is worded here
+//! | [`NotDone::InstallMissing`] | The installer returned success but inventory lacked the requested app | `ran` and the failed check |
+//! | [`NotDone::InstallUnknown`] | The installer returned success but inventory was unavailable | `ran` and the inconclusive check |
 //!
-//! Every one of them carries the value whoever made it handed over, and
-//! [`NotDone::said`] asks *that* for a sentence. A turn is the last crate in a
-//! chain of five and the one with the least right to describe what the others
-//! decided: the call that did not form is `alo-capability`'s to explain, the
-//! disk is `alo-files`', the record is `alo-keeping`'. The two sentences with
-//! nowhere else to come from are [`NotDone::TurnClosed`] and
-//! [`NotDone::NotBounded`], and they are this crate's only strings — the second
-//! because a boundary is a mechanism that says nothing to anybody, and
-//! [`crate::words`] is the argument for it.
+//! [`NotDone::said`] uses the originating crate's wording where possible.
+//! The turn describes the result of comparing execution with inventory
+//! without copying tool diagnostics into the record.
 //!
 //! # Why a question nobody answered is not written down
 //!
@@ -126,6 +119,10 @@ pub enum NotDone {
     /// either as one of the three above would be telling a reader the file
     /// grants stopped something they say nothing about.
     CouldNotInstall(alo_software::NotDone),
+    /// The installer reported success but inventory lacked the identifier.
+    InstallMissing,
+    /// The installer reported success and the inventory check failed.
+    InstallUnknown,
     /// An installation alo OS could not carry out through a fault of its own.
     ///
     /// The installing half of [`Self::NotBounded`]: not the capability model
@@ -184,6 +181,8 @@ impl NotDone {
             Self::NotBounded(why) => why.said(strings),
             Self::NotRecorded(why) => why.said(strings),
             Self::TurnClosed => strings.say(&words::TURN_CLOSED.key(), &Filling::nothing()),
+            Self::InstallMissing => strings.say(&words::INSTALL_MISSING.key(), &Filling::nothing()),
+            Self::InstallUnknown => strings.say(&words::INSTALL_UNKNOWN.key(), &Filling::nothing()),
             Self::CouldNotInstall(refused) => refused.said(strings),
             Self::CouldNotInstallHere(_) => {
                 strings.say(&words::COULD_NOT_INSTALL_HERE.key(), &Filling::nothing())
@@ -286,23 +285,9 @@ mod tests {
         }
     }
 
-    /// **Seven of the ten are somebody else's words**, and this is the test
-    /// that says so: with only this crate's own vocabulary loaded, the three
-    /// sentences that are ours read and the rest are keys nothing declares.
-    ///
-    /// The three are a turn that closed, a boundary that could not be applied,
-    /// and an installation alo OS could not carry out through a fault of its
-    /// own. Each is ours for the same reason: it is a mechanism failing and
-    /// says nothing to anybody else — [`crate::words`] is the argument. The
-    /// third arrived with the second verb family on 2026-10-13, and this test
-    /// is what noticed, which is what it is for.
-    ///
-    /// **The fourth arrived on 2026-10-17** with the read beside the
-    /// installation, and this test noticed again: alo OS unable to read its own
-    /// shipped catalogue is a mechanism failing and says nothing to anybody
-    /// else, which is the same argument the third makes.
+    /// Four turn-local failures and two post-install observations.
     #[test]
-    fn the_only_sentences_this_crate_says_of_its_own_are_its_own_four() {
+    fn only_turn_specific_answers_use_this_vocabulary() {
         let ours = Strings::of(words::turn_words().unwrap());
         let mut said_by_us = 0;
         for not_done in everything_that_can_come_back() {
@@ -311,7 +296,7 @@ mod tests {
             }
         }
         assert_eq!(
-            said_by_us, 4,
+            said_by_us, 6,
             "this crate has started saying something somebody else already says"
         );
         assert!(!NotDone::TurnClosed.said(&ours).is_a_bug());
@@ -356,6 +341,7 @@ mod tests {
                 }
                 NotDone::NotRecorded(_) | NotDone::TurnClosed => assert!(over),
                 NotDone::NotAnswered(_)
+                | NotDone::InstallMissing | NotDone::InstallUnknown
                 | NotDone::MachineCouldNot(_)
                 | NotDone::NotBounded(_)
                 // alo OS contradicting itself: not the grants, not the world,

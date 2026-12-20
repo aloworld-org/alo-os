@@ -676,6 +676,8 @@ pub(crate) fn everything_that_can_come_back() -> Vec<NotDone> {
             "the kernel would not load the boundary".to_owned(),
         )),
         NotDone::TurnClosed,
+        NotDone::InstallMissing,
+        NotDone::InstallUnknown,
         // The second verb family's two. `OutsideTheBound` is the one a person
         // really meets — an organisation's rule — and it is `alo-software`'s
         // own refusal, worded by that crate.

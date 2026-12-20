@@ -1,8 +1,7 @@
 //! Every string this crate can say, and the English beside it.
 //!
 //! `CLAUDE.md` says hardcoded English is a bug. This is the list that stops it
-//! being one here, and it holds five strings: two about the turn itself, and
-//! three about a verb that came from another machine.
+//! being one here. It includes observations made after an installer runs.
 //!
 //! # Two about the turn, in the crate that joins five others together
 //!
@@ -216,11 +215,33 @@ pub const COULD_NOT_ASK_THE_RECORD: Word = Word::saying(
     "Shown to a person whose agent asked what the record says was done to one of their files      and was not answered. Usually the file the record is kept in could not be read. It does      not say that nothing was done to the file — nothing was found out either way, which is      what this sentence has to leave open.",
 );
 
+/// Fresh inventory contained the exact requested identifier.
+pub const INSTALL_PRESENT: Word = Word::saying(
+    "turn.install-present",
+    "The installer ran and the app appeared in the installed apps list.",
+)
+.noting("Only the requested app identifier was verified. Launch was not checked.");
+/// A successful scan did not include the requested application.
+pub const INSTALL_MISSING: Word = Word::saying(
+    "turn.install-missing",
+    "The installer ran, but the requested app was missing from the installed apps list.",
+)
+.noting("The installer reported success. The requested identifier was absent at verification.");
+/// Inventory was unavailable after execution.
+pub const INSTALL_UNKNOWN: Word = Word::saying(
+    "turn.install-unknown",
+    "The installer ran, but I could not check whether the app is installed.",
+)
+.noting("The installer reported success. The follow-up read failed. No retry was attempted.");
+
 /// Every string this crate can say, in the order this file declares them.
 ///
 /// The array is what a test reads down and what [`declare_into`] walks, so a
 /// word declared above and left out here is a string nothing can look up.
-pub const EVERY_WORD: [Word; 8] = [
+pub const EVERY_WORD: [Word; 11] = [
+    INSTALL_PRESENT,
+    INSTALL_MISSING,
+    INSTALL_UNKNOWN,
     TURN_CLOSED,
     NOT_BOUNDED,
     NOT_GRANTED_HERE,
