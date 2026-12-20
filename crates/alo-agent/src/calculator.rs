@@ -28,12 +28,27 @@ impl Calculation {
         }
         verbs.of(READ_WINDOW)?;
         verbs.of(ACTIVATE_CONTROL)?;
-        let text = request.trim().trim_end_matches('.').to_ascii_lowercase();
-        let body = text.strip_prefix("calculate ")?;
+        let text = request
+            .trim()
+            .trim_end_matches(['.', '?'])
+            .to_ascii_lowercase();
+        let body = text.strip_prefix("please ").unwrap_or(&text);
         let expr = body.strip_suffix(" in this window").unwrap_or(body);
-        let at = expr.find(['+', '-', '*'])?;
-        let (left, rest) = expr.split_at(at);
-        let (op, right) = rest.split_at(1);
+        let words: Vec<_> = expr.split_whitespace().collect();
+        let (left, op, right) = match words.as_slice() {
+            ["multiply", a, "by", b] | ["what", "is", a, "times", b] => (*a, "*", *b),
+            ["add", a, "and", b] | ["what", "is", a, "plus", b] => (*a, "+", *b),
+            ["subtract", b, "from", a] | ["what", "is", a, "minus", b] => (*a, "-", *b),
+            _ => {
+                let formula = expr
+                    .strip_prefix("calculate ")
+                    .or_else(|| expr.strip_prefix("what is "))?;
+                let at = formula.find(['+', '-', '*'])?;
+                let (left, rest) = formula.split_at(at);
+                let (op, right) = rest.split_at(1);
+                (left, op, right)
+            }
+        };
         let a = left.trim().parse::<u16>().ok()?;
         let b = right.trim().parse::<u16>().ok()?;
         let keys = format!("{a}{op}{b}=");

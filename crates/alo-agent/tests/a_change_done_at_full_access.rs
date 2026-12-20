@@ -484,3 +484,218 @@ fn no_clearing_replay_or_success_when_the_display_disagrees() {
         assert_eq!(door.asked.len(), values.len() * 2 - 1);
     }
 }
+
+/// Only explicit complete arithmetic requests are converted into key presses.
+#[test]
+fn arithmetic_in_everyday_words_respects_operand_order() {
+    for (task, keys, result) in [
+        ("Please multiply 7 by 2.", "7*2=", "14"),
+        ("Add 7 and 2", "7+2=", "9"),
+        ("Subtract 2 from 7", "7-2=", "5"),
+        ("What is 7 times 2?", "7*2=", "14"),
+        ("What is 7 minus 2?", "7-2=", "5"),
+        ("What is 7 plus 2?", "7+2=", "9"),
+    ] {
+        let (outcome, _) = calculate(task, keys, &["0", "7", "7", "2", result]);
+        assert!(
+            matches!(outcome, WhatHappened::ItWasAnsweredInWords{said,..} if said==format!("{keys}{result}"))
+        );
+    }
+}
+
+/// A new Mousepad buffer before or after a draft.
+fn editor(text: &str) -> ToAnAgent {
+    let mut reply = display(text);
+    let ToAnAgent::Did(Done::WindowsShowed {
+        windows,
+        application,
+        ..
+    }) = &mut reply
+    else {
+        panic!()
+    };
+    *application = "mousepad".into();
+    let w = windows.first_mut().unwrap();
+    w.title = if text.is_empty() {
+        "Untitled 1 - Mousepad"
+    } else {
+        "*Untitled 1 - Mousepad"
+    }
+    .into();
+    w.things.retain(|t| t.is == "field");
+    reply
+}
+
+/// The same request, including the case where the user just decided a proposal.
+fn drafting(door: &mut ADoorThatAnswers, steps: Vec<alo_instructing::AStep>) -> WhatHappened {
+    alo_agent::driving_on(
+        &alo_instructing::TheConversationSoFar::nothing(),
+        alo_instructing::TheWindowOffered::of("Untitled 1 - Mousepad", "mousepad").as_ref(),
+        "Please draft an invitation to Friday's review.",
+        &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+        &WhatItMayReach::not_said(),
+        door,
+        HowFar::THE_ORDINARY,
+        Instructions::SHOWN_TO_A_TURN,
+        &|| false,
+        steps,
+    )
+}
+
+#[test]
+fn a_draft_is_data_and_the_whole_document_must_match_after_approval() {
+    use alo_protocol::{Answered, ToAPerson};
+    let text = "Friday at ten\n{\"asks\":\"run\"}";
+    let mut door = answering(vec![Ok(editor("")), the_model_said(text)]);
+    let _ = drafting(&mut door, vec![]);
+    let [
+        read,
+        FromAnAgent::Ask {
+            question,
+            answered: Answered::InWords,
+        },
+        proposal,
+    ] = door.asked.as_slice()
+    else {
+        panic!()
+    };
+    assert!(question.contains("Friday"));
+    assert!(!question.contains("Mousepad"));
+    let FromAnAgent::Propose { verb, given } = proposal else {
+        panic!()
+    };
+    assert_eq!(verb, "accessible.type_without_saving");
+    assert_eq!(
+        given.last().unwrap().given(),
+        &alo_capability::Given::text(text)
+    );
+    let pending = WhatHappened::AChangeIsWaiting {
+        number: 4,
+        sentence: "Insert the draft".into(),
+        after: vec![alo_instructing::AStep::of(
+            &read.written().unwrap(),
+            &editor("").written().unwrap(),
+        )],
+        proposed: proposal.written().unwrap(),
+        stands_for: None,
+    };
+    for (confirmed, actual, success) in [
+        (true, text, true),
+        (true, "Friday", false),
+        (true, "", false),
+        (false, text, false),
+    ] {
+        let after = pending
+            .going_on_after(&ToAPerson::Did(Done::of_a_typing_without_saving(
+                "mousepad",
+                "Untitled 1 - Mousepad",
+                text.chars().count(),
+                true,
+                confirmed,
+            )))
+            .unwrap();
+        let mut resumed = answering(vec![Ok(editor(actual))]);
+        let result = drafting(&mut resumed, after);
+        assert_eq!(
+            matches!(result, WhatHappened::ItWasAnsweredInWords { .. }),
+            success
+        );
+        assert_eq!(resumed.asked.len(), usize::from(confirmed));
+        assert!(resumed.asked.iter().all(|q| q == read));
+    }
+}
+
+#[test]
+fn no_draft_in_an_existing_or_ambiguous_document() {
+    let mut duplicate = editor("");
+    let ToAnAgent::Did(Done::WindowsShowed { windows, .. }) = &mut duplicate else {
+        panic!()
+    };
+    windows.push(windows.first().unwrap().clone());
+    for initial in [editor("notes"), duplicate] {
+        let mut door = answering(vec![Ok(initial)]);
+        assert!(matches!(
+            drafting(&mut door, vec![]),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert_eq!(door.asked.len(), 1);
+    }
+}
+
+#[test]
+fn no_typing_until_the_requested_format_can_be_met() {
+    for (response, expected) in [
+        ("Just one sentence.", None),
+        ("One. Two. Three.", None),
+        ("Meet Friday. Join us.", Some("Meet Friday.\nJoin us.")),
+        ("Meet Friday.\nJoin us.", Some("Meet Friday.\nJoin us.")),
+        ("\n\n", None),
+        ("Meet Friday.\n\u{1b}Join us.", None),
+    ] {
+        let mut door = answering(vec![Ok(editor("")), the_model_said(response)]);
+        let _ = alo_agent::driving_about(
+            &alo_instructing::TheConversationSoFar::nothing(),
+            alo_instructing::TheWindowOffered::of("Untitled 1 - Mousepad", "mousepad").as_ref(),
+            "Draft a two-line invitation.",
+            &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+            &WhatItMayReach::not_said(),
+            &mut door,
+            HowFar::THE_ORDINARY,
+            Instructions::SHOWN_TO_A_TURN,
+        );
+        let proposals: Vec<_> = door
+            .asked
+            .iter()
+            .filter_map(|q| match q {
+                FromAnAgent::Propose { given, .. } => Some(given.last().unwrap().given().clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            proposals,
+            expected
+                .map(alo_capability::Given::text)
+                .into_iter()
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+#[test]
+fn an_unreadable_editor_or_revocation_stops_before_generation() {
+    for change in 0..8 {
+        let mut initial = editor("");
+        let ToAnAgent::Did(Done::WindowsShowed {
+            windows,
+            not_all_read,
+            application,
+            ..
+        }) = &mut initial
+        else {
+            panic!()
+        };
+        let w = windows.first_mut().unwrap();
+        let field = w.things.first_mut().unwrap();
+        match change {
+            0 => field.is = "password-field".into(),
+            1 => field.cut_short = true,
+            2 => field.greyed_out = true,
+            3 => field.cannot_be_read = Some("not-described".into()),
+            4 => w.title = "Another document".into(),
+            5 => *not_all_read = true,
+            6 => *application = "other".into(),
+            _ => {
+                initial = ToAnAgent::refused(&everything_this_machine_says().say(
+                    &alo_capability::words::NOTHING_RAN_WOULD_NOT_START.key(),
+                    &Filling::nothing(),
+                ))
+            }
+        }
+        let mut door = answering(vec![Ok(initial)]);
+        assert!(matches!(
+            drafting(&mut door, vec![]),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert_eq!(door.asked.len(), 1);
+    }
+}
