@@ -1,11 +1,8 @@
 //! A pause over Window actions reveals choices without choosing one.
 use crate::{
-    Server,
-    the_edge_takes_the_keyboard::ByWhat,
-    which_band::ABand,
-    which_window_is_in_front::AKindOfWindow,
-    window_edge::{OnTheEdge, edge_of},
-    window_edge_pointing::{UnderThePointer, what_is_under},
+    Server, the_edge_takes_the_keyboard::ByWhat, which_band::ABand,
+    which_window_is_in_front::AKindOfWindow, window_edge::edge_of,
+    window_edge_pointing::what_is_under,
 };
 use std::time::{Duration, Instant};
 
@@ -42,10 +39,9 @@ impl Server {
     fn hovered_actions(&self) -> Option<ABand> {
         let at = self.where_the_pointer_is_in_logical_pixels()?;
         let kind = self.the_kind_under(at.to_f64())?;
-        let actions = UnderThePointer::Control(OnTheEdge::WindowActions);
         if kind != AKindOfWindow::Applications {
             let (which, hit) = self.alos_band_under(kind, at)?;
-            return (hit == actions).then_some(ABand::Alos(which));
+            return hit.is_window_actions().then_some(ABand::Alos(which));
         }
         let scale = self.the_scale_an_edge_is_measured_at();
         let point = crate::an_edge_in_its_displays_units::a_point_in_the_edges_units(at, scale);
@@ -58,7 +54,7 @@ impl Server {
             );
             what_is_under(&edge, point).map(|hit| (s, hit))
         })?;
-        (hit == actions).then(|| ABand::App(surface.clone()))
+        hit.is_window_actions().then(|| ABand::App(surface.clone()))
     }
 
     /// Advance dwell on the frame clock, including while the pointer is still.

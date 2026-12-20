@@ -73,36 +73,6 @@ pub(crate) struct TheHalf {
     pub(crate) share: Result<Share, NoRoom>,
 }
 
-/// Slice a work area directly. Deriving both edges from the same
-/// boundaries prevents gaps on odd sizes and shifted displays.
-fn tile_in(room: ADisplaysRoom, tile: crate::window_menu::Tile, window: Window) -> Option<TheHalf> {
-    let (x, y, cols, rows) = tile.grid();
-    let area = room.work;
-    let edge = |size: i32, n: i32, count: i32| {
-        i32::try_from(i64::from(size) * i64::from(n) / i64::from(count)).ok()
-    };
-    let left = edge(area.size.w, x, cols)?;
-    let top = edge(area.size.h, y, rows)?;
-    let w = edge(area.size.w, x + 1, cols)? - left;
-    let h = edge(area.size.h, y + 1, rows)? - top;
-    if w <= 0 || h <= room.band {
-        return None;
-    }
-    let outline = Rectangle::new((area.loc.x + left, area.loc.y + top).into(), (w, h).into());
-    let min = window.minimum();
-    let share = if u32::try_from(w).ok()? < min.width {
-        Err(NoRoom::TooNarrow)
-    } else if u32::try_from(h - room.band).ok()? < min.height {
-        Err(NoRoom::TooShort)
-    } else {
-        Ok(Share {
-            at: (outline.loc.x, outline.loc.y + room.band),
-            size: (w, h - room.band),
-        })
-    };
-    Some(TheHalf { outline, share })
-}
-
 /// This side of this room, for this window.
 ///
 /// [`None`] where the room has no half to give — a work area too small to
@@ -112,7 +82,7 @@ pub(crate) fn the_half(room: ADisplaysRoom, side: OneSide, window: Window) -> Op
         room.work,
         room.band,
         match side {
-            OneSide::Tile(tile) => return tile_in(room, tile, window),
+            OneSide::Tile(tile) => return crate::window_dividing::tile_in(room, tile, window),
             OneSide::Left => Side::Left,
             OneSide::Right => Side::Right,
         },

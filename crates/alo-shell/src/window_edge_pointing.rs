@@ -123,3 +123,10 @@ pub fn pointing_at(
 #[cfg(test)]
 #[path = "window_edge_pointing_tests.rs"]
 mod tests;
+
+impl UnderThePointer {
+    /// Hover only identifies the layout button. A press still goes through the band.
+    pub(crate) const fn is_window_actions(self) -> bool {
+        matches!(self, Self::Control(OnTheEdge::WindowActions))
+    }
+}
