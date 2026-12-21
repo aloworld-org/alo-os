@@ -571,3 +571,62 @@ fn a_place_that_is_not_there_is_not_a_refusal() {
     assert!(installed.is_empty());
     assert!(not_read.is_empty(), "{not_read:?}");
 }
+
+#[test]
+fn editor_discovery_requires_a_matching_listing_and_honours_shadowing() {
+    let entry = "[Desktop Entry]\nName=Canvas\nType=Application\nCategories=TextEditor;\nMimeType=text/plain;\n";
+    let installed = a_place_holding(&[("canvas.desktop", entry)]);
+    let places = std::slice::from_ref(&installed);
+    assert_eq!(
+        plain_text_editor(places, "canvas").as_deref(),
+        Some("Canvas")
+    );
+    for id in ["../canvas", "Canvas", "other", "/canvas"] {
+        assert_eq!(plain_text_editor(places, id), None);
+    }
+    for bad in [
+        entry.replace("TextEditor", "Utility"),
+        entry.replace("text/plain", "text/html"),
+        format!("{entry}Hidden=true\n"),
+        entry.replace("Application", "Link"),
+    ] {
+        let shadow = a_place_holding(&[("canvas.desktop", &bad)]);
+        assert_eq!(
+            plain_text_editor(&[shadow, installed.clone()], "canvas"),
+            None
+        );
+    }
+}
+
+#[test]
+fn editor_lookup_checks_identity_shadow_errors_and_the_byte_boundary() {
+    let entry = "[Desktop Entry]\nName=Paper\nType=Application\nCategories=TextEditor;\nMimeType=text/plain;\n#";
+    let at = a_place_holding(&[
+        ("paper.desktop", entry),
+        (".paper.desktop", entry),
+        (".desktop", entry),
+        ("paper!.desktop", entry),
+    ]);
+    for invalid in ["", ".paper", "paper!"] {
+        assert_eq!(plain_text_editor(std::slice::from_ref(&at), invalid), None);
+    }
+    let file = at.join("paper.desktop");
+    let missing = at.join("missing");
+    assert_eq!(
+        plain_text_editor(&[missing, at.clone()], "paper").as_deref(),
+        Some("Paper")
+    );
+    assert_eq!(
+        plain_text_editor(&[file.clone(), at.clone()], "paper"),
+        None
+    );
+    for size in [262_144, 262_145, 262_146] {
+        let padded = format!("{entry}{}", "x".repeat(size - entry.len()));
+        std::fs::write(&file, padded).unwrap();
+        assert_eq!(
+            plain_text_editor(std::slice::from_ref(&at), "paper").as_deref(),
+            (size == 262_144).then_some("Paper")
+        );
+    }
+    std::fs::remove_dir_all(at).unwrap();
+}

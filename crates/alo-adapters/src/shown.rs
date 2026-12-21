@@ -94,6 +94,12 @@ impl Seen {
     pub fn of(role: Role, name: String, text: Option<String>, depth: usize) -> Self {
         let contents = match (role, text) {
             (Role::PasswordField, _) => Contents::Withheld,
+            // A confirmed blank document is distinct from a failed read.
+            (Role::TextField | Role::Document, Some(text))
+                if name.is_empty() && text.is_empty() =>
+            {
+                Contents::Text(text)
+            }
             (_, Some(text)) if !text.is_empty() && text != name => Contents::Text(text),
             (_, _) => Contents::Nothing,
         };
@@ -229,6 +235,7 @@ impl Seen {
     #[must_use]
     pub fn text_to_read(&self) -> Option<&str> {
         match &self.contents {
+            Contents::Text(text) if text.is_empty() => None,
             Contents::Text(text) => Some(text),
             Contents::Withheld => None,
             Contents::Nothing if self.role.text_is_read() && !self.name.is_empty() => {
@@ -352,6 +359,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn blank_is_evidence_only_after_a_successful_read() {
+        for role in [Role::TextField, Role::Document] {
+            assert_eq!(
+                Seen::of(role, String::new(), Some(String::new()), 0).contents(),
+                &Contents::Text(String::new())
+            );
+            assert_eq!(
+                Seen::of(role, String::new(), None, 0).contents(),
+                &Contents::Nothing
+            );
+        }
+    }
+
+    #[test]
     fn a_password_fields_text_is_dropped_whatever_is_handed_in() {
         let seen = Seen::of(
             Role::PasswordField,
@@ -374,5 +395,22 @@ mod tests {
         assert_eq!(label.contents(), &Contents::Nothing);
         let field = Seen::of(Role::TextField, String::new(), Some("anna".to_owned()), 0);
         assert_eq!(field.contents(), &Contents::Text("anna".to_owned()));
+    }
+
+    #[test]
+    fn only_a_confirmed_anonymous_blank_is_an_empty_buffer() {
+        for role in [Role::TextField, Role::Document] {
+            let blank = Seen::of(role, String::new(), Some(String::new()), 0);
+            assert_eq!(blank.contents(), &Contents::Text(String::new()));
+            assert_eq!(blank.text_to_read(), None);
+            for text in ["", "Title"] {
+                let named = Seen::of(role, "Title".into(), Some(text.into()), 0);
+                assert_eq!(named.contents(), &Contents::Nothing);
+            }
+            assert_eq!(
+                Seen::of(role, String::new(), None, 0).contents(),
+                &Contents::Nothing
+            );
+        }
     }
 }

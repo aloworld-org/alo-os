@@ -279,6 +279,8 @@ struct Entry {
 
 /// What one entry said about itself, off one reading of one file.
 struct Said {
+    /// Explicit application type and freedesktop TextEditor category.
+    editor: bool,
     /// The name a person is shown.
     named: String,
     /// The media types it declares it opens, possibly none.
@@ -399,6 +401,8 @@ fn the_identifier_of(root: &Path, path: &Path) -> Option<String> {
 /// reason and with a decided consequence: the Dock draws that application's
 /// first letter.
 fn what_the_entry_says(text: &str) -> Reading {
+    let mut application = false;
+    let mut editor = false;
     let mut saw_the_group = false;
     let mut inside = false;
     let mut named = None;
@@ -422,6 +426,8 @@ fn what_the_entry_says(text: &str) -> Reading {
             continue;
         };
         match (key.trim(), value.trim()) {
+            ("Type", "Application") => application = true,
+            ("Categories", list) => editor = list.split(';').any(|c| c.trim() == "TextEditor"),
             ("Type", kind) if kind != "Application" => return Reading::AskedNotToBeListed,
             ("NoDisplay" | "Hidden", "true") => return Reading::AskedNotToBeListed,
             ("Name", shown) if !shown.is_empty() => named = Some(shown.to_owned()),
@@ -447,7 +453,12 @@ fn what_the_entry_says(text: &str) -> Reading {
         }
     }
     match named {
-        Some(named) => Reading::Counted(Said { named, opens, icon }),
+        Some(named) => Reading::Counted(Said {
+            named,
+            opens,
+            icon,
+            editor: application && editor,
+        }),
         None if saw_the_group => Reading::Refused(WhyNotRead::NoName),
         None => Reading::Refused(WhyNotRead::NoEntryInIt),
     }
@@ -456,3 +467,44 @@ fn what_the_entry_says(text: &str) -> Reading {
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;
+
+/// Match only the offered desktop ID. A listing is a hint, never a grant.
+/// The first entry shadows later copies even when hidden or unreadable.
+#[must_use]
+pub fn plain_text_editor(places: &[PathBuf], id: &str) -> Option<String> {
+    use std::io::Read;
+    if id.is_empty()
+        || id.starts_with('.')
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    {
+        return None;
+    }
+    for place in places.iter().filter(|p| p.is_absolute()) {
+        let path = place.join(format!("{id}.desktop"));
+        let meta = match path.symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            result => result.ok()?,
+        };
+        if !meta.is_file() {
+            return None;
+        }
+        let mut text = String::new();
+        let limit = 256 * 1024;
+        std::fs::File::open(path)
+            .ok()?
+            .take(limit + 1)
+            .read_to_string(&mut text)
+            .ok()?;
+        if text.len() > 256 * 1024 {
+            return None;
+        }
+        let Reading::Counted(app) = what_the_entry_says(&text) else {
+            return None;
+        };
+        return (app.editor && app.opens.iter().any(|mime| mime == "text/plain"))
+            .then_some(app.named);
+    }
+    None
+}
