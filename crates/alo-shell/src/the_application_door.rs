@@ -384,6 +384,10 @@ impl TheApplicationDoor {
             match caller.read_a_little() {
                 // A whole line, so this connection is finished either way.
                 HowFarAlong::ALine(line) => {
+                    if let Some(id) = line.strip_prefix("install-flathub-v1 ") {
+                        crate::desktop_install::requested(caller.talking, id.to_owned());
+                        continue;
+                    }
                     // **A count holds its connection**, so it is handed on
                     // rather than answered, with whatever was said after it.
                     // **`front` and `alo-tree` are one word each**, read

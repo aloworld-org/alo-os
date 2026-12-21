@@ -514,6 +514,7 @@ pub mod a_picture_at_the_door;
 /// One click at a point of the window in front, for alo (ADR 0147, amended
 /// 2026-11-17).
 mod clicking_in_the_window_in_front;
+mod desktop_install;
 mod panel_cards;
 mod panel_raster;
 mod peeking_at_a_put_aside_window;

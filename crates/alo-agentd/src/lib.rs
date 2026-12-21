@@ -337,6 +337,8 @@ pub mod what_files_open_with_here;
 #[cfg(target_os = "linux")]
 pub use alo_interfaces::route_messages;
 #[cfg(target_os = "linux")]
+mod desktop_installer;
+#[cfg(target_os = "linux")]
 pub mod serving;
 #[cfg(target_os = "linux")]
 pub mod session;

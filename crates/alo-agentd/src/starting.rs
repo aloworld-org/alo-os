@@ -130,6 +130,7 @@ use alo_files::OnThisMachine;
 use alo_models::Catalogue;
 use alo_nearby::Pairings;
 use alo_saying::{Loaded, everything_this_machine_can_say, the_translations};
+#[cfg(test)]
 use alo_software::TheRentedTool;
 use alo_strings::Strings;
 use alo_turn::{
@@ -271,7 +272,6 @@ pub fn until_stopped(
     // — declared, worded, undoable, and in `docs/contracts/agent-verbs.md` for
     // third parties to build against — was offered to nobody. An agent on a
     // real machine could install nothing.
-    let installing_with = TheRentedTool::on_this_machine();
     // **The compositor's door, beside this daemon's own socket.** `Place` owns
     // `/run/alo/<uid>` and made it (ADR 0017); this only appends a filename the
     // contract publishes. A machine with no compositor running has no socket
@@ -280,6 +280,8 @@ pub fn until_stopped(
     // answer rather than a reason not to start.
     let mut at_the_compositors_door =
         AtTheCompositorsDoor::beside(Place::for_person(described.sides().person()).directory());
+    let installing_with =
+        crate::desktop_installer::DesktopInstaller::at(at_the_compositors_door.socket());
     // **How each application starts, from the same entries the installed list
     // is read from** — so an approved `open` is recorded with its road and an
     // entry with none is refused by name (ADR 0108, 2026-10-31).

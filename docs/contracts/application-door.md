@@ -855,3 +855,23 @@ decided rather than left to the compositor:
 authorised, because nothing about this door is an authorisation in the first
 place — the authority was the turn's and it was spent before the line was
 written.
+
+## Installing a catalogue app from the active session
+
+For an authorized Flathub installation, the daemon sends one line,
+`install-flathub-v1 <application-id>`, over the existing local desktop
+socket. This operation is restricted to the same user's system agent
+daemon. The desktop checks the peer's service and executable, matches the
+exact ID in the built-in Flathub catalogue and excludes maker bundles.
+There is no command, file path, remote URL or choice of options on this
+wire. The desktop accepts one install at a time and runs the normal system
+Flatpak installer as the signed-in user under the machine's existing
+authorization policy.
+
+The daemon retains grant checks, intent recording and the network
+indicator. It verifies the desktop peer before dispatch. Only a successful
+installer exit earns `ok` followed by a newline and EOF. It does not prove
+presence. The daemon checks the exact requested ID separately with the
+system inventory before passing evidence to the agent. A disconnected
+or unrecognized peer, refusal, malformed reply or timeout cannot confirm
+success and must never trigger automatic replay.
