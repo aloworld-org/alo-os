@@ -132,12 +132,14 @@ impl Walking {
                     );
                     return Ok(());
                 }
-                Some(Err(line)) => {
+                // A just-closed window leaves its removal in the journal until
+                // the new instance maps. Never target the old rectangle.
+                Some(Err(line)) if machine.elapsed().saturating_sub(start) >= within => {
                     self.checked(check, Verdict::Failed, format!("no longer drawn: {line}"));
                     self.stop_after_failure();
                     return Ok(());
                 }
-                None => {}
+                Some(Err(_)) | None => {}
             }
             if machine.elapsed().saturating_sub(start) >= within {
                 self.checked(

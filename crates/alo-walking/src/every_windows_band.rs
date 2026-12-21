@@ -25,9 +25,8 @@
 //!
 //! **A section for each kind**, so one kind's band failing does not hide the
 //! others; and **first among the sections**, before the providers, so no
-//! failure of the long sections after can leave them not reached. They need no
-//! provider: the task window's question is answered by nothing, and the window
-//! is there all the same.
+//! failure of the long sections after can leave them not reached. Only the task needs a configured source.
+//! Use the walk's loopback address without a key for that window.
 //!
 //! **Two pictures of each kind by a fixed name**, for the owner's before and
 //! after (the window-controls lane, 2026-11-21): `band-<kind>-at-rest`, the
@@ -257,8 +256,7 @@ fn the_record(walk: Walk, _: &str) -> Walk {
     walk.press(Chord::with("meta_l", "r"))
 }
 
-/// A task window: alo asked something, which nothing answers before a provider
-/// is added — and the window is there all the same. **The ask's look may find
+/// A task window with a configured loopback provider. **The ask's look may find
 /// the screen as it was**: Super+A puts a caret in the Dock's field and
 /// nothing else (run 44915943010, picture 73), as the launcher does.
 fn a_task(walk: Walk, picture: &str) -> Walk {
@@ -276,6 +274,13 @@ fn a_task(walk: Walk, picture: &str) -> Walk {
 pub fn every_windows_band(walk: Walk) -> Walk {
     THE_KINDS.iter().fold(walk, |walk, kind| {
         walk.section(&the_section_for(kind.label), &[], |walk| {
+            // The desktop creates a task only after a source is chosen.
+            // Set it up once, before both openings, without any real key.
+            let walk = if kind.kind == TheKind::Task {
+                crate::the_first_walk::then_a_provider_that_needs_no_key(walk)
+            } else {
+                walk
+            };
             kind.every_control(walk)
         })
     })
