@@ -548,5 +548,6 @@ mod tests {
     }
 }
 
+#[path = "editor_copy_review.rs"]
 mod inline;
 pub(crate) use inline::CopyReview;
