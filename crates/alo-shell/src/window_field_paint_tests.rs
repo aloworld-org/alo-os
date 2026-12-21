@@ -19,6 +19,7 @@ fn fonts() -> FontSystem {
 /// The field at `11:76`'s place in a panel at the origin.
 fn now<'a>(typed: Option<TheFieldAsTyped<'a>>, has_the_keyboard: bool) -> TheFieldNow<'a> {
     TheFieldNow {
+        compact: false,
         row: Rectangle::new((22, 229).into(), (304, 52).into()),
         prompt: "Ask about this window…",
         typed,

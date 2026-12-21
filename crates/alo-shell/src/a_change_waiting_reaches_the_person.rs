@@ -64,6 +64,8 @@ const A_PAGE: isize = crate::the_approval_card::THE_MOST_LINES_SHOWN as isize;
 pub struct AChangeWaiting {
     /// The number the daemon answers by, while one is in front of the person.
     number: Option<u64>,
+    /// The task that actually received this daemon question.
+    owner: Option<crate::the_tasks_a_person_opened::WhichTask>,
     /// Which answer is selected, and [`None`] until they move to one.
     ///
     /// **Nothing is preselected.** A question that opens with an answer under
@@ -153,6 +155,7 @@ impl AChangeWaiting {
     pub const fn nothing_yet() -> Self {
         Self {
             number: None,
+            owner: None,
             // **Nothing preselected**, here as well as after every answer.
             selected: None,
             the_turn: None,
@@ -189,6 +192,19 @@ impl AChangeWaiting {
     #[must_use]
     pub const fn is_asking(&self) -> bool {
         self.number.is_some()
+    }
+
+    /// Only a plain sentence needs no additional disclosure on the full card.
+    pub(crate) fn simple_question_for(
+        &self,
+        which: crate::the_tasks_a_person_opened::WhichTask,
+    ) -> Option<u64> {
+        self.number.filter(|_| {
+            self.owner == Some(which)
+                && self.touches.is_empty()
+                && self.texts.is_empty()
+                && self.does == (None, None)
+        })
     }
 
     /// Ask the daemon what it is holding, and put the first one in front of
@@ -236,6 +252,7 @@ impl AChangeWaiting {
             task,
             said.filter(|said| !it_only_announces(said, &sentence)),
         );
+        self.owner = None;
         self.number = Some(first.number());
         self.touches = first.touches().to_vec();
         self.texts = first.texts().iter().map(|text| text.shown()).collect();
@@ -496,6 +513,9 @@ impl crate::Server {
         // person answers it. Anything else — an answer in words, a refusal, a
         // question already standing, no daemon — lets the agent go now, by
         // dropping the socket here.
+        if arrived == WhatArrived::AQuestion {
+            waiting.owner = Some(which);
+        }
         if arrived == WhatArrived::AQuestion
             && let Some(the_turn) = the_turn
         {

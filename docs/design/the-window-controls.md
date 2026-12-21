@@ -629,10 +629,24 @@ the title. It adds missing controls for known clients. For unknown headers
 alo provides Minimise and Window actions and assumes the client owns Close.
 This can duplicate Minimise on an unrecognised client.
 
-Window actions (Alt+F3) includes the Ask alo field when an assistant is
-configured and permitted. The shell checks availability again before
-collecting the window title and application ID on submission. Opening
-the panel alone sends nothing.
+When an assistant is available, a small waving face in the shell's header
+opens a compact composer inside the visible application. Its 44-unit hit
+target leaves a drag handle. Alt+F3 and the keyboard menu retain access to
+the field. A narrow header can use the layout panel fallback. The shell
+checks availability again before collecting the window title and app ID.
+Opening the composer sends nothing.
+
+Sending closes the panel. The task stays with the same live surface until
+the person opens details or that surface goes away. A reply is available
+from the header for four seconds, then the mascot returns. Reopening the
+composer shows the first line of the last answer. Select that preview for
+the full conversation. Reply ready says only that the agent answered.
+
+Review can show a short, plain daemon question with Deny and Allow once.
+The decision must still match the task, daemon number, sentence and panel
+position when clicked. Escape dismisses the card. Enter opens the full
+review without granting permission. Questions that need additional text,
+file disclosures or more space use the full review card.
 
 Wayland supplies no rectangle for unused space inside application headers.
 Controls directly in a tab strip or toolbar would require the application

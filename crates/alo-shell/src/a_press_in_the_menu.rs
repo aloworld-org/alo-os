@@ -85,6 +85,12 @@ impl crate::Server {
             // keyboard's state is pruned with the window.
             return false;
         };
+        if let crate::which_band::ABand::App(surface) = &band
+            && self.alo_in_a_window.review.is_some()
+        {
+            self.press_review(surface, &menu, at);
+            return true;
+        }
         let window_actions = edge
             .the_control(OnTheEdge::WindowActions)
             .map(|it| it.target);
@@ -92,6 +98,17 @@ impl crate::Server {
         match where_it_landed(&menu, window_actions, at) {
             ThePress::Chose(does) => {
                 if let Some(row) = menu.rows.iter().copied().find(|it| it.does == does) {
+                    // The mascot is also reachable when a narrow header cannot fit a band.
+                    if does == WhatARowDoes::HelpWithThisWindow
+                        && let crate::which_band::ABand::App(surface) = &band
+                        && menu.rows.len() > 1
+                        && at.x < row.row.loc.x + 48
+                        && let Some(which) = self.application_task(surface)
+                    {
+                        self.the_panel_closes_and_the_band_lets_go(surface);
+                        self.inspect_application_task(which);
+                        return true;
+                    }
                     // A click in the composer only focuses it. Send uses the
                     // same checked, single-consumption path as Enter.
                     if does == WhatARowDoes::HelpWithThisWindow
@@ -109,7 +126,16 @@ impl crate::Server {
                 }
                 true
             }
-            ThePress::InsideOnNothing => true,
+            ThePress::InsideOnNothing => {
+                if menu.context.is_some()
+                    && let crate::which_band::ABand::App(surface) = &band
+                    && let Some(which) = self.application_task(surface)
+                {
+                    self.the_panel_closes_and_the_band_lets_go(surface);
+                    self.inspect_application_task(which);
+                }
+                true
+            }
             ThePress::Dismissed => {
                 self.the_menu_was_dismissed_on_the_band(&band, ByWhat::ThePointer);
                 true
@@ -137,7 +163,7 @@ impl crate::Server {
     /// The open panel of this window, laid out exactly as the frame draws it,
     /// with the band it hangs from.
     #[must_use]
-    pub(crate) fn the_open_panel(
+    pub fn the_open_panel(
         &self,
         surface: &WlSurface,
     ) -> Option<(crate::window_edge::WindowEdge, WindowMenu)> {
@@ -149,8 +175,69 @@ impl crate::Server {
             true,
             room,
         );
-        let menu = the_menu_of(&edge, self.how_this_window_is(surface), room)?;
+        let menu = self.menu_for_application(surface, &edge, room)?;
         Some((edge, menu))
+    }
+
+    /// Use the same geometry for pointer dispatch and painting.
+    pub(crate) fn menu_for_application(
+        &self,
+        surface: &WlSurface,
+        edge: &crate::window_edge::WindowEdge,
+        room: smithay::utils::Size<i32, Logical>,
+    ) -> Option<WindowMenu> {
+        let mut how = self.how_this_window_is(surface);
+        if how.alo_may_help
+            && !how.full_screen
+            && let Some(mut field) = WindowMenu::composer(edge, room)
+        {
+            if self.whose_window_field_has_the_keyboard().as_ref() == Some(surface) {
+                if let Some(opened) = &self.alo_in_a_window.review
+                    && let Some(review) = self.review_here(surface, &field)
+                    && &review == opened
+                {
+                    field.panel = review.panel;
+                    field.review = Some(review);
+                    field.rows.clear();
+                    return Some(field);
+                }
+                if let Some(task) = self
+                    .application_task(surface)
+                    .and_then(|which| self.tasks().the(which))
+                    && let Some(last) = task.conversation().each().last()
+                    && matches!(
+                        last.who(),
+                        alo_tasks::conversation::WhoSaidIt::Alo
+                            | alo_tasks::conversation::WhoSaidIt::AloAsking
+                    )
+                    && let Some(row) = field.rows.first_mut()
+                    && let Some(visible) = edge
+                        .client
+                        .intersection(smithay::utils::Rectangle::from_size(room))
+                    && field.panel.loc.y + 90 <= visible.loc.y + visible.size.h
+                {
+                    field.context = Some(
+                        last.said()
+                            .lines()
+                            .next()
+                            .unwrap_or_default()
+                            .chars()
+                            .take(256)
+                            .collect(),
+                    );
+                    field.panel.size.h += 36;
+                    row.row.loc.y += 36;
+                }
+                return Some(field);
+            }
+            // Preserve the keyboard route to Ask in the layout menu.
+            how.alo_may_help = self
+                .where_the_keyboard_is_on_this_band(&crate::which_band::ABand::App(surface.clone()))
+                .the_menu()
+                .and_then(|keys| keys.on())
+                .is_some();
+        }
+        the_menu_of(edge, how, room)
     }
 
     /// Whether this window is maximised or full screen now, which decides the

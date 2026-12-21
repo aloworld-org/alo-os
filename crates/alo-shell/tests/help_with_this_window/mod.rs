@@ -34,6 +34,8 @@ fn a_window(f: &Fixture, title: &str, app_id: &str) -> (Application, WlSurface) 
     app.toplevel.set_app_id(app_id.to_owned());
     app.configure();
     app.attach();
+    // Give the real client enough visible space for an in-window composer.
+    assert!(app.set_a_viewport_destination(560, 340));
     app.sync();
     let new: Vec<WlSurface> = on_the_screen(f)
         .into_iter()
@@ -273,27 +275,13 @@ fn the_arrow_sends_only_the_question_for_this_window() -> Result<(), Box<dyn std
     let target = root.clone();
     let row = f
         .backend(move |s| {
-            let room = (1152, 864).into();
-            let edge = alo_shell::edge_of(
-                alo_shell::where_a_window_is(&target),
-                s.who_draws_the_header_of(&target),
-                true,
-                room,
-            );
-            alo_shell::the_menu_of(
-                &edge,
-                alo_shell::HowTheWindowIs {
-                    on_canvas: true,
-                    alo_may_help: true,
-                    ..Default::default()
-                },
-                room,
-            )
-            .and_then(|menu| {
-                menu.rows
-                    .into_iter()
-                    .find(|r| r.does == alo_shell::WhatARowDoes::HelpWithThisWindow)
-            })
+            s.the_open_panel(&target)
+                .map(|(_, menu)| menu)
+                .and_then(|menu| {
+                    menu.rows
+                        .into_iter()
+                        .find(|r| r.does == alo_shell::WhatARowDoes::HelpWithThisWindow)
+                })
         })
         .ok_or("missing Ask field")?
         .row;

@@ -171,7 +171,7 @@ fn the_grid_is_icon_only_and_keeps_refusals_readable() {
     assert_eq!(menu.rows.len(), 12);
     for row in &menu.rows {
         assert!(!row.does.its_own_word().says().is_empty());
-        assert_eq!(row.row.size, (94, 74).into());
+        assert_eq!(row.row.size, (72, 50).into());
     }
     let mut fonts = fonts();
     for says in [
@@ -192,4 +192,12 @@ fn the_grid_is_icon_only_and_keeps_refusals_readable() {
             says == alo_access::words::LEFT_HALF_PREVIEW
         );
     }
+}
+
+#[test]
+fn the_two_halves_are_mirrored_inside_the_outline() {
+    let (left, y, w, h) = the_placement(WhatARowDoes::Left);
+    let right = the_placement(WhatARowDoes::Right);
+    assert_eq!(right, (THE_OUTLINE.0 - left - w, y, w, h));
+    assert_eq!(THE_OUTLINE.1 - y - h, y);
 }

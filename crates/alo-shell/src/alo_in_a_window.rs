@@ -56,6 +56,8 @@ pub struct AskedAbout {
 /// alo and the windows it is offered and works in.
 #[derive(Debug, Default)]
 pub struct AloInAWindow {
+    /// An explicitly opened question, bound to its original rectangle.
+    pub(crate) review: Option<crate::application_review::Review>,
     /// What is typed into a window panel's field, and whose panel it is, while
     /// that panel is open. Nothing has been asked.
     the_field: Option<(WlSurface, TheWindowField)>,
@@ -63,6 +65,8 @@ pub struct AloInAWindow {
     asked_about: Vec<AskedAbout>,
     /// Which window each task was asked about, oldest first.
     works_in: Vec<(WhichTask, WlSurface)>,
+    /// Only time the reply notice. No text or application data is retained here.
+    notices: std::collections::BTreeMap<WhichTask, std::time::Instant>,
     /// Whether alo may be asked now: something is chosen to answer, and AI is
     /// not set to *Not at all*. Told by the frame; `false` until it is.
     may_be_asked: bool,
@@ -76,9 +80,15 @@ pub enum HowAloIsHere {
     /// alo has asked the person something and is not acting: navy, as the task
     /// window draws it, and Stop — which lets the question lapse unanswered.
     WaitingForThePerson,
+    /// An actual question in the conversation, with no pending permission.
+    NeedsReply,
     /// Stop was pressed and the work has not yet ended: still teal, because
     /// alo has not gone, and Stop greyed so it cannot be pressed twice.
     Stopping,
+    /// A reply, interruption or stop to inspect. Never implies verification.
+    Result,
+    /// The notice has elapsed. Keep a single route back to the conversation.
+    Idle,
 }
 
 /// **What a window wears of alo**, decided by how alo came to be in it.
@@ -185,6 +195,18 @@ pub(crate) fn wears_alo(status: alo_strings::Word) -> bool {
     how_it_is(status).is_some()
 }
 
+/// Only an explicit question can use Reply. Never treat a proposed change as a question.
+fn needs_reply(task: &alo_tasks::ATask) -> bool {
+    task.permissions().asking().is_none()
+        && !task.busy()
+        && task.its_status() == alo_tasks::TheStatus::WaitingForYou
+        && task
+            .conversation()
+            .each()
+            .last()
+            .is_some_and(|last| matches!(last.who(), alo_tasks::conversation::WhoSaidIt::AloAsking))
+}
+
 /// How a task is, read from its own status word, or [`None`] once its work is
 /// over — complete or stopped — when no window wears it.
 fn how_it_is(status: alo_strings::Word) -> Option<HowAloIsHere> {
@@ -208,9 +230,61 @@ impl crate::Server {
     /// reading of the person's settings, which this crate never makes.
     pub fn alo_may_be_asked(&mut self, may: bool) {
         self.alo_in_a_window.may_be_asked = may;
+        if let Some(review) = &self.alo_in_a_window.review
+            && (!may
+                || self
+                    .whose_window_field_has_the_keyboard()
+                    .and_then(|surface| self.application_task(&surface))
+                    != Some(review.which)
+                || self.the_change_waiting.simple_question_for(review.which) != Some(review.number))
+        {
+            self.alo_in_a_window.review = None;
+        }
         let alive: Vec<WlSurface> = self.mapped_surfaces().cloned().collect();
         let open = self.whose_panel_is_open();
+        // An orphaned conversation (especially an approval) must remain
+        // reachable. Restore normal placement without stealing keyboard focus.
+        for (which, surface) in &self.alo_in_a_window.works_in {
+            if !alive.contains(surface) {
+                self.the_tasks.reveal_application_task(*which);
+            }
+        }
         self.alo_in_a_window.pruned(&alive, open.as_ref());
+        let notices = &mut self.alo_in_a_window.notices;
+        notices.retain(|which, _| {
+            self.the_tasks.is_in_application(*which)
+                && self
+                    .the_tasks
+                    .the(*which)
+                    .is_some_and(|task| task.its_status() == alo_tasks::TheStatus::Complete)
+        });
+        for (which, _) in &self.alo_in_a_window.works_in {
+            if self.the_tasks.is_in_application(*which)
+                && self
+                    .the_tasks
+                    .the(*which)
+                    .is_some_and(|task| task.its_status() == alo_tasks::TheStatus::Complete)
+            {
+                notices
+                    .entry(*which)
+                    .or_insert_with(std::time::Instant::now);
+            }
+        }
+    }
+
+    /// Only a live conversation belonging to this exact surface can continue.
+    pub(crate) fn application_task(&self, surface: &WlSurface) -> Option<WhichTask> {
+        self.alo_in_a_window
+            .tasks_in(surface)
+            .find(|which| self.the_tasks.is_in_application(*which))
+    }
+
+    /// A deliberate press on the header opens details or the existing
+    /// permission card. It never grants permission by itself.
+    pub(crate) fn inspect_application_task(&mut self, which: WhichTask) {
+        if self.the_tasks.reveal_application_task(which) {
+            self.this_task_took_the_keyboard(which);
+        }
     }
 
     /// **Help with this window, chosen**: this window's panel opens, if it is
@@ -232,6 +306,7 @@ impl crate::Server {
         // request at once — and away from a task window, which would otherwise
         // be asked for every key first.
         self.the_task_gave_the_keyboard_up();
+        self.alo_in_a_window.review = None;
         self.the_keyboard_goes_to_the_window_field(surface);
         true
     }
@@ -267,6 +342,19 @@ impl crate::Server {
         if !self.alo_in_a_window.may_be_asked()
             || request.is_empty()
             || !self.mapped_surfaces().any(|it| it == surface)
+        {
+            return false;
+        }
+        // Do not lose a second instruction or silently queue it behind a
+        // pending decision. Leave the text editable until the turn ends.
+        if self
+            .application_task(surface)
+            .and_then(|which| self.the_tasks.the(which))
+            .is_some_and(|task| {
+                (!task.may_close_without_asking() && !needs_reply(task))
+                    || task.paused()
+                    || task.held().is_some()
+            })
         {
             return false;
         }
@@ -342,10 +430,34 @@ impl crate::Server {
             }
             let task = self.the_tasks.the(which)?;
             let status = task.what_is_happening();
-            let how = how_it_is(status)?;
+            let how = how_it_is(status).or_else(|| {
+                (wears == Wears::TheBand && self.the_tasks.is_in_application(which)).then(|| {
+                    if status == alo_tasks::words::COMPLETE
+                        && self
+                            .alo_in_a_window
+                            .notices
+                            .get(&which)
+                            .is_some_and(|start| {
+                                start.elapsed() >= std::time::Duration::from_secs(4)
+                            })
+                    {
+                        HowAloIsHere::Idle
+                    } else {
+                        HowAloIsHere::Result
+                    }
+                })
+            })?;
+            let how = if self.the_tasks.is_in_application(which) && needs_reply(task) {
+                HowAloIsHere::NeedsReply
+            } else {
+                how
+            };
             let what = task
                 .conversation()
-                .the_request()
+                .each()
+                .iter()
+                .rev()
+                .find(|turn| matches!(turn.who(), alo_tasks::conversation::WhoSaidIt::ThePerson))
                 .map(|turn| turn.said().to_owned())
                 .unwrap_or_default();
             Some(AloHere {

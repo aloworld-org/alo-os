@@ -200,3 +200,160 @@ fn help_opens_nothing_while_alo_may_not_be_asked_or_for_a_window_not_shown() {
     assert!(server.whose_window_field_has_the_keyboard().is_none());
     assert!(server.take_what_was_asked_about_a_window().is_empty());
 }
+
+#[test]
+fn application_turn_stays_off_canvas_until_explicit_inspection() {
+    let (_display, _peer, notes, other) = two_windows();
+    let (_runtime, mut server, old) = a_task_about(&other, "in-place-turn");
+    assert!(server.tasks_mut().closed(old));
+    let which = server.tasks_mut().in_application(ATask::asked_for(
+        "Draft a note",
+        InferenceSource::ThisMachine,
+    ));
+    server.alo_works_in(which, notes.clone());
+    let place = |server: &mut Server| {
+        server.tasks_mut().put_whatever_has_nowhere_to_be(
+            smithay::utils::Rectangle::new((0, 0).into(), (1280, 800).into()),
+            alo_strings::Direction::LeftToRight,
+            &[],
+            100,
+        )
+    };
+    assert_eq!(place(&mut server), 0);
+    assert!(!server.a_task_is_taking_the_keys());
+    assert_eq!(server.application_task(&notes), Some(which));
+    assert_eq!(server.application_task(&other), None);
+    assert!(server.tasks().is_open(which));
+    server
+        .tasks_mut()
+        .the_mut(which)
+        .expect("live")
+        .alo_says(Turn::from_alo("Here is a note."));
+    let here = server.alo_in_this_window(&notes).expect("reply in header");
+    assert_eq!(here.how, HowAloIsHere::Result);
+    server.alo_in_a_window.notices.insert(
+        which,
+        std::time::Instant::now() - std::time::Duration::from_secs(5),
+    );
+    assert_eq!(
+        server.alo_in_this_window(&notes).expect("idle").how,
+        HowAloIsHere::Idle
+    );
+    assert_eq!(place(&mut server), 0);
+    let strings =
+        alo_strings::Strings::of(alo_saying::everything_this_machine_can_say().expect("words"));
+    server.a_reply_was_sent(which, "Make it shorter".into(), &strings);
+    let replies = server.take_the_follow_ups();
+    let reply = replies.first().expect("one follow-up");
+    assert_eq!(reply.which, which);
+    assert!(reply.earlier.written().contains("Here is a note."));
+    assert_eq!(
+        server.alo_in_this_window(&notes).expect("working").what,
+        "Make it shorter"
+    );
+    assert!(!server.a_task_is_taking_the_keys());
+    assert!(server.take_the_follow_ups().is_empty());
+    let task = server.tasks_mut().the_mut(which).expect("live");
+    task.is_asking("Replace the paragraph");
+    task.alo_says(Turn::alo_proposing("Replace the paragraph"));
+    assert_eq!(
+        server.alo_in_this_window(&notes).expect("review").how,
+        HowAloIsHere::WaitingForThePerson
+    );
+    assert_eq!(place(&mut server), 0);
+    server.inspect_application_task(which);
+    assert!(server.a_task_is_taking_the_keys());
+    assert_eq!(place(&mut server), 1);
+    assert_eq!(server.tasks().each_open_window().len(), 1);
+    assert!(
+        server
+            .tasks()
+            .the(which)
+            .expect("still waiting")
+            .answers_given()
+            .each()
+            .is_empty()
+    );
+    assert_eq!(server.application_task(&notes), None);
+}
+
+#[test]
+fn a_question_allows_a_reply_but_a_proposal_requires_review() {
+    let mut task = ATask::asked_for("Draft a note", InferenceSource::ThisMachine);
+    task.alo_says(Turn::alo_asking("Who is it for?"));
+    assert!(super::needs_reply(&task));
+    task.is_asking("Send the note");
+    assert!(!super::needs_reply(&task));
+}
+
+#[test]
+fn review_keys_never_answer_or_transfer_another_tasks_approval() {
+    use crate::the_window_panels_field::AFieldKey;
+    #[derive(Debug)]
+    struct Pending;
+    impl alo_changing::Answering for Pending {
+        fn waiting(&self) -> Option<Vec<alo_changing::Standing>> {
+            Some(vec![serde_json::from_str(r#"{"number":7,"sentence":{"text":"Save Invitation.txt?","came_from":"the-source"}}"#).expect("pending change")])
+        }
+        fn approve(&self, _: u64) -> Option<alo_changing::Answered> {
+            unreachable!()
+        }
+        fn decline(&self, _: u64) -> Option<alo_changing::Answered> {
+            unreachable!()
+        }
+    }
+    let (_display, _peer, notes, other) = two_windows();
+    let (_runtime, mut server, old) = a_task_about(&other, "review-keys");
+    server.alo_may_be_asked(true);
+    let which = server
+        .tasks_mut()
+        .in_application(ATask::asked_for("Save", InferenceSource::ThisMachine));
+    server.alo_works_in(which, notes.clone());
+    let strings =
+        alo_strings::Strings::of(alo_saying::everything_this_machine_can_say().expect("words"));
+    server.an_answer_came_back(
+        which,
+        "Save Invitation.txt?".into(),
+        false,
+        None,
+        Some(&Pending),
+        &strings,
+    );
+    server.an_answer_came_back(old, "Unrelated reply".into(), false, None, None, &strings);
+    assert_eq!(server.the_change_waiting.simple_question_for(old), None);
+    for key in [AFieldKey::Escape, AFieldKey::Send] {
+        assert_eq!(
+            server.the_change_waiting.simple_question_for(which),
+            Some(7)
+        );
+        server.the_keyboard_goes_to_the_window_field(&notes);
+        server.alo_in_a_window.review = Some(crate::application_review::Review {
+            which,
+            number: 7,
+            sentence: "Save Invitation.txt?".into(),
+            panel: smithay::utils::Rectangle::new((0, 0).into(), (324, 100).into()),
+        });
+        let _ = server.a_key_reached_the_window_field(AFieldKey::Letter('y'));
+        assert!(server.alo_in_a_window.review.is_some());
+        let _ = server.a_key_reached_the_window_field(key);
+        assert!(server.alo_in_a_window.review.is_none());
+        assert!(server.whose_window_field_has_the_keyboard().is_none());
+        assert_eq!(
+            server.tasks().is_in_application(which),
+            key == AFieldKey::Escape
+        );
+        assert_eq!(
+            server.the_change_waiting.simple_question_for(which),
+            Some(7)
+        );
+        assert!(
+            server
+                .tasks()
+                .the(which)
+                .expect("task")
+                .answers_given()
+                .each()
+                .is_empty()
+        );
+    }
+}

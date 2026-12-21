@@ -447,3 +447,56 @@ fn with_nothing_waiting_the_agents_words_are_kept() {
         Some("It is in Invoices.")
     );
 }
+
+#[test]
+fn inline_review_requires_the_owner_and_a_complete_plain_question() {
+    use crate::the_tasks_a_person_opened::WhichTask;
+    let owner = WhichTask::numbered(2);
+    let daemon = ADaemon::holding(vec![standing(7, "Open Editor?")]);
+    let mut task = a_task();
+    let mut waiting = AChangeWaiting::nothing_yet();
+    waiting.arrived(&mut task, &daemon);
+    assert_eq!(waiting.simple_question_for(owner), None);
+    waiting.owner = Some(owner);
+    assert_eq!(waiting.simple_question_for(WhichTask::numbered(3)), None);
+    assert_eq!(waiting.simple_question_for(owner), Some(7));
+    waiting.does = (Some("Replace data".into()), None);
+    assert_eq!(waiting.simple_question_for(owner), None);
+    waiting.does = (None, None);
+    assert!(waiting.deny(&mut task).is_some());
+    assert_eq!(waiting.simple_question_for(owner), None);
+    assert!(waiting.allow_once(&mut task).is_none());
+}
+
+#[test]
+fn the_header_only_answers_the_exact_live_question_once() {
+    let owner = crate::the_tasks_a_person_opened::WhichTask::numbered(5);
+    for allow in [true, false] {
+        let daemon = ADaemon::holding(vec![standing(13, "Open Editor?")]);
+        let mut task = a_task();
+        let mut waiting = AChangeWaiting::nothing_yet();
+        waiting.arrived(&mut task, &daemon);
+        waiting.owner = Some(owner);
+        let mut card = crate::application_review::Review {
+            which: owner,
+            number: 12,
+            sentence: "Open Editor?".into(),
+            panel: smithay::utils::Rectangle::new((0, 0).into(), (324, 100).into()),
+        };
+        assert!(card.answer(&mut waiting, &mut task, allow).is_none());
+        card.number = 13;
+        card.sentence = "Open Browser?".into();
+        assert!(card.answer(&mut waiting, &mut task, allow).is_none());
+        assert!(task.answers_given().each().is_empty());
+        card.sentence = "Open Editor?".into();
+        assert_eq!(
+            card.answer(&mut waiting, &mut task, allow),
+            Some(TheAnswerGiven {
+                number: 13,
+                allowed: allow
+            })
+        );
+        assert!(card.answer(&mut waiting, &mut task, !allow).is_none());
+        assert_eq!(task.answers_given().each().len(), 1);
+    }
+}

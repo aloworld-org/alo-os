@@ -51,6 +51,8 @@ pub struct TheFieldAsTyped<'a> {
 /// How the field is drawn this frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TheFieldNow<'a> {
+    /// The standalone composer already has a mascot in the header.
+    pub compact: bool,
     /// The row it is drawn in.
     pub row: Rectangle<i32, Logical>,
     /// The prompt, in the person's language.
@@ -72,7 +74,9 @@ pub(crate) fn the_field_drawn(
     output: (i32, i32),
 ) -> (Vec<Washed>, Vec<Inked>) {
     let px = |it: i32| scaled(it, scale);
-    let ground = if now.held {
+    let ground = if now.compact {
+        [255; 3]
+    } else if now.held {
         crate::window_menu_paint::SELECTED
     } else {
         crate::window_menu_paint::TILE
@@ -85,7 +89,9 @@ pub(crate) fn the_field_drawn(
 
     // Use the same outlined greeting as the dock.
     let (width, height) = (px(32), px(24));
-    if let Some(pixels) = crate::the_docks_own_icons::greeting(width, height, ground, INK) {
+    if !now.compact
+        && let Some(pixels) = crate::the_docks_own_icons::greeting(width, height, ground, INK)
+    {
         words.push(Inked {
             area: alo_drawing::area::Area::new(
                 (px(row.loc.x + ACROSS.0), centred(height)).into(),
@@ -95,7 +101,8 @@ pub(crate) fn the_field_drawn(
         });
     }
 
-    let room = px((row.size.w - ACROSS.1 - BEFORE_THE_END).max(1));
+    let inset = if now.compact { 14 } else { ACROSS.1 };
+    let room = px((row.size.w - inset - BEFORE_THE_END).max(1));
     let line = px(THE_LINE);
     let mut width_of = |text: &str| -> i32 {
         if text.is_empty() {
@@ -127,7 +134,7 @@ pub(crate) fn the_field_drawn(
             (shown, navy, width_of(before))
         }
     };
-    let across = px(row.loc.x + ACROSS.1);
+    let across = px(row.loc.x + inset);
     if !shown.is_empty() {
         let shaped = in_a_weight(
             fonts,
@@ -162,14 +169,18 @@ pub(crate) fn the_field_drawn(
         )
     };
     let ready = typed.is_some_and(|it| !it.typed.trim().is_empty());
-    let circle = at(6);
+    let circle = at(if now.compact { 9 } else { 6 });
     rasters.extend(a_rounded_fill(
         circle,
         crate::window_menu_paint::as_f32(fraction * 16.0),
         if ready { INK } else { MUTED },
     ));
     if let Some(arrow) = crate::the_reply_boxs_icons::AnIcon::Send.shape() {
-        rasters.extend(a_mark(at(10), arrow, [255; 3]));
+        rasters.extend(a_mark(
+            at(if now.compact { 12 } else { 10 }),
+            arrow,
+            [255; 3],
+        ));
     }
     (rasters, words)
 }
