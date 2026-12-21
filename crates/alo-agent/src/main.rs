@@ -374,6 +374,9 @@ fn said(
             ExitCode::SUCCESS
         }
         WhatHappened::ItWasRefused { said, after } => {
+            if reports == ReportMode::V2 {
+                println!("{}", alo_protocol::what_the_agent_says_back::REFUSED_V2);
+            }
             // **And to the person**, on the output the shell puts in their
             // window. The sentence was worded for them by the daemon, in their
             // language — *this conversation is now longer than the model there

@@ -552,6 +552,7 @@ fn what_the_agent_said(talking: UnixStream, who: WhoAsked) -> Said {
     use alo_protocol::what_the_agent_says_back::{OUTCOME_PREFIX, REPORT_PREFIX};
     let requested = matches!(who, WhoAsked::ATaskWindow(_));
     let mut reports = Reports::default();
+    let mut refused = false;
     let mut heard = String::new();
     let mut goes_on = false;
     let mut reading = BufReader::new(&talking);
@@ -565,6 +566,15 @@ fn what_the_agent_said(talking: UnixStream, who: WhoAsked) -> Said {
             {
                 goes_on = true;
                 break None;
+            }
+            Ok(_)
+                if requested
+                    && line.strip_suffix('\n').is_some_and(|body| {
+                        body.trim_end_matches('\r')
+                            == alo_protocol::what_the_agent_says_back::REFUSED_V2
+                    }) =>
+            {
+                refused = true;
             }
             // Inspect raw lines only. Trimming first would turn escaped model
             // text into a report. Drop incomplete envelopes even on EOF.
@@ -591,6 +601,11 @@ fn what_the_agent_said(talking: UnixStream, who: WhoAsked) -> Said {
         // Closed with nothing written, which is what the agent's own door does
         // to a caller it will not serve. From here it is the machine.
         return Said::TheMachine("your agent closed without answering".to_owned(), reports);
+    }
+    // Keep an explicit refusal out of the conversation's successful completion
+    // path. The interruption keeps the reason and any prior action reports.
+    if refused {
+        return Said::TheMachine(heard.to_owned(), reports);
     }
     // **Handed back still open**, for `WhatCameBack::the_turn`'s reason.
     Said::TheAgent(heard.to_owned(), talking, goes_on, reports)
