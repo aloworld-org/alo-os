@@ -284,6 +284,16 @@ fn driving_from(
     instructions: Instructions,
     mut steps: Vec<AStep>,
 ) -> WhatHappened {
+    if window.is_none()
+        && earlier.is_empty()
+        && steps.is_empty()
+        && may_reach.is_at_full_access()
+        && how_far.rounds() > 0
+        && verbs.of("install_application").is_some()
+        && let Some(id) = crate::explicit_install::target(request)
+    {
+        return install_once(request, id, door);
+    }
     let toggle = window.and_then(|w| crate::toggle::Toggle::requested(w, request, verbs));
     let draft = window.and_then(|w| crate::draft::Draft::requested(w, request, verbs));
     let calculation =
@@ -641,5 +651,46 @@ fn could_not_be_asked(why: NotAnswered, after: Vec<AStep>) -> WhatHappened {
     WhatHappened::TheMachineCouldNotBeAsked {
         why: why.to_string(),
         after,
+    }
+}
+
+/// Make one model decision, then one normally authorized install at most.
+/// No second inference can invent success or repeat an uncertain effect.
+fn install_once(request: &str, id: &str, door: &mut dyn TheDoor) -> WhatHappened {
+    let proposed = match door.asking(&FromAnAgent::Ask {
+        question: crate::explicit_install::question(request),
+        answered: Answered::InWords,
+    }) {
+        Ok(ToAnAgent::Answered { text, .. }) => crate::explicit_install::proposal(id, &text),
+        Ok(ToAnAgent::Refused(why)) => {
+            return WhatHappened::ItWasRefused {
+                said: why.text().into(),
+                after: vec![],
+            };
+        }
+        Err(why) => return could_not_be_asked(why, vec![]),
+        Ok(_) => None,
+    };
+    let Some(next) = proposed else {
+        return WhatHappened::ItWasRefused {
+            said:
+                "I could not confirm the requested app and source. No installation was requested."
+                    .into(),
+            after: vec![],
+        };
+    };
+    let answer = door.asking(&next);
+    if let Ok(ToAnAgent::Refused(why)) = &answer {
+        return WhatHappened::ItWasRefused {
+            said: why.text().into(),
+            after: vec![],
+        };
+    }
+    match a_proposal_answered(&next.written().unwrap_or_default(), answer, vec![]) {
+        Ok(after) => WhatHappened::ItWasAnsweredInWords {
+            said: String::new(),
+            after,
+        },
+        Err(result) => *result,
     }
 }

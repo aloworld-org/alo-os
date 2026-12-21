@@ -129,6 +129,21 @@ fn start_turn(answer_follows: bool, full_access: bool, reports: bool) -> ATurn {
 
 /// Run the agent over the real socket with the requested protocol marker.
 fn start_with_marker(answer_follows: bool, full_access: bool, marker: Option<&str>) -> ATurn {
+    start_request(
+        answer_follows,
+        full_access,
+        marker,
+        "open my project in VSCodium",
+    )
+}
+
+/// Send a specific request using the same shell protocol as a task window.
+fn start_request(
+    answer_follows: bool,
+    full_access: bool,
+    marker: Option<&str>,
+    request: &str,
+) -> ATurn {
     let folder = tempfile::tempdir().unwrap();
     let socket = folder.path().join("agentd.sock");
     let listening = UnixListener::bind(&socket).unwrap();
@@ -151,7 +166,7 @@ fn start_with_marker(answer_follows: bool, full_access: bool, marker: Option<&st
         alo_protocol::what_the_agent_says_back::THE_ANSWER_FOLLOWS.to_owned()
     };
     let request = format!(
-        "open my project in VSCodium\n{}\n{}\n{}\n{}\n{}\n{}\n",
+        "{request}\n{}\n{}\n{}\n{}\n{}\n{}\n",
         TheConversationSoFar::nothing().written(),
         TheWindowOffered::the_line_for(None),
         ThePersonsFolders::the_line_for(None),
@@ -628,4 +643,53 @@ fn incomplete_inventory_reply_never_replays_or_claims_success() {
     assert!(!said.contains(OUTCOME_PREFIX));
     let mut extra = String::new();
     assert_eq!(turn.daemon.read_line(&mut extra).unwrap(), 0);
+}
+
+#[test]
+fn explicit_install_requires_matching_model_output_before_dispatch() {
+    use alo_protocol::{
+        install_inventory,
+        what_the_agent_says_back::{
+            InventoryObservation::Present, OUTCOME_PREFIX, WITH_OUTCOME_REPORTS,
+        },
+    };
+    for target in ["org.example.Other", "org.example.Editor"] {
+        let mut turn = start_request(
+            true,
+            true,
+            Some(WITH_OUTCOME_REPORTS),
+            "Install org.example.Editor from Flathub",
+        );
+        assert!(
+            matches!(the_next_request(&mut turn.daemon),FromAnAgent::Ask{question,..} if question.contains("Translate the request"))
+        );
+        the_daemon_answers(
+            &mut turn.daemon,
+            &the_model_said(&format!(r#"["install_application","{target}","flathub"]"#)),
+        );
+        let matched = target == "org.example.Editor";
+        if matched {
+            let mut line = String::new();
+            turn.daemon.read_line(&mut line).unwrap();
+            let expected = r#"{"format":1,"asks":{"propose":{"verb":"install_application","given":[{"named":"application","is":"org.example.Editor"},{"named":"source","is":"flathub"}]}}}"#;
+            assert_eq!(
+                install_inventory::read_request(&line),
+                Some(FromAnAgent::read(expected).unwrap())
+            );
+            let response=ToAnAgent::read(r#"{"format":1,"tells":{"done-without-asking":{"did":{"installed":{"application":"org.example.Editor","sandboxed":true}},"said":{"text":"Installed Editor","came_from":"the-source"}}}}"#).unwrap();
+            the_daemon_answers(
+                &mut turn.daemon,
+                &install_inventory::reply(response, Some(Present)).unwrap(),
+            );
+        }
+        turn.daemon
+            .get_mut()
+            .shutdown(std::net::Shutdown::Write)
+            .unwrap();
+        let (said, paused) = what_the_agent_says(&mut turn.output);
+        assert!(!paused);
+        assert_eq!(turn.agent.wait().unwrap().success(), matched);
+        assert_eq!(said.matches(OUTCOME_PREFIX).count(), usize::from(matched));
+        assert_eq!(turn.daemon.read_line(&mut String::new()).unwrap(), 0);
+    }
 }
