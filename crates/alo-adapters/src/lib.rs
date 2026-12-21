@@ -92,6 +92,7 @@ pub mod choosing_words;
 pub mod delivering;
 pub mod driving;
 pub mod driving_by_hand;
+pub mod editor_session;
 mod fallback_reach;
 pub mod fallback_verbs;
 pub mod fallback_words;
