@@ -1094,6 +1094,24 @@ completion. Both block dependent actions. A pending proposal or refusal
 without evidence carries explicit `null`. A malformed or lost reply leaves
 the outcome unresolved. Never resend the proposal to recover an answer.
 
+On the **person’s socket only**, a client can request evidence when
+approving an existing numbered proposal. The request carries only the
+approval number. It grants no new capability. The daemon applies the same
+one-shot redemption, grant recheck and snapshot rules as a format-1 approval.
+
+```json
+{"format":2,"approve_with_inventory":7}
+```
+
+The format-2 reply echoes `approval` (here `7`) alongside `tells` and a
+required `inventory`. A local install can return `"present"` with `did`
+or `did-and-cannot-be-undone`. A refusal after installer completion may
+carry `"missing"` or `"unknown"`. A stale approval, remote result or
+unrelated change supplies no local evidence (`null`). A client must check
+the approval number and retain the undo warning. Never infer verification
+from `null` or retry an approval after a missing or incompatible reply.
+Format-1 requests continue to receive format-1 replies.
+
 `reached` was added **additively on 2026-10-13 too**, with the third family —
 `open_application`, `focus_application` and `close_application`. A client
 written against the six, or against the seven, reads it as a shape it has no arm

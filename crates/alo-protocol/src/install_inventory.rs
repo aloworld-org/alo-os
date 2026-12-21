@@ -128,3 +128,6 @@ pub fn read_reply(line: &str) -> Option<(ToAnAgent, Option<InventoryObservation>
     };
     Some((answer, inventory))
 }
+
+/// Optional evidence on the person's approval socket.
+pub mod approval;
