@@ -345,6 +345,10 @@ impl AccessibilityTree for AccessibleSession {
         self.ask(at, EDITABLE_TEXT, "InsertText", &(position, text, length))
     }
 
+    fn replace_document(&self, at: &NodeAt, text: &str) -> Result<bool, TreeFault> {
+        self.ask(at, EDITABLE_TEXT, "SetTextContents", &(text,))
+    }
+
     fn scroll_to(&self, at: &NodeAt, edge: Edge) -> Result<bool, TreeFault> {
         // `AtspiScrollType`: 2 is the top edge, 3 the bottom edge.
         let scroll_type: u32 = match edge {

@@ -156,6 +156,27 @@ pub fn the_places_for_text(
     tree: &dyn AccessibilityTree,
     application: &str,
 ) -> Result<Vec<APlaceForText>, TreeFault> {
+    walk_text(tree, application, None)
+}
+
+/// Require a complete walk under the original accessibility bus owner.
+/// # Errors
+/// A partial tree or a change of owner cannot establish uniqueness.
+pub fn document_places(
+    tree: &dyn AccessibilityTree,
+    application: &str,
+    owner: &str,
+) -> Result<Vec<APlaceForText>, TreeFault> {
+    walk_text(tree, application, Some(owner))
+}
+
+/// Ordinary discovery tolerates disappearing controls. Replacing an entire
+/// draft requires a complete walk before any contents can be used.
+fn walk_text(
+    tree: &dyn AccessibilityTree,
+    application: &str,
+    owner: Option<&str>,
+) -> Result<Vec<APlaceForText>, TreeFault> {
     let roots: Vec<NodeAt> = tree
         .applications()?
         .into_iter()
@@ -169,13 +190,24 @@ pub fn the_places_for_text(
     while let Some((at, depth, window)) = waiting.pop() {
         seen += 1;
         if seen > MOST_ASKED {
+            if owner.is_some() {
+                return Err(TreeFault::Vanished);
+            }
             break;
+        }
+        if owner.is_some_and(|id| id != at.holder) {
+            return Err(TreeFault::Vanished);
         }
         let facts = match tree.facts(&at) {
             Ok(facts) => facts,
-            Err(TreeFault::Vanished) => continue,
+            Err(TreeFault::Vanished) if owner.is_none() => continue,
             Err(fault) => return Err(fault),
         };
+        if owner.is_some()
+            && (facts.unlisted_children || (depth >= DEEPEST && !facts.children.is_empty()))
+        {
+            return Err(TreeFault::Vanished);
+        }
         let role = Role::of_the_tree(facts.role);
         let a_place_for_text =
             matches!(role, Role::TextField | Role::Document | Role::PasswordField)

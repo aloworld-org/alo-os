@@ -188,6 +188,8 @@ pub mod kept;
 mod looking_at_the_catalogue;
 pub mod machine;
 mod naming_an_application;
+#[cfg(target_os = "linux")]
+pub mod native_editor;
 pub mod next_request;
 mod opening_a_file_in_an_application;
 #[cfg(test)]
