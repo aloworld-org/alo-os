@@ -46,6 +46,8 @@ pub(crate) struct WhatAnAnswerDid {
     pub(crate) which: WhichTask,
     /// What the daemon said, and [`None`] when it said nothing.
     pub(crate) answered: Option<Answered>,
+    /// Inventory from the very same numbered approval, never a decline.
+    pub(crate) inventory: Option<alo_changing::InventoryObservation>,
     /// The agent's turn, when it goes on after this answer and was told what
     /// the answer did — for the next thing it says to be heard on it.
     pub(crate) goes_on: Option<UnixStream>,
@@ -90,16 +92,17 @@ impl TheAnswersOnTheirWay {
         let started = std::thread::Builder::new()
             .name("alo-answering".to_owned())
             .spawn(move || {
-                let answered = if given.allowed {
-                    daemon.approve(given.number)
+                let (answered, inventory) = if given.allowed {
+                    daemon.approve_with_inventory(given.number).unzip()
                 } else {
-                    daemon.decline(given.number)
+                    (daemon.decline(given.number), None)
                 };
                 let goes_on = told_the_agent(the_turn, goes_on, answered.as_ref());
                 drop(posting.send(WhatAnAnswerDid {
                     decision,
                     which,
                     answered,
+                    inventory: inventory.flatten(),
                     goes_on,
                 }));
             });
@@ -110,6 +113,7 @@ impl TheAnswersOnTheirWay {
                 decision,
                 which,
                 answered: None,
+                inventory: None,
                 goes_on: None,
             }));
         }
@@ -184,6 +188,19 @@ fn outcome_of(answer: Option<&Answered>) -> alo_tasks::ActionOutcome {
     }
 }
 
+/// Use the same task vocabulary for approved and automatic checks.
+pub(crate) fn install_observation(
+    check: alo_changing::InventoryObservation,
+) -> alo_tasks::InstallObservation {
+    use alo_changing::InventoryObservation;
+    use alo_tasks::InstallObservation;
+    match check {
+        InventoryObservation::Present => InstallObservation::Present,
+        InventoryObservation::Missing => InstallObservation::Missing,
+        InventoryObservation::Unknown => InstallObservation::Unknown,
+    }
+}
+
 impl crate::Server {
     /// An answer the person gave has come back from the daemon: tell them what
     /// it did, and send a reply they held for it (ADR 0138).
@@ -204,11 +221,26 @@ impl crate::Server {
             // **The person is told what their answer did**, which nothing did
             // until 2026-10-26 — `crate::what_an_answer_did` says why. It is
             // also what moves the task off *waiting for your permission*.
-            task.action_returned(did.decision, outcome_of(did.answered.as_ref()));
+            // A missing app or an unreadable inventory refuses the next
+            // action even though the installer ran. Pass the original refusal
+            // to the conversation and retain both facts in local history.
+            if let Some(check) = did.inventory {
+                task.approved_install_returned(did.decision, install_observation(check));
+            } else {
+                task.action_returned(did.decision, outcome_of(did.answered.as_ref()));
+            }
             let outcome =
                 crate::what_an_answer_did::what_an_answer_did(did.answered.as_ref(), strings);
             task.alo_says(alo_tasks::Turn::from_alo(outcome.clone()));
-            if did.answered.is_none() {
+            if did.answered.is_none()
+                || matches!(
+                    did.inventory,
+                    Some(
+                        alo_changing::InventoryObservation::Missing
+                            | alo_changing::InventoryObservation::Unknown
+                    )
+                )
+            {
                 task.interrupted(outcome);
             }
             // **And alo is still working** while its turn goes on: the next
