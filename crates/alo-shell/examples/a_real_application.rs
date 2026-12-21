@@ -267,6 +267,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                 alo_shell::EdgePicture::of(
                     &edge,
                     alo_shell::OverTheEdge {
+                        ask: false,
                         menu: menu.as_ref().map(|(menu, on)| {
                             (
                                 menu,
