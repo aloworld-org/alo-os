@@ -191,11 +191,17 @@ impl OutcomeReport {
     }
 }
 
+/// Terminal refusal on a v2 task connection. The display reason follows.
+pub const REFUSED_V2: &str = "alo-refused-v2";
+
 /// Keep control lines out of free text, including multiline proposals.
 fn reserved(line: &str) -> bool {
     line.starts_with(REPORT_PREFIX)
         || line.starts_with(OUTCOME_PREFIX)
-        || line.trim_end_matches(is_a_return) == THE_REPLY_WAITS
+        || matches!(
+            line.trim_end_matches(is_a_return),
+            REFUSED_V2 | THE_REPLY_WAITS
+        )
 }
 
 /// Whether an eighth line says the answer follows: `yes` after the marker, or

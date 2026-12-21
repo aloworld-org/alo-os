@@ -616,6 +616,11 @@ fn inventory_reaches_history_once_and_unverified_installs_never_offer_retry() {
         assert!(!said.contains(AN_APPLICATION_WAS_REFUSED));
         assert_eq!(said.matches(OUTCOME_PREFIX).count(), 1);
         assert_eq!(
+            said.lines()
+                .any(|line| line == alo_protocol::what_the_agent_says_back::REFUSED_V2),
+            check != Present
+        );
+        assert_eq!(
             OutcomeReport::read(said.split_inclusive('\n').next().unwrap(), 0),
             Some(OutcomeReport {
                 step: 0,

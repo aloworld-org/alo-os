@@ -773,3 +773,33 @@ fn inventory_is_bound_to_the_next_step_across_a_pause() {
         ]
     );
 }
+
+#[test]
+fn a_v2_refusal_interrupts_the_task_without_losing_earlier_evidence() {
+    use alo_protocol::what_the_agent_says_back::{
+        ActionOutcome, InventoryObservation, OutcomeReport, REFUSED_V2, never_read_as_the_end,
+    };
+    use std::os::unix::net::UnixStream;
+    let who = WhoAsked::ATaskWindow(WhichTask::numbered(7));
+    let report = OutcomeReport {
+        step: 0,
+        outcome: ActionOutcome::InstallerCompleted(InventoryObservation::Missing),
+        sentence: "Install".into(),
+    }
+    .written()
+    .unwrap();
+    let hear = |who, body: &str| {
+        let (socket, mut agent) = UnixStream::pair().unwrap();
+        agent.write_all(body.as_bytes()).unwrap();
+        drop(agent);
+        super::what_the_agent_said(socket, who).into_what_came_back(who, false)
+    };
+    let came = hear(who, &format!("{report}\n{REFUSED_V2}\nCould not install\n"));
+    assert!(came.the_machines_fault);
+    assert_eq!(came.said, "Could not install");
+    assert_eq!(came.reports.actions, [format!("{report}\n")]);
+    assert!(came.the_turn.is_none());
+    let text = format!("message\n{REFUSED_V2}\n");
+    assert!(!hear(who, &never_read_as_the_end(&text)).the_machines_fault);
+    assert!(!hear(WhoAsked::TheTerminal, &text).the_machines_fault);
+}
