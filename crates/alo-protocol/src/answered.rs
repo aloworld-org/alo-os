@@ -11,9 +11,9 @@
 //! # Why this is not a place, and not a way in
 //!
 //! `ask` names no place, and still does not: where a question is answered is
-//! the person's (ADR 0008), and nothing here reaches it. This says what shape
-//! the answer should come back in, which is the agent's own business about its
-//! own question. And it lets nothing through: the answer returns to the agent
+//! the person's (ADR 0008). `LocalWords` restricts the existing choice to an
+//! on-device runtime. It cannot select another destination. The answer returns
+//! to the agent
 //! as a model's words either way, and is a request only when the agent sends it
 //! as one — read by this crate and validated by `alo-capability` like every
 //! other line.
@@ -34,6 +34,8 @@ pub enum Answered {
     /// one without the field still means.
     #[default]
     InWords,
+    /// Plain text restricted to the configured runtime on this machine.
+    LocalWords,
     /// The agent's next request, as a line of this protocol. The pinned runtime
     /// is asked for it held to the envelope; every other place, freely.
     AsTheNextRequest,

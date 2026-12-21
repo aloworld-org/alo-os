@@ -48,6 +48,8 @@ impl ClientData for ClientState {}
 struct Window {
     /// Fresh identity for each uninterrupted visible mapping; never a counter.
     visibility: std::sync::Arc<()>,
+    /// Replaced on metadata changes, including a change back to an old title.
+    review_identity: std::sync::Arc<()>,
     /// Smithay's role handle.
     surface: ToplevelSurface,
     /// A configured buffer is currently attached.
@@ -540,6 +542,34 @@ impl Surfaces {
             .map(|w| w.visibility.clone())
     }
 
+    /// Bind an open approval to both the mapping and its metadata. Neither
+    /// token contains a title or a client-controlled identifier.
+    pub(crate) fn review_target(
+        &self,
+        surface: &WlSurface,
+    ) -> Option<crate::application_review::Target> {
+        let w = self
+            .windows
+            .iter()
+            .find(|w| w.drawn() && w.surface.wl_surface() == surface)?;
+        Some(crate::application_review::Target::new(
+            w.visibility.clone(),
+            w.review_identity.clone(),
+        ))
+    }
+
+    /// Invalidate a pending header click even if a second event restores
+    /// identical metadata before the compositor paints its next frame.
+    fn invalidate_review(&mut self, surface: &ToplevelSurface) {
+        if let Some(w) = self
+            .windows
+            .iter_mut()
+            .find(|w| w.surface.wl_surface() == surface.wl_surface())
+        {
+            w.review_identity = Default::default();
+        }
+    }
+
     /// Resolve only a live mapped root owned by this display, never a child.
     pub(crate) fn mapped_toplevel(&self, surface: &WlSurface) -> Option<&ToplevelSurface> {
         self.windows
@@ -661,6 +691,12 @@ impl ShmHandler for Surfaces {
     }
 }
 impl XdgShellHandler for Surfaces {
+    fn title_changed(&mut self, surface: ToplevelSurface) {
+        self.invalidate_review(&surface);
+    }
+    fn app_id_changed(&mut self, surface: ToplevelSurface) {
+        self.invalidate_review(&surface);
+    }
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg
     }
@@ -673,6 +709,7 @@ impl XdgShellHandler for Surfaces {
         // Initial configure is sent only after the client's first empty commit.
         self.windows.push(Window {
             visibility: Default::default(),
+            review_identity: Default::default(),
             elsewhere: false,
             surface,
             mapped: false,

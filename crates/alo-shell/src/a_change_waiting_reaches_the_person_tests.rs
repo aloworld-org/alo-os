@@ -478,6 +478,7 @@ fn the_header_only_answers_the_exact_live_question_once() {
         waiting.arrived(&mut task, &daemon);
         waiting.owner = Some(owner);
         let mut card = crate::application_review::Review {
+            target: crate::application_review::Target::default(),
             which: owner,
             number: 12,
             sentence: "Open Editor?".into(),

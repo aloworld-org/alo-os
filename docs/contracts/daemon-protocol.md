@@ -141,13 +141,14 @@ A question may also say **what it wants back**, and nothing else:
 | `answered` | Means |
 |---|---|
 | absent, or `"in-words"` | An answer in words. What every `ask` meant before this field existed. |
+| `"local-words"` | Plain text only if the existing choice is an on-device runtime. Refuse paired machines and providers before requesting a key or forwarding text. The agent cannot select a destination or trigger a fallback. |
 | `"as-the-next-request"` | The agent is asking a model for its own next request, which must be a line of this protocol. |
 
 Added 2026-09-14, additively: an `ask` without the field reads exactly as it
 always did, and one in words is written without it. Any other value — a place,
-a schema, anything not one of these two — refuses the whole request.
+a schema, anything outside the table — refuses the whole request.
 
-It decides one thing. When the place the person chose is the model runtime alo
+For the two original answer types, when the place the person chose is the model runtime alo
 OS pins, a question `as-the-next-request` is put to it **held to the protocol's
 envelope** — the version and exactly one of `read`, `propose` and `ask`, with
 nothing about what is inside the door (ADR 0032) — and a question in words never
@@ -346,6 +347,41 @@ nothing**: what is waiting is what this turn has put to this person, and a field
 naming an agent, a number or a moment would be a way to ask about somebody
 else's. It is on this door because the list is the person's; an agent asking for
 it is refused in the same words as an agent trying to approve something.
+
+### Inline editor copies
+
+A private two-message exchange runs on the authenticated person's connection.
+The desktop opens a dedicated connection for the review. Both records have
+versioned operation names and use newline-delimited JSON. They are separate
+from the ordinary turn messages. The agent and pairing routes cannot request
+or confirm a copy.
+
+* `review-editor-copy-v1` carries the granted application, accessibility bus
+  owner and object path, one child name ending in `.txt`, and the verified
+  single-line draft. The desktop checks the installed editor, granted sandbox,
+  unambiguous window and writable text field before reading. The daemon pins
+  the two live grants and opens Documents without following unapproved links.
+  A `review` reply carries a fresh number. No file exists as a result of this
+  step.
+* `answer-editor-copy-v1` carries that number and an explicit `allow` boolean.
+  The desktop checks the original surface and task at the click, then checks
+  the native document identity and bytes again. The daemon consumes the offer
+  before checking the answer. A different connection, intervening request,
+  denial, timeout, lost grant or replaced directory cannot publish the copy.
+  A review lasts at most two minutes.
+
+The desktop owns the accessibility and surface checks. The daemon owns the
+immutable reviewed snapshot, permission checks, no-overwrite publication and
+independent readback. A snapshot is a copy of the reviewed text. It does not
+track edits made after confirmation. A `saved` reply means the reopened bytes
+matched. A missing acknowledgement or `unverified` result requires inspection.
+Never repeat publication automatically.
+
+The daemon synchronizes a private intent before publication and a terminal
+phase afterwards in `/var/lib/alo/editor-copies.log`. Only a random correlation
+number and phase are retained. The daemon does not replay a pending review on
+restart. The active connection occupies the desktop request slot until the
+decision or disconnect.
 
 ### `granted` — what is granted has changed, so read it again
 

@@ -100,6 +100,8 @@ pub mod changing;
 #[cfg(unix)]
 pub mod door;
 #[cfg(unix)]
+pub mod editor_copy;
+#[cfg(unix)]
 pub mod keeping_github_sign_ins;
 pub mod knocking;
 pub mod outcome;

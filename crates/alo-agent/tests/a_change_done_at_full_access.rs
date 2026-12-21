@@ -751,6 +751,20 @@ fn discover_an_unlisted_editor_and_verify_its_draft() {
         assert!(result.success());
         return;
     }
+    for wrong in [
+        "The team's performance was impressive, with a 10-point lead.",
+        "Join the review on Thursday.",
+    ] {
+        let mut door = answering(vec![Ok(editor("")), the_model_said(wrong)]);
+        assert!(matches!(
+            drafting(&mut door, vec![]),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert!(matches!(
+            door.asked.as_slice(),
+            [FromAnAgent::Read { .. }, FromAnAgent::Ask { .. }]
+        ));
+    }
     a_draft_is_data_and_the_whole_document_must_match_after_approval();
     no_draft_in_an_existing_or_ambiguous_document();
     no_typing_until_the_requested_format_can_be_met();

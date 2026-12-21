@@ -328,6 +328,7 @@ fn review_keys_never_answer_or_transfer_another_tasks_approval() {
         );
         server.the_keyboard_goes_to_the_window_field(&notes);
         server.alo_in_a_window.review = Some(crate::application_review::Review {
+            target: crate::application_review::Target::default(),
             which,
             number: 7,
             sentence: "Save Invitation.txt?".into(),

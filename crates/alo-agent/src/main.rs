@@ -91,6 +91,8 @@ const THE_ROOT: &str = "/run/alo";
 /// The socket's name, from the same contract.
 const THE_SOCKET: &str = "agentd.sock";
 
+mod editor_line;
+
 fn main() -> ExitCode {
     match run() {
         Ok(code) => code,
@@ -103,6 +105,9 @@ fn main() -> ExitCode {
 
 /// Drive one request, and say what happened.
 fn run() -> Result<ExitCode, String> {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--editor-line")) {
+        return editor_line::serve();
+    }
     let asked = what_was_asked()?;
     // **Three ways to know whose daemon to ask, in this order.**
     //

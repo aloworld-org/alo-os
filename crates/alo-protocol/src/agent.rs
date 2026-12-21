@@ -300,6 +300,12 @@ mod tests {
         )
         .unwrap();
         assert_eq!(next.answered(), Some(Answered::AsTheNextRequest));
+        let local = FromAnAgent::read(
+            r#"{"format":1,"asks":{"ask":{"question":"private","answered":"local-words"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(local.answered(), Some(Answered::LocalWords));
+        assert!(!Answered::LocalWords.is_in_words());
     }
 
     /// **An agent cannot approve its own change, and cannot say that what is

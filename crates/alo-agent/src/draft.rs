@@ -167,6 +167,11 @@ impl<'a> Draft<'a> {
                 );
             }
         }
+        if !alo_turn::draft_details::preserves_schedule(self.request, &text) {
+            return Err(
+                "The draft changed or omitted the requested schedule. Nothing was typed.".into(),
+            );
+        }
         Ok(text)
     }
 

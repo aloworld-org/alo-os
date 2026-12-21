@@ -136,6 +136,7 @@ mod answered;
 mod argument;
 mod asked;
 mod done;
+pub mod editor_copy;
 mod frame;
 mod github_sign_in;
 mod naming;

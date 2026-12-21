@@ -301,6 +301,8 @@ enum Next {
 /// rather than a rule: there is nowhere to put a second agent.
 #[derive(Debug, Default)]
 struct Held {
+    /// A snapshot scoped to the current authenticated desktop connection.
+    editor: crate::editor_access::CopyReview,
     /// The agent's connection, while a turn is under way.
     agent: Option<Line>,
     /// The person's shell, which outlives any one turn.
@@ -701,10 +703,19 @@ impl<'a> Serving<'a> {
             // (`crate::the_desktops_told_github_needs_a_sign_in`).
             let mut given_over_to_github = false;
             let told_of_github = self.told_of_github;
+            let editor = &mut held.editor;
             let answered = held.person.as_mut().map(|line| {
                 one_message(
                     line,
                     |said| {
+                        if let Some(reply) = editor.receive(
+                            said,
+                            granted.source(),
+                            self.terms.for_agent,
+                            self.terms.standing,
+                        ) {
+                            return reply.line();
+                        }
                         if matches!(
                             FromAPerson::read(said),
                             Ok(FromAPerson::WatchWhatNeedsAGitHubSignIn)
@@ -750,6 +761,7 @@ impl<'a> Serving<'a> {
                 return Err(NotServed::NothingIsWrittenDown);
             }
             if answered == Some(Message::Ended) {
+                held.editor = Default::default();
                 held.person = None;
             }
             if given_over

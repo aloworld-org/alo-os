@@ -34,6 +34,18 @@ pub fn save_copy(
     text: &str,
     still_current: impl FnOnce() -> bool,
 ) -> Result<(), CopyFailure> {
+    save_copy_readback(folder, name, text, still_current).map(drop)
+}
+
+/// Like [save_copy], returning bytes read from the newly opened destination.
+/// # Errors
+/// Returns the same stage-specific failures as [save_copy].
+pub fn save_copy_readback(
+    folder: &File,
+    name: &str,
+    text: &str,
+    still_current: impl FnOnce() -> bool,
+) -> Result<String, CopyFailure> {
     let stem = name.strip_suffix(".txt").ok_or(CopyFailure::Invalid)?;
     if !(1..=64).contains(&stem.len())
         || !stem
@@ -56,7 +68,7 @@ fn publish(
     text: &str,
     still_current: impl FnOnce() -> bool,
     write: impl FnOnce(&mut File) -> std::io::Result<()>,
-) -> Result<(), CopyFailure> {
+) -> Result<String, CopyFailure> {
     let mut pending = File::from(
         openat(
             folder,
@@ -83,7 +95,7 @@ fn publish(
 }
 
 /// Reopen through the approved folder. Reject substitutions before reading.
-fn verify(folder: &File, name: &str, created: &File, text: &str) -> std::io::Result<()> {
+fn verify(folder: &File, name: &str, created: &File, text: &str) -> std::io::Result<String> {
     folder.sync_all()?;
     let saved = File::from(openat(
         folder,
@@ -104,7 +116,7 @@ fn verify(folder: &File, name: &str, created: &File, text: &str) -> std::io::Res
     if content != text.as_bytes() {
         return Err(std::io::ErrorKind::InvalidData.into());
     }
-    Ok(())
+    String::from_utf8(content).map_err(|_| std::io::ErrorKind::InvalidData.into())
 }
 
 #[cfg(test)]
