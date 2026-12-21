@@ -27,6 +27,7 @@
 
 use alo_protocol::Standing;
 
+use crate::InventoryObservation;
 use crate::answered::Answered;
 
 /// What a person's side can ask about changes that are waiting.
@@ -42,6 +43,16 @@ pub trait Answering: std::fmt::Debug {
     ///
     /// Worth exactly one execution, which the daemon keeps and this does not.
     fn approve(&self, number: u64) -> Option<Answered>;
+
+    /// Approve once and keep an inventory check from that same reply.
+    /// Legacy implementations have no observation. A missing answer never
+    /// authorizes sending the request again.
+    fn approve_with_inventory(
+        &self,
+        number: u64,
+    ) -> Option<(Answered, Option<InventoryObservation>)> {
+        self.approve(number).map(|answer| (answer, None))
+    }
 
     /// The person said no. Nothing is carried about why, because nothing was
     /// asked.

@@ -558,3 +558,134 @@ fn a_change_that_cannot_be_undone_is_not_read_as_one_that_can() {
     daemon.join().unwrap();
     assert_eq!(answered, Some(Answered::It(Box::new(renamed()))));
 }
+
+/// One socket conversation in the opted-in format. Keep the
+/// listener available to catch a second connection, even after a lost reply.
+fn approve_with_response(
+    wire: String,
+) -> Option<(
+    alo_changing::Answered,
+    Option<alo_changing::InventoryObservation>,
+)> {
+    use alo_changing::Answering;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let folder = a_folder_of_our_own(&format!("inv-{}", NEXT.fetch_add(1, Ordering::Relaxed)));
+    let socket = folder.join("approval.sock");
+    let listener = UnixListener::bind(&socket).unwrap();
+    let door = TheDaemonsDoor::at(&socket);
+    let client = std::thread::spawn(move || door.approve_with_inventory(17));
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    listener.set_nonblocking(true).unwrap();
+    let mut stream = loop {
+        match listener.accept() {
+            Ok((stream, _)) => break stream,
+            Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock),
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "approval request missing"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(&stream).read_line(&mut line).unwrap();
+    assert_eq!(line, "{\"format\":2,\"approve_with_inventory\":17}\n");
+    stream.write_all(wire.as_bytes()).unwrap();
+    drop(stream);
+    while !client.is_finished() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "approval client stalled"
+        );
+        assert_eq!(
+            listener.accept().unwrap_err().kind(),
+            std::io::ErrorKind::WouldBlock
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(
+        listener.accept().unwrap_err().kind(),
+        std::io::ErrorKind::WouldBlock
+    );
+    client.join().unwrap()
+}
+
+#[test]
+fn approved_install_preserves_inventory_and_undo_warning() {
+    use alo_changing::{
+        Answered,
+        InventoryObservation::{Missing, Present, Unknown},
+    };
+    use alo_protocol::install_inventory::approval;
+    let installed = ToAPerson::read(r#"{"format":1,"tells":{"did-and-cannot-be-undone":{"installed":{"application":"org.example.Editor","sandboxed":true}}}}"#).unwrap();
+    let wire = approval::reply(17, installed.clone(), Some(Present)).unwrap();
+    assert_eq!(
+        approve_with_response(format!("{wire}\r\n")),
+        Some((
+            Answered::ItCannotBeUndone(Box::new(installed.done().unwrap().clone())),
+            Some(Present)
+        ))
+    );
+    let refused = ToAPerson::read(
+        r#"{"format":1,"tells":{"refused":{"text":"Could not verify","came_from":"the-source"}}}"#,
+    )
+    .unwrap();
+    for observation in [None, Some(Missing), Some(Unknown)] {
+        let wire = approval::reply(17, refused.clone(), observation).unwrap();
+        assert_eq!(
+            approve_with_response(format!("{wire}\n")),
+            Some((
+                Answered::Refused {
+                    told: "Could not verify".into()
+                },
+                observation
+            ))
+        );
+    }
+}
+
+#[test]
+fn incomplete_unrelated_or_legacy_approval_reply_never_retries() {
+    use alo_protocol::install_inventory::approval;
+    let answer = ToAPerson::did(alo_changing::Done::Renamed { now_at: None });
+    let truncated = approval::reply(17, answer.clone(), None).unwrap();
+    let other = approval::reply(18, answer.clone(), None).unwrap();
+    for wire in [
+        String::new(),
+        truncated,
+        format!("{other}\n"),
+        format!("{}\n", answer.written().unwrap()),
+    ] {
+        assert_eq!(approve_with_response(wire), None);
+    }
+}
+
+#[test]
+fn a_legacy_door_can_report_execution_but_never_invents_an_inventory_check() {
+    use alo_changing::{Answered, Answering, Done, Standing};
+    #[derive(Debug, Default)]
+    struct Legacy(Cell<u32>);
+    impl Answering for Legacy {
+        fn waiting(&self) -> Option<Vec<Standing>> {
+            None
+        }
+        fn approve(&self, number: u64) -> Option<Answered> {
+            self.0.set(self.0.get() + 1);
+            (number == 17).then(|| Answered::It(Box::new(Done::Renamed { now_at: None })))
+        }
+        fn decline(&self, _: u64) -> Option<Answered> {
+            None
+        }
+    }
+    let door = Legacy::default();
+    assert_eq!(
+        door.approve_with_inventory(17),
+        Some((Answered::It(Box::new(Done::Renamed { now_at: None })), None))
+    );
+    assert_eq!(door.approve_with_inventory(18), None);
+    assert_eq!(door.0.get(), 2);
+}
