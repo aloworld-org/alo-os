@@ -383,6 +383,16 @@ impl ATask {
         self.permissions.lapsed();
     }
 
+    /// Next ordinal for a strictly sequenced asking socket. Each accepted
+    /// automatic step contributes once, including those before an approval.
+    #[must_use]
+    pub fn automatic_steps_for(&self, request: u64) -> usize {
+        self.history
+            .iter()
+            .filter(|entry| matches!(entry, Record::Automatic(r, ..) if *r == request))
+            .count()
+    }
+
     /// Record only machine-sourced reports. Request numbers must be unique
     /// within this task. Repeated deliveries of the same step have no effect.
     pub fn automatic_action(

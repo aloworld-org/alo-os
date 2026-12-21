@@ -34,7 +34,7 @@ Up to eight lines, each ending in a newline, written at once:
 | 5 | always, from a shell that knows this line | `alo-their-folders:` and where the person's home and standard folders are, or nothing after the marker where the shell knows no home |
 | 6 | always, from a shell that knows this line | `alo-full-access:` and `yes` when the person chose full access, or nothing after the marker at every other level |
 | 7 | always, from a shell that knows this line | `alo-their-applications:` and the applications installed, each by identifier and name, or nothing after the marker where the shell knows none |
-| 8 | always, from a shell that knows this line | `alo-answer-follows:` and `yes` when this shell tells the agent the person's answer on this socket, so the turn goes on after it (*The turn goes on after an answer*, below), or `v1` for continuation with automatic reports, or nothing after the marker |
+| 8 | always, from a shell that knows this line | `alo-answer-follows:` and `yes` when this shell tells the agent the person's answer on this socket, so the turn goes on after it (*The turn goes on after an answer*, below), or `v1` or `v2` for continuation with automatic reports, or nothing after the marker |
 
 The folders are **a hint for the model, never a capability**: every verb is
 still decided by `alo-agentd` against the grants it reads itself. So is the
@@ -311,7 +311,11 @@ Missing or malformed reports cannot establish success.
 
 **Opt-in v2 reports.** The protocol library reserves
 `alo-answer-follows:v2` and `alo-action-v2:` for an explicit opt-in.
-The shipping shell still requests v1. An agent receiving the v2 marker
+The shell requests v2 for task windows and plain continuation for the terminal.
+It discards v1 frames on a v2 connection. It uses the local socket cookie to
+count accepted steps across approval pauses. Missing identity means no evidence
+is recorded. The shell never retries a rejected request with an older marker.
+An agent receiving the v2 marker
 continues after approval and emits one v2 line per automatic action in
 place of the v1 line. Legacy daemon replies supply execution only. The agent
 does not derive an inventory observation from them. Older agents refuse

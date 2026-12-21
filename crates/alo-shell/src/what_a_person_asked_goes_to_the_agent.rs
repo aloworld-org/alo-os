@@ -93,21 +93,44 @@ pub enum WhoAsked {
 struct Reports {
     /// Local identity for deduplicating step numbers across continuations.
     request: Option<u64>,
-    /// Only complete records from the agent, separate from conversation text.
-    actions: Vec<alo_protocol::what_the_agent_says_back::ActionReport>,
+    /// Raw frames stay separate from conversation text until the task can
+    /// supply the next expected step, including prior approval pauses.
+    frames: Vec<String>,
 }
 
 impl Reports {
     /// Apply even when Stop raced the reply or a later read failed.
     fn record(self, task: &mut alo_tasks::ATask) {
+        use alo_protocol::what_the_agent_says_back::{
+            ActionOutcome, InventoryObservation, OutcomeReport,
+        };
         let Some(request) = self.request else { return };
-        for report in self.actions {
-            let outcome = match report.status {
-                alo_protocol::ExecutionStatus::Completed => alo_tasks::ActionOutcome::Completed,
-                alo_protocol::ExecutionStatus::Failed => alo_tasks::ActionOutcome::Failed,
-                alo_protocol::ExecutionStatus::Unknown => alo_tasks::ActionOutcome::Unknown,
+        let mut expected = task.automatic_steps_for(request);
+        for frame in self.frames {
+            let Some(report) = OutcomeReport::read(&frame, expected) else {
+                continue;
             };
-            task.automatic_action(request, report.step, report.sentence, outcome);
+            match report.outcome {
+                ActionOutcome::Execution(status) => {
+                    let outcome = match status {
+                        alo_protocol::ExecutionStatus::Completed => {
+                            alo_tasks::ActionOutcome::Completed
+                        }
+                        alo_protocol::ExecutionStatus::Failed => alo_tasks::ActionOutcome::Failed,
+                        alo_protocol::ExecutionStatus::Unknown => alo_tasks::ActionOutcome::Unknown,
+                    };
+                    task.automatic_action(request, expected, report.sentence, outcome);
+                }
+                ActionOutcome::InstallerCompleted(check) => {
+                    let observation = match check {
+                        InventoryObservation::Present => alo_tasks::InstallObservation::Present,
+                        InventoryObservation::Missing => alo_tasks::InstallObservation::Missing,
+                        InventoryObservation::Unknown => alo_tasks::InstallObservation::Unknown,
+                    };
+                    task.automatic_install(request, expected, report.sentence, observation);
+                }
+            }
+            expected += 1;
         }
     }
 }
@@ -310,7 +333,7 @@ impl TheAgentsDoor {
             ),
             match who {
                 WhoAsked::ATaskWindow(_) =>
-                    alo_protocol::what_the_agent_says_back::WITH_ACTION_REPORTS.to_owned(),
+                    alo_protocol::what_the_agent_says_back::WITH_OUTCOME_REPORTS.to_owned(),
                 WhoAsked::TheTerminal =>
                     alo_protocol::what_the_agent_says_back::the_answer_follows_line(),
             }
@@ -524,7 +547,7 @@ fn ask_and_wait(
 /// front of any line of its own words that would be one, so a model cannot end
 /// a reply early by writing it.
 fn what_the_agent_said(talking: UnixStream, who: WhoAsked) -> Said {
-    use alo_protocol::what_the_agent_says_back::{ActionReport, REPORT_PREFIX};
+    use alo_protocol::what_the_agent_says_back::{OUTCOME_PREFIX, REPORT_PREFIX};
     let requested = matches!(who, WhoAsked::ATaskWindow(_));
     let mut reports = Reports::default();
     let mut heard = String::new();
@@ -543,16 +566,18 @@ fn what_the_agent_said(talking: UnixStream, who: WhoAsked) -> Said {
             }
             // Inspect raw lines only. Trimming first would turn escaped model
             // text into a report. Drop incomplete envelopes even on EOF.
-            Ok(_) if requested && line.starts_with(REPORT_PREFIX) => {
-                if let Some(report) = ActionReport::read(&line) {
-                    reports.actions.push(report);
+            Ok(_) if requested && line.starts_with(OUTCOME_PREFIX) => {
+                if line.ends_with('\n') {
+                    reports.frames.push(line);
                 }
             }
+            // Never accept a legacy frame on a v2 request or expose it as prose.
+            Ok(_) if requested && line.starts_with(REPORT_PREFIX) => {}
             Ok(_) => heard.push_str(&line),
             Err(why) => break Some(why.to_string()),
         }
     };
-    if !reports.actions.is_empty() {
+    if !reports.frames.is_empty() {
         reports.request = rustix::net::sockopt::socket_cookie(&talking).ok();
     }
     if let Some(why) = fault {
