@@ -68,6 +68,7 @@
 //! people is a machine where guessing means driving one person's request
 //! against the other's grants.
 
+use alo_agent::what_the_person_sent::ReportMode;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -308,7 +309,7 @@ const A_LINE_WORTH_READING: usize = 160;
 /// `told_already` is how many changes carried out without the OK an earlier part
 /// of this turn has already told the person about, so a turn that goes on after
 /// an answer does not tell them twice.
-fn said(happened: &WhatHappened, told_already: &mut usize, reports: bool) -> ExitCode {
+fn said(happened: &WhatHappened, told_already: &mut usize, reports: ReportMode) -> ExitCode {
     // **What was carried out without the OK, said to the person first**
     // (ADR 0149) — except where a change waits, whose line must stay first
     // because `alo-ask` reads it there. Nobody asked the person about these,
@@ -420,20 +421,33 @@ fn said(happened: &WhatHappened, told_already: &mut usize, reports: bool) -> Exi
 /// One line for each change carried out without the OK on the way (ADR 0149),
 /// on the output the person's window shows, worded by the machine in their
 /// language. Never read as a change waiting, whatever the sentence holds.
-fn tell_what_was_done(happened: &WhatHappened, told_already: &mut usize, reports: bool) {
+fn tell_what_was_done(happened: &WhatHappened, told_already: &mut usize, reports: ReportMode) {
     for (step, done) in alo_agent::automatic_actions_in(happened.after())
         .enumerate()
         .skip(*told_already)
     {
-        if reports {
-            let report = alo_protocol::what_the_agent_says_back::ActionReport {
+        use alo_protocol::what_the_agent_says_back::{ActionOutcome, ActionReport, OutcomeReport};
+        let line = match reports {
+            ReportMode::Plain => None,
+            ReportMode::V1 => ActionReport {
                 step,
                 status: done.status,
                 sentence: done.sentence.clone(),
-            };
-            if let Ok(line) = report.written() {
-                println!("{line}");
             }
+            .written()
+            .ok(),
+            // Legacy replies carry execution only. Never infer inventory
+            // evidence from a successful call or its localized sentence.
+            ReportMode::V2 => OutcomeReport {
+                step,
+                outcome: ActionOutcome::Execution(done.status),
+                sentence: done.sentence.clone(),
+            }
+            .written()
+            .ok(),
+        };
+        if let Some(line) = line {
+            println!("{line}");
         }
         say(&done.sentence);
         *told_already = step + 1;
@@ -478,7 +492,7 @@ struct Asked {
     /// so the turn goes on after it (the eighth line).
     answer_follows: bool,
     /// Emit typed reports only to a caller that requested them.
-    action_reports: bool,
+    action_reports: ReportMode,
 }
 
 /// Read the arguments.
@@ -532,7 +546,7 @@ fn what_was_asked() -> Result<Asked, String> {
             window: None,
             may_stop: false,
             answer_follows: false,
-            action_reports: false,
+            action_reports: ReportMode::Plain,
         });
     }
     // **What the shell sent, from the input**: the folders, the request, and
