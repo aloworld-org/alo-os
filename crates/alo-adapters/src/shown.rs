@@ -396,4 +396,21 @@ mod tests {
         let field = Seen::of(Role::TextField, String::new(), Some("anna".to_owned()), 0);
         assert_eq!(field.contents(), &Contents::Text("anna".to_owned()));
     }
+
+    #[test]
+    fn only_a_confirmed_anonymous_blank_is_an_empty_buffer() {
+        for role in [Role::TextField, Role::Document] {
+            let blank = Seen::of(role, String::new(), Some(String::new()), 0);
+            assert_eq!(blank.contents(), &Contents::Text(String::new()));
+            assert_eq!(blank.text_to_read(), None);
+            for text in ["", "Title"] {
+                let named = Seen::of(role, "Title".into(), Some(text.into()), 0);
+                assert_eq!(named.contents(), &Contents::Nothing);
+            }
+            assert_eq!(
+                Seen::of(role, String::new(), None, 0).contents(),
+                &Contents::Nothing
+            );
+        }
+    }
 }

@@ -560,6 +560,26 @@ fn a_draft_is_data_and_the_whole_document_must_match_after_approval() {
         proposed: proposal.written().unwrap(),
         stands_for: None,
     };
+    for (app, title) in [
+        ("org.example.Other", "Untitled 1 - Quill"),
+        ("org.example.Quill", "Untitled 2 - Quill"),
+    ] {
+        let after = pending
+            .going_on_after(&ToAPerson::Did(Done::of_a_typing_without_saving(
+                app,
+                title,
+                text.chars().count(),
+                true,
+                true,
+            )))
+            .unwrap();
+        let mut resumed = answering(vec![Ok(editor(text))]);
+        assert!(matches!(
+            drafting(&mut resumed, after),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert!(resumed.asked.is_empty());
+    }
     for (confirmed, actual, success) in [
         (true, text, true),
         (true, "Friday", false),
@@ -603,20 +623,45 @@ fn no_draft_in_an_existing_or_ambiguous_document() {
 }
 
 fn no_typing_until_the_requested_format_can_be_met() {
-    for (response, expected) in [
-        ("Just one sentence.", None),
-        ("One. Two. Three.", None),
-        ("Meet Friday. Join us.", Some("Meet Friday.\nJoin us.")),
-        ("Meet Friday.\nJoin us.", Some("Meet Friday.\nJoin us.")),
-        ("\n\n", None),
-        ("Meet Friday.\n\u{1b}Join us.", None),
+    let refused = everything_this_machine_says().say(
+        &alo_capability::words::NOTHING_RAN_WOULD_NOT_START.key(),
+        &Filling::nothing(),
+    );
+    let mut denied = answering(vec![Ok(editor("")), Ok(ToAnAgent::refused(&refused))]);
+    assert!(
+        matches!(drafting(&mut denied,vec![]),WhatHappened::ItWasRefused{said,..} if said==refused.text())
+    );
+    for (count, response, expected) in [
+        (
+            "one",
+            "Meet Friday. Join us.",
+            Some("Meet Friday. Join us."),
+        ),
+        ("one", "One.\nTwo.", None),
+        ("three", "One. Two.", None),
+        ("three", "One. Two. Three.", Some("One.\nTwo.\nThree.")),
+        ("two", "One. Two.\nThree.", Some("One. Two.\nThree.")),
+        ("two", "Just one sentence.", None),
+        ("two", "One. Two. Three.", None),
+        (
+            "two",
+            "Meet Friday. Join us.",
+            Some("Meet Friday.\nJoin us."),
+        ),
+        (
+            "two",
+            "Meet Friday.\nJoin us.",
+            Some("Meet Friday.\nJoin us."),
+        ),
+        ("two", "\n\n", None),
+        ("two", "Meet Friday.\n\u{1b}Join us.", None),
     ] {
         let mut door = answering(vec![Ok(editor("")), the_model_said(response)]);
         let _ = alo_agent::driving_about(
             &alo_instructing::TheConversationSoFar::nothing(),
             alo_instructing::TheWindowOffered::of("Untitled 1 - Quill", "org.example.Quill")
                 .as_ref(),
-            "Draft a two-line invitation.",
+            &format!("Draft a {count}-line invitation."),
             &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
             &WhatItMayReach::not_said(),
             &mut door,
