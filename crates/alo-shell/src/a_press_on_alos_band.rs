@@ -1,6 +1,6 @@
 //! **A press on the band alo draws across a window it is working in**
 //! (`crate::alos_band_in_a_window`): Stop stops that work; anywhere else on
-//! the band is the band's, and reaches nothing behind it.
+//! the band opens an attached conversation without answering a permission request.
 //!
 //! # Stop stops; it does not undo
 //!
@@ -54,15 +54,17 @@ pub(crate) fn where_a_press_lands(
     if here.wears != Wears::TheBand {
         return None;
     }
-    let band = crate::alos_band_in_a_window::the_band_of(edge)?;
+    let band = crate::alos_band_in_a_window::for_state(edge, here.how)?;
     if !band.band.contains(at) {
         return None;
     }
-    Some(if band.stop.contains(at) {
-        Lands::OnStop
-    } else {
-        Lands::OnTheBand
-    })
+    Some(
+        if band.stop.contains(at) && here.how != HowAloIsHere::Result {
+            Lands::OnStop
+        } else {
+            Lands::OnTheBand
+        },
+    )
 }
 
 impl crate::Server {
@@ -98,7 +100,10 @@ impl crate::Server {
             return None;
         }
         match where_a_press_lands(&here, &edge, at)? {
-            Lands::OnTheBand => return Some(OnAlosBand::OnTheBand),
+            Lands::OnTheBand => {
+                self.inspect_application_task(here.which);
+                return Some(OnAlosBand::OnTheBand);
+            }
             Lands::OnStop => {}
         }
         if here.how == HowAloIsHere::Stopping {
