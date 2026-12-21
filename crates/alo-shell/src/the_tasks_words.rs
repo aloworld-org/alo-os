@@ -439,7 +439,7 @@ pub(crate) fn displayed_rows(task: &ATask) -> usize {
 
 /// A local inspection never enters the model's conversation or carries an approval.
 fn inspection(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, MarkedWords)> {
-    use alo_tasks::{TaskAction, WhoseBlock, words};
+    use alo_tasks::{InstallObservation, TaskAction, WhoseBlock, words};
     if !task.inspecting() {
         return Vec::new();
     }
@@ -453,7 +453,7 @@ fn inspection(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, Ma
             alo_tasks::ActionOutcome::Unknown => words::RESULT_UNKNOWN,
         })
     };
-    for action in task.action_history() {
+    for (action, inventory) in task.action_history_with_inventory() {
         let (sentence, label) = match action {
             TaskAction::Approved(text, outcome) => (
                 text,
@@ -463,10 +463,17 @@ fn inspection(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, Ma
                     result(outcome.unwrap_or(alo_tasks::ActionOutcome::Unknown))
                 ),
             ),
-            TaskAction::Automatic(text, outcome) => (
-                text,
-                format!("{} · {}", say(words::AUTOMATIC), result(outcome)),
-            ),
+            TaskAction::Automatic(text, outcome) => {
+                // An installer exit alone says nothing about availability.
+                // Keep the observation in this step's existing details row.
+                let evidence = match inventory {
+                    Some(InstallObservation::Present) => say(alo_turn::words::INSTALL_PRESENT),
+                    Some(InstallObservation::Missing) => say(alo_turn::words::INSTALL_MISSING),
+                    Some(InstallObservation::Unknown) => say(alo_turn::words::INSTALL_UNKNOWN),
+                    None => result(outcome),
+                };
+                (text, format!("{} · {evidence}", say(words::AUTOMATIC)))
+            }
             TaskAction::Declined(text) => (text, say(words::DENIED)),
         };
         rows.push(account(&format!("{label} · {sentence}")));

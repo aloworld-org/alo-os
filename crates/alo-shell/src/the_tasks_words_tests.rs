@@ -418,3 +418,46 @@ fn task_controls_details_scroll_without_entering_the_conversation() {
     assert_eq!(super::displayed_rows(&task), turns.each().len() + 2);
     assert!(super::inspection(&task, &strings).is_empty());
 }
+
+/// Only explicit inventory evidence should replace the generic execution label.
+#[test]
+fn automatic_install_checks_stay_in_their_own_local_details_rows() {
+    use alo_tasks::InstallObservation::{Missing, Present, Unknown};
+
+    let strings = words();
+    let mut task = a_task();
+    let conversation = task.conversation().clone();
+    let sentence = "Install Editor";
+    task.automatic_action(1, 0, sentence.into(), alo_tasks::ActionOutcome::Completed);
+    task.automatic_install(1, 1, sentence.into(), Missing);
+    task.automatic_install(1, 1, sentence.into(), Present);
+    task.automatic_install(1, 2, sentence.into(), Unknown);
+    task.automatic_install(1, 3, sentence.into(), Present);
+    assert!(super::inspection(&task, &strings).is_empty());
+    task.toggle_inspection();
+    let shown = TheTasksWords::said(
+        std::slice::from_ref(&task),
+        &[Some(somewhere())],
+        &strings,
+        None,
+    );
+    let windows = shown.as_displayed();
+    let rows = &windows[0].said;
+    assert_eq!(rows.len(), super::displayed_rows(&task));
+    let actual = rows
+        .iter()
+        .filter(|row| row.words.ends_with(sentence))
+        .map(|row| row.words)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        actual,
+        [
+            "Automatic · Reported successful · Install Editor",
+            "Automatic · The installer ran, but the requested app was missing from the installed apps list. · Install Editor",
+            "Automatic · The installer ran, but I could not check whether the app is installed. · Install Editor",
+            "Automatic · The installer ran and the app appeared in the installed apps list. · Install Editor",
+        ]
+    );
+    assert_eq!(task.conversation(), &conversation);
+    assert!(task.answers_given().each().is_empty());
+}
