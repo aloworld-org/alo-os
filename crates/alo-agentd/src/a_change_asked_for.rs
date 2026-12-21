@@ -81,7 +81,7 @@ pub fn a_change_asked_for(
 /// Read only the local turn result, before formatting a legacy reply. The
 /// installer yields an Installed value only after matching the exact ID.
 /// A refusal or lost record supplies no evidence that the installer exited.
-fn observation(result: Result<&Done, &NotDone>) -> Option<InventoryObservation> {
+pub(crate) fn observation(result: Result<&Done, &NotDone>) -> Option<InventoryObservation> {
     match result {
         Ok(Done::Installed { .. }) => Some(InventoryObservation::Present),
         Err(NotDone::InstallMissing) => Some(InventoryObservation::Missing),
