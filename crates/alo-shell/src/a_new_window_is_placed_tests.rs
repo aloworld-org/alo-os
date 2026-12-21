@@ -179,6 +179,10 @@ fn only_regular_windows_grow_and_client_limits_win() {
     };
     assert_eq!(offer((640, 480), (0, 0)), (1080, 720).into());
     assert_eq!(offer((351, 351), (0, 0)), (351, 351).into());
+    assert_eq!(offer((559, 400), (0, 0)), (559, 400).into());
+    assert_eq!(offer((560, 399), (0, 0)), (560, 399).into());
+    assert_eq!(offer((560, 400), (0, 0)), (1080, 720).into());
+    assert_eq!(offer((640, 480), (0, 480)), (640, 480).into());
     assert_eq!(offer((640, 480), (800, 600)), (800, 600).into());
     assert_eq!(offer((640, 480), (640, 0)), (640, 480).into());
     assert_eq!(offer((1280, 800), (0, 0)), (1280, 800).into());
