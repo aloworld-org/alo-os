@@ -11,6 +11,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
+alo-installed = { path = "../alo-installed" }
 # The two things that cross the door, and the envelope they cross in. This
 # crate composes no JSON: it writes what `FromAnAgent` serialises and reads
 # what `ToAnAgent` parses, so the dialect has one owner.

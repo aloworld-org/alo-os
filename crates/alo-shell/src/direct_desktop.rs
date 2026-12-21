@@ -1904,9 +1904,12 @@ impl LoopInput for TheDesktopLane<'_> {
         // and goes to the agent with the window it was about — read when the
         // person sent it (`crate::alo_in_a_window`).
         for asked in server.take_what_was_asked_about_a_window() {
-            if let Some(task) = self.desktop.a_task_for(&asked.request) {
-                let which = server.tasks_mut().and_now_this_one(task);
-                server.this_task_took_the_keyboard(which);
+            if let Some(which) = server.application_task(&asked.surface) {
+                // Use the ordinary follow-up path below, with the original
+                // conversation, permission boundaries and current surface.
+                server.a_reply_was_sent(which, asked.request, self.strings);
+            } else if let Some(task) = self.desktop.a_task_for(&asked.request) {
+                let which = server.tasks_mut().in_application(task);
                 server.alo_works_in(which, asked.surface);
                 self.asking.ask_about(
                     crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(which),

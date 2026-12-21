@@ -237,6 +237,27 @@ pub(crate) type TheOthersAndTheActive = (
     Option<Rectangle<i32, Logical>>,
 );
 
+/// A first-map suggestion for document-sized clients. Leave narrow tools,
+/// short dialogs and windows with fixed axes at their preferred size.
+fn opening_size(
+    wanted: Size<i32, Logical>,
+    available: Size<i32, Logical>,
+    maximum: Size<i32, Logical>,
+) -> Size<i32, Logical> {
+    if wanted.w < 560 || wanted.h < 400 || maximum.w == wanted.w || maximum.h == wanted.h {
+        return wanted;
+    }
+    let grow = |current: i32, room: i32, limit: i32| {
+        let target = room / 4 * 3;
+        current.max(if limit > 0 { target.min(limit) } else { target })
+    };
+    (
+        grow(wanted.w, available.w, maximum.w),
+        grow(wanted.h, available.h, maximum.h),
+    )
+        .into()
+}
+
 impl Server {
     /// Place every window that has an extent and has never been placed, and
     /// place again any window alo placed that has since grown over another
@@ -293,7 +314,47 @@ impl Server {
             // size it has until it does — an application may refuse, and one
             // that settles is placed again by the growth rule
             // (`crate::the_room_alo_places_a_window_in`).
-            let _asked = self.ask_it_to_fit(&surface, wanted, frame.room, frame.strip);
+            let fitted = self.ask_it_to_fit(&surface, wanted, frame.room, frame.strip);
+            let lane = crate::window_menu_paint::scaled(
+                crate::window_menu::THE_PANEL_IS_WIDE + crate::window_menu::BELOW_THE_BAND,
+                self.the_display_scale_edges_are_measured_at(),
+            );
+            let mut opening = wanted;
+            // Do not turn overview zoom into a request for a huge buffer.
+            if fitted.is_none()
+                && crate::scene::drawn_at(self.the_camera_after_the_glide()) == 1.0
+                && !self.surfaces.has_window_mode(&surface)
+                && self
+                    .surfaces
+                    .mapped_toplevel(&surface)
+                    .is_some_and(|top| top.parent().is_none())
+            {
+                let maximum = smithay::wayland::compositor::with_states(&surface, |states| {
+                    let mut state = states
+                        .cached_state
+                        .get::<smithay::wayland::shell::xdg::SurfaceCachedState>();
+                    state.current().max_size
+                });
+                let mut preferred = opening_size(wanted, frame.room.size, maximum);
+                // Keep a full-size controller alongside a regular app when
+                // doing so still gives the app at least 70% of the room.
+                let beside = frame
+                    .room
+                    .size
+                    .w
+                    .saturating_sub(lane)
+                    .saturating_sub(2 * crate::where_a_window_opens::A_SMALL_GAP);
+                if beside >= frame.room.size.w / 10 * 7 {
+                    preferred.w = preferred.w.min(beside.max(wanted.w));
+                }
+                if preferred != wanted
+                    && self
+                        .request_window_size(&surface, (preferred.w, preferred.h))
+                        .is_ok()
+                {
+                    opening = preferred;
+                }
+            }
             // **Rule 5 as a choice** (amended 2026-11-07): the person's own
             // opening, with no room in view, glides to the nearest empty space
             // where they kept the default. Asked whatever the choice, because a
@@ -303,7 +364,25 @@ impl Server {
             // asked, because each spends its own record of the window.
             let alos = self.alo_opened_this_one(&surface, frame.now);
             let theirs = the_persons || alos;
-            let point = self.where_this_window_goes(&surface, wanted, theirs, &frame);
+            let mut point = self.where_this_window_goes(&surface, opening, theirs, &frame);
+            // On an empty canvas leave a lane for the controller when it fits.
+            // Never displace an existing window to make room.
+            if opening != wanted
+                && self
+                    .the_windows_a_new_one_opens_among(&surface)
+                    .0
+                    .is_empty()
+            {
+                let spare = frame.room.size.w - opening.w - lane;
+                if spare >= 2 * crate::where_a_window_opens::A_SMALL_GAP {
+                    let inset = if reading == alo_strings::Direction::RightToLeft {
+                        lane
+                    } else {
+                        0
+                    };
+                    point.x = frame.room.loc.x.saturating_add(inset + spare / 2);
+                }
+            }
             if crate::place_unless_already_placed(&surface, point) {
                 crate::a_window_that_grows_is_placed_again::alo_placed_it(&surface, wanted, theirs);
                 placed += 1;

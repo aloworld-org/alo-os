@@ -99,6 +99,8 @@ pub struct TheTasks {
 enum ItsWindow {
     /// Asked for, and not yet placed.
     NowhereYet,
+    /// The app header owns this live task until the person opens details.
+    InApplication,
     /// **On the canvas, here, on this Place** — since ADR 0145. The rectangle
     /// is in the plane's units, which are the display's pixels at 100 % with
     /// the canvas unmoved; `crate::task_windows_on_the_plane` puts it on a
@@ -124,7 +126,7 @@ impl ItsWindow {
     const fn on_the_screen(self) -> Option<Rectangle<i32, Physical>> {
         match self {
             Self::At(at, _) => Some(at),
-            Self::NowhereYet | Self::PutAside(..) | Self::Closed => None,
+            Self::InApplication | Self::NowhereYet | Self::PutAside(..) | Self::Closed => None,
         }
     }
 
@@ -157,6 +159,29 @@ impl TheTasks {
         self.placed.push(ItsWindow::NowhereYet);
         debug_assert_eq!(self.open.len(), self.placed.len());
         WhichTask(self.open.len() - 1)
+    }
+
+    /// Register the task without scheduling a workspace window.
+    pub(crate) fn in_application(&mut self, task: ATask) -> WhichTask {
+        let which = self.and_now_this_one(task);
+        if let Some(slot) = self.placed.last_mut() {
+            *slot = ItsWindow::InApplication;
+        }
+        which
+    }
+
+    /// The conversation is live, with no keyboard or canvas slot of its own.
+    pub(crate) fn is_in_application(&self, which: WhichTask) -> bool {
+        matches!(self.placed.get(which.at()), Some(ItsWindow::InApplication))
+    }
+
+    /// Reuse normal placement for the existing conversation, exactly once.
+    pub(crate) fn reveal_application_task(&mut self, which: WhichTask) -> bool {
+        let Some(slot @ ItsWindow::InApplication) = self.placed.get_mut(which.at()) else {
+            return false;
+        };
+        *slot = ItsWindow::NowhereYet;
+        true
     }
 
     /// Where each task's window is, in the order the tasks opened, and

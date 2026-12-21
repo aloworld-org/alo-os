@@ -121,6 +121,17 @@ impl Server {
         let Some(surface) = self.whose_window_field_has_the_keyboard() else {
             return WhatTheFieldDid::Nothing;
         };
+        if let Some(review) = self.alo_in_a_window.review.take() {
+            match key {
+                AFieldKey::Escape => self.the_panel_closes_and_the_band_lets_go(&surface),
+                AFieldKey::Send => {
+                    self.the_panel_closes_and_the_band_lets_go(&surface);
+                    self.inspect_application_task(review.which);
+                }
+                _ => self.alo_in_a_window.review = Some(review),
+            }
+            return WhatTheFieldDid::Nothing;
+        }
         let did = self
             .alo_in_a_window
             .the_field_to_type_in(&surface)
@@ -140,11 +151,16 @@ impl Server {
             WhatTheFieldDid::CloseThePanel => {
                 self.the_menu_was_dismissed_on(&surface, ByWhat::TheKeyboard);
             }
-            WhatTheFieldDid::Leave(AFieldKey::Up) => {
-                let _ = self.a_key_on_a_band(AnEdgeKey::Previous);
-            }
-            WhatTheFieldDid::Leave(_) => {
-                let _ = self.a_key_on_a_band(AnEdgeKey::Next);
+            WhatTheFieldDid::Leave(direction) => {
+                let rows = self
+                    .the_open_panel(&surface)
+                    .map(|(_, panel)| panel.rows.len());
+                if let Some(key) = leave_target(rows, *direction) {
+                    let _ = self.a_key_on_a_band(key);
+                } else {
+                    self.the_menu_was_dismissed_on(&surface, ByWhat::TheKeyboard);
+                    self.the_menu_was_opened_on(&surface, ByWhat::TheKeyboard);
+                }
             }
             WhatTheFieldDid::Nothing | WhatTheFieldDid::ItChanged => {}
         }
@@ -165,6 +181,15 @@ pub(crate) fn a_key_reaches_the_window_field(
         }
         Ok(None) | Err(InputError::InvalidKey) => Ok(()),
         Err(error) => Err(error),
+    }
+}
+
+/// Only a standalone composer needs to reopen the layout menu on exit.
+fn leave_target(rows: Option<usize>, direction: AFieldKey) -> Option<AnEdgeKey> {
+    match (rows, direction) {
+        (Some(1), _) => None,
+        (_, AFieldKey::Up) => Some(AnEdgeKey::Previous),
+        _ => Some(AnEdgeKey::Next),
     }
 }
 

@@ -383,6 +383,16 @@ impl ATask {
         self.permissions.lapsed();
     }
 
+    /// Number of accepted automatic steps for a socket, across approval pauses.
+    /// Only sequential report readers can use this as the next expected ordinal.
+    #[must_use]
+    pub fn automatic_steps_for(&self, request: u64) -> usize {
+        self.history
+            .iter()
+            .filter(|record| matches!(record, Record::Automatic(r, ..) if *r == request))
+            .count()
+    }
+
     /// Record only machine-sourced reports. Request numbers must be unique
     /// within this task. Repeated deliveries of the same step have no effect.
     pub fn automatic_action(

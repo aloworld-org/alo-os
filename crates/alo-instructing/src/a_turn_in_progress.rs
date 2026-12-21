@@ -86,6 +86,12 @@ impl AStep {
         }
     }
 
+    /// Compare a reconstructed request without exposing the original private text.
+    #[must_use]
+    pub fn matches_request(&self, request: &str) -> bool {
+        self.asked == request
+    }
+
     /// **What the daemon answered, for whoever is reading a log.**
     ///
     /// A turn that ends in `ItRanOutOfRounds` printed one sentence about eight
@@ -468,5 +474,13 @@ mod tests {
         let first = shown.find("asked-first").unwrap();
         let second = shown.find("asked-second").unwrap();
         assert!(first < second, "the steps are shown newest first");
+    }
+
+    #[test]
+    fn resuming_requires_the_exact_request_including_the_target() {
+        let step = AStep::of("  insert into A\n", "ok");
+        assert!(step.matches_request("insert into A"));
+        assert!(!step.matches_request("insert into B"));
+        assert!(!step.matches_request("insert"));
     }
 }

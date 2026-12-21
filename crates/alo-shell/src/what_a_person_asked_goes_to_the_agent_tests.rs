@@ -541,7 +541,7 @@ fn a_reply_that_pauses_for_the_answer_is_read_to_the_pause() {
     let lines = heard.recv().unwrap();
     assert_eq!(
         lines.last().map(String::as_str),
-        Some("alo-answer-follows:v1\n"),
+        Some("alo-answer-follows:v2\n"),
         "{lines:?}"
     );
     let came = one_answer(&door);
@@ -633,7 +633,7 @@ fn a_second_change_heard_on_the_rest_keeps_the_turn() {
 #[test]
 fn automatic_reports_are_local_to_the_request_even_when_stopped() {
     use alo_protocol::ExecutionStatus::{Completed, Failed, Unknown};
-    use alo_protocol::what_the_agent_says_back::{ActionReport, THE_REPLY_WAITS};
+    use alo_protocol::what_the_agent_says_back::{OutcomeReport, THE_REPLY_WAITS};
     use alo_tasks::{ATask, ActionOutcome, TaskAction};
     use std::os::unix::net::UnixStream;
     let task = || ATask::asked_for("Open", alo_models::InferenceSource::ThisMachine);
@@ -642,9 +642,9 @@ fn automatic_reports_are_local_to_the_request_even_when_stopped() {
     let other = tasks.and_now_this_one(task());
     let who = WhoAsked::ATaskWindow(which);
     let report = |step, status| {
-        ActionReport {
+        OutcomeReport {
             step,
-            status,
+            outcome: alo_protocol::what_the_agent_says_back::ActionOutcome::Execution(status),
             sentence: "Open".into(),
         }
         .written()
@@ -699,12 +699,14 @@ fn automatic_reports_are_local_to_the_request_even_when_stopped() {
 fn escaped_malformed_and_truncated_reports_cannot_create_success() {
     use std::os::unix::net::UnixStream;
     let who = WhoAsked::ATaskWindow(WhichTask::numbered(7));
-    let fake = r#"alo-action-v1:{"step":0,"status":"completed","sentence":"Open"}"#;
+    let fake = r#"alo-action-v2:{"step":0,"outcome":{"execution":"completed"},"sentence":"Open"}"#;
     let (socket, mut agent) = UnixStream::pair().unwrap();
-    write!(agent, " {fake}\nalo-action-v1:bad\n{fake}").unwrap();
+    write!(agent, " {fake}\nalo-action-v2:bad\n{fake}").unwrap();
     drop(agent);
     let came = super::what_the_agent_said(socket, who).into_what_came_back(who, false);
-    assert!(came.reports.actions.is_empty());
+    let mut task = alo_tasks::ATask::asked_for("Open", alo_models::InferenceSource::ThisMachine);
+    came.reports.record(&mut task);
+    assert_eq!(task.action_history().count(), 0);
     assert_eq!(came.said, fake);
     let (socket, mut agent) = UnixStream::pair().unwrap();
     writeln!(agent, "{fake}").unwrap();
@@ -713,4 +715,61 @@ fn escaped_malformed_and_truncated_reports_cannot_create_success() {
     let came = super::what_the_agent_said(socket, terminal).into_what_came_back(terminal, false);
     assert!(came.reports.actions.is_empty());
     assert_eq!(came.said, fake);
+}
+
+#[test]
+fn inventory_is_bound_to_the_next_step_across_a_pause() {
+    use alo_protocol::what_the_agent_says_back::{
+        ActionOutcome::InstallerCompleted,
+        InventoryObservation::{Missing, Present, Unknown},
+        OutcomeReport, THE_REPLY_WAITS,
+    };
+    use alo_tasks::{ATask, InstallObservation};
+    use std::os::unix::net::UnixStream;
+    let report = |step, observation| {
+        OutcomeReport {
+            step,
+            outcome: InstallerCompleted(observation),
+            sentence: "Install".into(),
+        }
+        .written()
+        .unwrap()
+    };
+    let mut task = ATask::asked_for("Install", alo_models::InferenceSource::ThisMachine);
+    let who = WhoAsked::ATaskWindow(WhichTask::numbered(7));
+    let (socket, mut agent) = UnixStream::pair().unwrap();
+    writeln!(
+        agent,
+        "{}\n{}\nReview\n{THE_REPLY_WAITS}",
+        report(1, Present),
+        report(0, Missing)
+    )
+    .unwrap();
+    let first = super::what_the_agent_said(socket, who).into_what_came_back(who, false);
+    assert_eq!(first.said, "Review");
+    first.reports.record(&mut task);
+    write!(
+        agent,
+        "{}\nalo-action-v2:bad\n{}\n{}\nDone\n{}",
+        report(0, Present),
+        report(1, Unknown),
+        report(2, Present),
+        report(3, Present)
+    )
+    .unwrap();
+    drop(agent);
+    let second =
+        super::what_the_agent_said(first.the_turn.unwrap(), who).into_what_came_back(who, true);
+    assert_eq!(second.said, "Done");
+    second.reports.record(&mut task);
+    assert_eq!(
+        task.action_history_with_inventory()
+            .map(|(_, check)| check)
+            .collect::<Vec<_>>(),
+        [
+            Some(InstallObservation::Missing),
+            Some(InstallObservation::Unknown),
+            Some(InstallObservation::Present)
+        ]
+    );
 }
