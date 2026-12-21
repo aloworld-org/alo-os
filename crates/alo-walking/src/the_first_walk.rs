@@ -362,6 +362,9 @@ mod tests;
 /// Only for the disposable branch walk. No provider credentials.
 #[must_use]
 pub fn installation_recording() -> Walk {
+    use crate::asking_for_an_application_at_each_ask::{DOWN_TO_RUNNING_CODE, TYPING_NOTHING};
+    use crate::writing_in_vscodium_at_each_ask::ASK_EACH_TIME;
+    use alo_acting::said_on_the_log::{A_CARD_IS_UP, APPLICATION_PROPOSAL, application_proposal};
     let look = Settling::UNDER_KVM;
     let terminal = Chord::holding(&["ctrl", "alt"], "t");
     let ret = Chord::key("ret");
@@ -376,14 +379,25 @@ pub fn installation_recording() -> Walk {
         .type_text(" apps=$(flatpak list --app --columns=application) && ! grep -Fxq org.kde.kate <<< \"$apps\" && echo 'Kate is absent' && systemd-cat -t inventory-ready echo kate-absent")
         .mark().press(ret.clone())
         .expect_line_saying("Kate starts absent","inventory-ready","kate-absent",Since::Mark,secs(60))
-        .look("before-install",look);
+        .look("before-install",look)
+        .press(Chord::with("meta_l","i")).look("settings-for-limited-access",look)
+        .press(Chord::key("home"))
+        .press_times(&Chord::key("down"),DOWN_TO_RUNNING_CODE)
+        .press(Chord::key("tab"))
+        .press_times(&Chord::key("down"),ASK_EACH_TIME)
+        .press(ret.clone()).look("ask-each-time",look)
+        .press(Chord::key("esc")).wait(secs(2));
     then_a_provider_that_needs_no_key(walk)
         .press(Chord::key("esc")).wait(secs(2))
         .look_as_it_settles("install-ready",look).wait(secs(2))
         .press(Chord::with("meta_l","a"))
         .type_text("Install org.kde.kate from Flathub.")
         .look("install-request",look).wait(secs(2)).mark().press(ret.clone())
-        .wait(secs(100))
+        .expect_line_saying("Exact Kate proposal",APPLICATION_PROPOSAL,&application_proposal("install_application","org.kde.kate"),Since::Mark,secs(180))
+        .expect_line_saying("Approval card visible",A_CARD_IS_UP,TYPING_NOTHING,Since::Mark,secs(45))
+        .look_as_it_settles("install-card",look).wait(secs(5))
+        .press(Chord::key("tab")).wait(secs(2)).look("allow-once",look)
+        .mark().press(ret.clone()).wait(secs(100))
         .wait(secs(1)).look_as_it_settles("after-install",look)
         .press(Chord::key("f7")).wait(secs(4)).look_as_it_settles("task-history",look)
         .wait(secs(6)).press(terminal).wait(secs(2))
