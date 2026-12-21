@@ -693,3 +693,17 @@ fn explicit_install_requires_matching_model_output_before_dispatch() {
         assert_eq!(turn.daemon.read_line(&mut String::new()).unwrap(), 0);
     }
 }
+
+#[test]
+fn editor_worker_consumes_a_complete_frame_and_stops_at_eof() {
+    let (mut shell, input) = UnixStream::pair().unwrap();
+    shell.write_all(b"shorter\tWe will meet Friday.\n").unwrap();
+    shell.shutdown(std::net::Shutdown::Write).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_alo-agent"))
+        .arg("--editor-line")
+        .stdin(Stdio::from(OwnedFd::from(input)))
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert_eq!(result.stdout, b"We'll meet Friday.\n");
+}

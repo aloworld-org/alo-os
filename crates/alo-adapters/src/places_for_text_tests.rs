@@ -108,8 +108,11 @@ fn a_multi_line_text_and_a_document_are_not_one_line() {
 
 /// A window holding one field and, beside it, a list of `rows` empty rows the
 /// search meets first.
-struct ALongList {
-    rows: usize,
+enum ALongList {
+    Rows(usize),
+    Missing,
+    Partial,
+    Cyclic,
 }
 
 /// The application the long list is in.
@@ -144,13 +147,19 @@ impl crate::AccessibilityTree for ALongList {
             "/root" => facts(75, showing, vec![node("/window")]),
             "/window" => facts(23, showing, vec![node("/field"), node("/list")]),
             "/field" => facts(61, showing | (1 << super::EDITABLE), Vec::new()),
-            "/list" => facts(
-                20,
-                showing,
-                (0..self.rows)
-                    .map(|row| node(&format!("/row/{row}")))
-                    .collect(),
-            ),
+            "/list" => match self {
+                Self::Missing => return Err(crate::TreeFault::Vanished),
+                Self::Partial => crate::Facts {
+                    unlisted_children: true,
+                    ..facts(20, showing, Vec::new())
+                },
+                Self::Cyclic => facts(20, showing, vec![node("/list")]),
+                Self::Rows(rows) => facts(
+                    20,
+                    showing,
+                    (0..*rows).map(|row| node(&format!("/row/{row}"))).collect(),
+                ),
+            },
             _ => facts(20, 0, Vec::new()),
         })
     }
@@ -180,10 +189,35 @@ impl crate::AccessibilityTree for ALongList {
 fn the_search_for_a_field_stops_at_most_asked_exactly() {
     let most = crate::walking::MOST_ASKED;
     let found = |rows| {
-        super::the_places_for_text(&ALongList { rows }, LISTED)
+        super::the_places_for_text(&ALongList::Rows(rows), LISTED)
             .unwrap()
             .len()
     };
     assert_eq!(found(most - 4), 1, "the field at the bound was not found");
     assert_eq!(found(most - 3), 0, "the search went past its bound");
+}
+
+#[test]
+fn replacing_requires_one_complete_owner_tree() {
+    use crate::{AccessibilityTree, TreeFault};
+    let tree = ALongList::Rows(1);
+    let places = super::document_places(&tree, LISTED, ":1.7");
+    assert!(matches!(places, Ok(found) if found.len() == 1));
+    assert!(matches!(
+        super::document_places(&tree, LISTED, ":1.8"),
+        Err(TreeFault::Vanished)
+    ));
+    assert_eq!(
+        tree.replace_document(&node("/field"), "hello"),
+        Err(TreeFault::NotThere)
+    );
+    for incomplete in [ALongList::Missing, ALongList::Partial, ALongList::Cyclic] {
+        assert!(matches!(
+            super::document_places(&incomplete, LISTED, ":1.7"),
+            Err(TreeFault::Vanished)
+        ));
+        assert!(
+            matches!(super::the_places_for_text(&incomplete, LISTED), Ok(found) if found.len() == 1)
+        );
+    }
 }

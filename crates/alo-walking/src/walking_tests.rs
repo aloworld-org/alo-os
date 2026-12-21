@@ -958,6 +958,47 @@ fn a_band_is_found_and_its_control_pressed_where_they_are_drawn() {
     assert_eq!(machine.buttons, vec![true, false]);
 }
 
+#[test]
+fn reopening_waits_for_the_new_application_band() {
+    use alo_acting::said_of_a_band::{self as band, TheKind};
+    let (at, _) = the_terminals_band();
+    let kind = TheKind::Application;
+    let id = "org.kde.dolphin";
+    let mut machine = a_screen_saying_at_once(&[
+        band::a_band_is_drawn(kind, id, at),
+        band::a_band_is_no_longer_drawn(kind, id),
+    ])
+    .saying(
+        Duration::from_secs(6),
+        &band::a_band_is_drawn(kind, id, band::OnTheScreen { x: 200, ..at }),
+    );
+    let walked = Walk::named("w").point_at_the_band(kind, id, Duration::from_secs(10));
+    let report = walk(&mut machine, &walked, &nothing_set, QUICK);
+    assert_eq!(machine.pointed, vec![(520, 73)], "{}", report.as_text());
+}
+
+/// A closed application that never reopens must retain the removal
+/// evidence at timeout. Silence and disappearance have different causes.
+#[test]
+fn a_closed_application_reports_the_removal_at_timeout() {
+    use alo_acting::said_of_a_band::{self as band, TheKind};
+    let kind = TheKind::Application;
+    let id = "org.kde.dolphin";
+    let removed = band::a_band_is_no_longer_drawn(kind, id);
+    let mut machine = a_screen_saying_at_once(&[
+        band::a_band_is_drawn(kind, id, the_terminals_band().0),
+        removed.clone(),
+    ]);
+    let walked = Walk::named("w").point_at_the_band(kind, id, Duration::from_secs(10));
+    let report = walk(&mut machine, &walked, &nothing_set, QUICK);
+    let text = report.as_text();
+    assert!(
+        text.contains(&format!("no longer drawn: {removed}")),
+        "{text}"
+    );
+    assert!(machine.pointed.is_empty());
+}
+
 /// **A band nothing says is drawn fails**, and so does one said and then no
 /// longer drawn, and one drawn off the screen: three ways the band is not on
 /// the screen at all, which is what Text Editor's was.

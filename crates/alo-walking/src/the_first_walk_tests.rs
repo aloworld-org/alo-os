@@ -315,6 +315,12 @@ fn a_provider_that_needs_no_key_is_added_before_the_gate() {
     }) else {
         panic!("the walk does not check that a keyless provider was saved");
     };
+    let Some(ask) = steps.iter().position(
+        |step| matches!(step, Step::Press(chord) if *chord == crate::Chord::with("meta_l", "a")),
+    ) else {
+        panic!("missing task shortcut");
+    };
+    assert!(check < ask, "a task needs a configured source");
     let gate = steps
         .iter()
         .position(|step| *step == Step::OnlyWith(THE_PROVIDER_KEY))

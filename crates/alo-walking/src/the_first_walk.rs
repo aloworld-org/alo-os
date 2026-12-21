@@ -170,14 +170,12 @@ pub fn the_first_walk() -> Walk {
     // **Every window's band and controls, first among the sections** — a
     // section for each kind, so one band failing does not hide the others,
     // and before the long ones, so none can leave them not reached (the
-    // coordinator, 2026-11-21). They need no provider.
+    // coordinator, 2026-11-21). Only the task needs a configured answer source.
     let walk = crate::every_windows_band::every_windows_band(walk);
     // **The providers, a section of their own**, which every section alo is
     // asked in needs: a section runs to the next, so without one of their own
     // they would be inside the bands' and stopped by a band that failed.
-    let walk = walk.section(THE_PROVIDERS, &[], |walk| {
-        then_the_provider(then_a_provider_that_needs_no_key(walk))
-    });
+    let walk = walk.section(THE_PROVIDERS, &[], then_the_provider);
     then_alo_is_asked(walk)
 }
 
@@ -246,10 +244,10 @@ const FIELDS_AT_MOST: usize = 8;
 ///
 /// **On every walk**, before the gate that needs a real provider's key,
 /// because it needs none. Nothing answers at that address on a walk's
-/// machine, and nothing here asks it anything: what is walked is that the
-/// form saves it. **It is added before the provider with a key**, so that one
+/// machine. The task controls need a configured source even when it cannot
+/// answer the walk’s greeting. **It is added before the provider with a key**, so that one
 /// is what answers the sections after it.
-fn then_a_provider_that_needs_no_key(walk: Walk) -> Walk {
+pub(super) fn then_a_provider_that_needs_no_key(walk: Walk) -> Walk {
     let look = Settling::UNDER_KVM;
     let (tab, down) = (Chord::key("tab"), Chord::key("down"));
     walk.press(Chord::key("esc"))
