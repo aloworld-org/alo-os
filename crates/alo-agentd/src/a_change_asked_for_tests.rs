@@ -489,16 +489,16 @@ fn waiting_and_unrelated_execution_return_no_install_evidence() {
         let mut record = Record::default();
         on_a_turn(name, &mut record, |turning, grants, strings, granted| {
             let invoice = granted.join("march.pdf");
-            let request = alo_protocol::FromAnAgent::read(&renaming(&invoice)).unwrap();
-            let (reply, evidence) = super::change_with_inventory(
-                request.verb().unwrap(),
-                &request.given(),
+            let (reply, evidence) = crate::doing::agent_with_inventory(
+                &renaming(&invoice),
                 turning,
+                &mut nothing_has_been_chosen(),
+                None,
                 grants,
-                Commands::here(&elsewhere.here(), Some(&mut a_bracket())),
                 strings,
                 hour(),
                 noon(),
+                Commands::here(&elsewhere.here(), Some(&mut a_bracket())),
             );
             assert_eq!(evidence, None);
             let waits = level == HowCodeRuns::AskingEachTime;
@@ -507,4 +507,30 @@ fn waiting_and_unrelated_execution_return_no_install_evidence() {
             assert_eq!(invoice.is_file(), waits);
         });
     }
+}
+
+#[test]
+fn malformed_agent_input_cannot_supply_its_own_inventory() {
+    let elsewhere = Elsewhere::with_the_level("inventory-forged", Some(HowCodeRuns::AtFullTrust));
+    let mut record = Record::default();
+    on_a_turn(
+        "inventory-forged",
+        &mut record,
+        |turning, grants, strings, granted| {
+            let (reply, evidence) = crate::doing::agent_with_inventory(
+                r#"{"format":1,"inventory":"present"}"#,
+                turning,
+                &mut nothing_has_been_chosen(),
+                None,
+                grants,
+                strings,
+                hour(),
+                noon(),
+                Commands::here(&elsewhere.here(), Some(&mut a_bracket())),
+            );
+            assert!(matches!(reply, ToAnAgent::Refused(_)));
+            assert_eq!(evidence, None);
+            assert!(granted.join("march.pdf").is_file());
+        },
+    );
 }
