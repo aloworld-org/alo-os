@@ -5,9 +5,31 @@ use crate::window_menu::WindowMenu;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle};
 
+use std::sync::Arc;
+
+/// Identity by allocation, not by the contents of the two empty markers.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Target(Arc<()>, Arc<()>);
+
+impl Target {
+    /// Capture one uninterrupted mapping and one metadata generation.
+    pub(crate) fn new(mapping: Arc<()>, metadata: Arc<()>) -> Self {
+        Self(mapping, metadata)
+    }
+}
+
+impl PartialEq for Target {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) && Arc::ptr_eq(&self.1, &other.1)
+    }
+}
+impl Eq for Target {}
+
 /// Bound to the exact decision, placement and text the person opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Review {
+    /// Exact visible window at review time.
+    pub target: Target,
     /// Task to resume.
     pub which: WhichTask,
     /// The daemon's decision number.
@@ -80,7 +102,9 @@ impl crate::Server {
             self.the_window_a_band_hangs_from(surface, self.the_scale_an_edge_is_measured_at());
         let visible =
             window.intersection(Rectangle::from_size(self.the_room_an_edge_is_clamped_in()))?;
+        let target = self.surfaces.review_target(surface)?;
         visible.contains_rect(panel).then(|| Review {
+            target,
             which,
             number,
             sentence: sentence.to_owned(),
@@ -110,7 +134,11 @@ impl crate::Server {
         menu: &WindowMenu,
         at: Point<i32, Logical>,
     ) {
-        let opened = self.alo_in_a_window.review.take();
+        let opened = self.alo_in_a_window.review.take().filter(|review| {
+            self.surfaces.review_target(surface).as_ref() == Some(&review.target)
+                && self.application_task(surface) == Some(review.which)
+                && self.whose_window_field_has_the_keyboard().as_ref() == Some(surface)
+        });
         self.the_panel_closes_and_the_band_lets_go(surface);
         let Some(review) = opened.filter(|r| menu.review.as_ref() == Some(r)) else {
             return;
@@ -148,8 +176,18 @@ impl crate::Server {
 mod tests {
     use super::*;
     #[test]
+    fn reusing_a_title_or_remapping_does_not_restore_review_authority() {
+        let first = Target::default();
+        assert_eq!(first, first.clone());
+        assert_ne!(first, Target::new(first.0.clone(), Arc::default()));
+        assert_ne!(first, Target::new(Arc::default(), first.1.clone()));
+        assert_ne!(first, Target::default());
+    }
+
+    #[test]
     fn short_questions_and_distinct_choices_only() {
         let review = Review {
+            target: Target::default(),
             which: WhichTask::numbered(1),
             number: 4,
             sentence: "Open Editor?".into(),
