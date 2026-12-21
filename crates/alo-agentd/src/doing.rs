@@ -43,6 +43,7 @@ use alo_answering::Answering;
 use alo_asking::Answer;
 use alo_capability::{AnswerError, Grants, ProposalId};
 use alo_models::{NotAllowed, RuntimeError};
+use alo_protocol::what_the_agent_says_back::InventoryObservation;
 use alo_protocol::{Answered, FromAnAgent, ToAnAgent};
 use alo_strings::{Filling, Said, Strings};
 use alo_turn::{Answers, NoAnswer, NoBoundary, NotDone, Places, Turning};
@@ -85,6 +86,30 @@ pub fn what_an_agent_said(
     now: SystemTime,
     commands: Commands<'_>,
 ) -> ToAnAgent {
+    agent_with_inventory(
+        line, turning, questions, corridor, grants, strings, standing, now, commands,
+    )
+    .0
+}
+
+/// Answer one request and retain only the observation made by that request.
+/// The legacy entry point above still returns the original reply alone.
+/// No result is cached or inferred from the text of a reply.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "same inputs as what_an_agent_said"
+)]
+pub fn agent_with_inventory(
+    line: &str,
+    turning: &mut Turning<'_, '_>,
+    questions: &mut Questions,
+    corridor: Option<&Corridor<'_>>,
+    grants: &Grants,
+    strings: &Strings,
+    standing: Duration,
+    now: SystemTime,
+    commands: Commands<'_>,
+) -> (ToAnAgent, Option<InventoryObservation>) {
     match FromAnAgent::read(line) {
         Ok(asked) => carried_out(
             &asked, turning, questions, corridor, grants, strings, standing, now, commands,
@@ -96,8 +121,11 @@ pub fn what_an_agent_said(
         // `crate::rereading` decides it, words it and keeps it, so that the one
         // place that says whether the grants are read again is also the one
         // place that says when they are not.
-        Err(why) => rereading::an_agent_knocked(line, turning, strings, now)
-            .unwrap_or_else(|| ToAnAgent::refused(&why.said(strings))),
+        Err(why) => (
+            rereading::an_agent_knocked(line, turning, strings, now)
+                .unwrap_or_else(|| ToAnAgent::refused(&why.said(strings))),
+            None,
+        ),
     }
 }
 
@@ -116,8 +144,8 @@ fn carried_out(
     standing: Duration,
     now: SystemTime,
     commands: Commands<'_>,
-) -> ToAnAgent {
-    match asked {
+) -> (ToAnAgent, Option<InventoryObservation>) {
+    let reply = match asked {
         // **The grants as the person's level is now** (ADR 0149): at full
         // access a copy that reaches everything their account can, made for
         // this one request and never kept.
@@ -132,16 +160,18 @@ fn carried_out(
         // **A change, as the person's level is now** (ADR 0149): carried out at
         // once at full access, and waiting for one OK at every other level —
         // `crate::a_change_asked_for` is the whole of it.
-        FromAnAgent::Propose { verb, .. } => crate::a_change_asked_for::a_change_asked_for(
-            verb,
-            &asked.given(),
-            turning,
-            grants,
-            commands,
-            strings,
-            standing,
-            now,
-        ),
+        FromAnAgent::Propose { verb, .. } => {
+            return crate::a_change_asked_for::change_with_inventory(
+                verb,
+                &asked.given(),
+                turning,
+                grants,
+                commands,
+                strings,
+                standing,
+                now,
+            );
+        }
         FromAnAgent::Ask { question, answered } => put_to_a_model(
             question, *answered, turning, questions, corridor, strings, now,
         ),
@@ -150,7 +180,8 @@ fn carried_out(
         FromAnAgent::Run { command } => crate::running_a_command::a_command_asked_for(
             command, turning, commands, strings, standing, now,
         ),
-    }
+    };
+    (reply, None)
 }
 
 /// Which sentence a refusal is, one per state.
