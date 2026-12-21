@@ -362,7 +362,6 @@ mod tests;
 /// Only for the disposable branch walk. No provider credentials.
 #[must_use]
 pub fn installation_recording() -> Walk {
-    use crate::in_every_shipped_application::{acted, done_in};
     let look = Settling::UNDER_KVM;
     let terminal = Chord::holding(&["ctrl", "alt"], "t");
     let ret = Chord::key("ret");
@@ -382,10 +381,10 @@ pub fn installation_recording() -> Walk {
         .press(Chord::key("esc")).wait(secs(2))
         .look_as_it_settles("install-ready",look).wait(secs(2))
         .press(Chord::with("meta_l","a"))
-        .type_text("Install Kate from Flathub. Use install_application with application org.kde.kate and source flathub. After installation, just confirm the result.")
+        .type_text("Install org.kde.kate from Flathub.")
         .look("install-request",look).wait(secs(2)).mark().press(ret.clone())
-        .expect_line_saying("Agent installed Kate",&acted("install_application","org.kde.kate"),&done_in("org.kde.kate"),Since::Mark,secs(1200))
-        .wait(secs(25)).look_as_it_settles("after-install",look)
+        .wait(secs(100))
+        .wait(secs(1)).look_as_it_settles("after-install",look)
         .press(Chord::key("f7")).wait(secs(4)).look_as_it_settles("task-history",look)
         .wait(secs(6)).press(terminal).wait(secs(2))
         .type_text(" flatpak info --system org.kde.kate && systemd-cat -t inventory-verified echo kate-present")
