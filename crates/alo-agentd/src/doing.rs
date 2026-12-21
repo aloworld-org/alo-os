@@ -2785,6 +2785,27 @@ endpoint = \"https://{at}\"
         assert_eq!(record.len(), 1, "a question left no record");
     }
 
+    #[test]
+    fn editor_revision_is_plain_text_and_leaves_one_private_record() {
+        let mut record = Record::default();
+        let private = "Confidential meeting Friday at ten";
+        let reply = "Please join us on Friday at ten.";
+        on_a_machine_that_answers(&mut record, |turning, _, _| {
+            let result = crate::editor_access::local_revision(
+                turning,
+                &mut holding("my-finetune", Ok(reply.to_owned())),
+                alo_adapters::editor_session::Revision::Formal,
+                private,
+                noon(),
+            );
+            assert_eq!(result.as_deref(), Ok(reply));
+        });
+        assert_eq!(record.len(), 1);
+        let entries = format!("{record:?}");
+        assert!(!entries.contains(private));
+        assert!(!entries.contains(reply));
+    }
+
     /// The pinned runtime's answer holding one line of the protocol.
     const AN_ENVELOPE: &str = r#"{"message":{"role":"assistant","content":"{\"format\":1,\"asks\":{\"read\":{\"verb\":\"list_folder\",\"given\":[]}}}"}}"#;
 

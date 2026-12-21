@@ -240,6 +240,39 @@ fn prompt(how: Revision, text: &str) -> String {
     )
 }
 
+/// Use only the selected local runtime, as plain text with ordinary turn accounting.
+pub(crate) fn local_revision(
+    turning: &mut Turning<'_, '_>,
+    questions: &mut Questions,
+    how: Revision,
+    text: &str,
+    now: SystemTime,
+) -> Result<String, Failure> {
+    let WhatAnswers::OnThisMachine {
+        chosen,
+        runtime,
+        places,
+    } = questions.what_answers()
+    else {
+        return Err(Failure::Denied);
+    };
+    let permission = chosen
+        .asking(Some(places.policy()))
+        .map_err(|_| Failure::Denied)?;
+    let answer = crate::doing::putting(
+        turning,
+        alo_protocol::Answered::InWords,
+        &prompt(how, text),
+        chosen.model(),
+        permission,
+        &runtime.answers(),
+        &places,
+        now,
+    )
+    .map_err(|_| Failure::InvalidRevision)?;
+    Ok(answer.text().trim().to_owned())
+}
+
 impl<S: Surface> Access for EditorAccess<'_, '_, '_, S> {
     type Guard = S::Lease;
     fn check(&self, app: &str, doc: &NodeAt) -> Result<(), Failure> {
@@ -251,30 +284,9 @@ impl<S: Surface> Access for EditorAccess<'_, '_, '_, S> {
     }
     fn generate(&mut self, how: Revision, text: &str) -> Result<String, Failure> {
         self.check(&self.binding.app, &self.binding.document)?;
-        let WhatAnswers::OnThisMachine {
-            chosen,
-            runtime,
-            places,
-        } = self.questions.what_answers()
-        else {
-            return Err(Failure::Denied);
-        };
-        let permission = chosen
-            .asking(Some(places.policy()))
-            .map_err(|_| Failure::Denied)?;
-        let answer = crate::doing::putting(
-            self.turning,
-            alo_protocol::Answered::InWords,
-            &prompt(how, text),
-            chosen.model(),
-            permission,
-            &runtime.answers(),
-            &places,
-            SystemTime::now(),
-        )
-        .map_err(|_| Failure::InvalidRevision)?;
+        let answer = local_revision(self.turning, self.questions, how, text, SystemTime::now())?;
         self.check(&self.binding.app, &self.binding.document)?;
-        Ok(answer.text().trim().to_owned())
+        Ok(answer)
     }
     fn replacing(&mut self, doc: &NodeAt, old: &str, new: &str) -> Result<Self::Guard, Failure> {
         self.check(&self.binding.app, doc)?;
