@@ -57,6 +57,8 @@ pub struct TheWindow<'a> {
 /// What may be drawn over the band, which the host decides.
 #[derive(Default)]
 pub struct OverTheEdge<'a> {
+    /// Dedicated application composer trigger when AI is available.
+    pub ask: bool,
     /// This window's open panel, and what is pointed at in it.
     pub menu: Option<(
         &'a crate::window_menu::WindowMenu,
@@ -194,6 +196,13 @@ impl EdgePicture {
         let mut inked = Vec::new();
         let mut solids = Vec::new();
         let mut whole = window.title.unwrap_or_default().to_owned();
+        let ask = over
+            .ask
+            .then(|| crate::alos_band_in_a_window::mascot(edge))
+            .flatten();
+        if let Some(at) = ask {
+            inked.extend(crate::alos_band_in_a_window::greeting(at, scale));
+        }
         let idle = over.alo.is_some_and(|alo| {
             alo.status.is_some() && alo.here.how == crate::alo_in_a_window::HowAloIsHere::Idle
         });
@@ -201,7 +210,8 @@ impl EdgePicture {
             .title
             .filter(|_| idle || over.alo.is_none_or(|alo| alo.status.is_none()))
         {
-            let room = (edge.the_room_a_title_has() - if idle { 48 } else { 0 }).max(0);
+            let room =
+                (edge.the_room_a_title_has() - if idle || ask.is_some() { 48 } else { 0 }).max(0);
             let (title, application) = what_the_band_says(window.title, window.application);
             let fraction = as_f32(as_a_fraction);
             let title_metrics = cosmic_text::Metrics::new(THE_TITLE_IS.0, THE_TITLE_IS.1);

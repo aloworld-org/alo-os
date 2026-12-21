@@ -213,7 +213,10 @@ impl Server {
         (room, scale): (Size<i32, Logical>, u32),
     ) -> Option<(WindowMenu, PointingAtTheMenu)> {
         let in_the_menu = self.where_the_keyboard_is_on_this_band(band).the_menu()?;
-        let menu = the_menu_of(edge, self.how_the_bands_window_is(band), room)?;
+        let menu = match band {
+            ABand::App(surface) => self.menu_for_application(surface, edge, room)?,
+            ABand::Alos(_) => the_menu_of(edge, self.how_the_bands_window_is(band), room)?,
+        };
         let hovered = self
             .where_the_pointer_is_in_logical_pixels()
             .map(|at| a_point_in_the_edges_units(at, scale))
@@ -262,9 +265,15 @@ impl Server {
         let room = crate::window_edge::the_usable_output(Size::from(output), scale);
         let (edge, how_shown) = self.the_band_as_drawn(band, window, room, Instant::now());
         let keyboard = self.where_the_keyboard_is_on_this_band(band);
-        let pointing =
+        let mut pointing =
             self.what_this_edge_is_pointing_at_on(&edge, keyboard.what_the_painter_shows(), scale);
         let panel = self.the_panel_drawn_over_the_band(band, &edge, (room, scale));
+        let composing = panel
+            .as_ref()
+            .is_some_and(|(m, _)| m.is_composer() || m.review.is_some());
+        if composing {
+            pointing.focused = None;
+        }
         let saying = self.what_the_band_says(band, says);
         let look = WhichLook::of(self.has_the_bands_window_the_keyboard(band));
         let showing =
@@ -299,6 +308,10 @@ impl Server {
         let picture = EdgePicture::of(
             &edge,
             OverTheEdge {
+                ask: matches!(band, ABand::App(_))
+                    && !laid_over
+                    && self.alo_in_a_window.may_be_asked()
+                    && status.is_none(),
                 menu: panel.as_ref().map(|(menu, pointing)| (menu, *pointing)),
                 field,
                 showing,
@@ -320,7 +333,7 @@ impl Server {
                 laid_over,
                 controls: crate::window_edge_paint::HowTheControlsLook {
                     pointing,
-                    open: keyboard.the_menu().is_some(),
+                    open: !composing && keyboard.the_menu().is_some(),
                     how_shown,
                     look,
                 },

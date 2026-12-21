@@ -324,3 +324,41 @@ fn canvas_panel_stays_inside_the_client_and_keeps_ask_reachable() {
         }
     }
 }
+
+#[test]
+fn the_header_composer_fits_the_visible_app_and_never_steals_a_control() {
+    for width in [340, 480, 1056] {
+        let edge = edge_of(
+            Rectangle::new((12, 100).into(), (width, 330).into()),
+            Decorations::TheShellDraws,
+            true,
+            roomy(),
+        );
+        let mark = crate::alos_band_in_a_window::mascot(&edge).expect("header");
+        assert!(edge.strip.contains_rect(mark));
+        assert!(edge.drag.contains_rect(mark));
+        let output = Size::from((width, 410));
+        let menu = WindowMenu::composer(&edge, output).expect("composer");
+        assert!(edge.client.contains_rect(menu.panel));
+        assert!(Rectangle::from_size(output).contains_rect(menu.panel));
+        assert_eq!(menu.rows.len(), 1);
+        assert_eq!(
+            menu.what_is_under(menu.panel.loc).expect("field").does,
+            WhatARowDoes::HelpWithThisWindow
+        );
+        assert!(WindowMenu::composer(&edge, (width, 118).into()).is_none());
+    }
+}
+
+#[test]
+fn the_mascot_uses_only_the_visible_attached_strip_on_client_headers() {
+    let client = Rectangle::new((20, 90).into(), (480, 380).into());
+    let decorations =
+        Decorations::TheApplicationDraws(crate::window_edge::ItsOwnButtons::NOT_KNOWN);
+    let shown = edge_of(client, decorations, true, roomy());
+    let mark = crate::alos_band_in_a_window::mascot(&shown).expect("attached mascot");
+    assert!(shown.drag.contains_rect(mark));
+    assert!(client.intersection(mark).is_none());
+    let hidden = edge_of(client, decorations, false, roomy());
+    assert!(crate::alos_band_in_a_window::mascot(&hidden).is_none());
+}

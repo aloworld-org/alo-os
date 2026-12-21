@@ -60,10 +60,6 @@ pub const THE_BAND_IS_TALL: i32 = 48;
 /// The band's corner. `11:173`.
 const THE_BANDS_CORNER: f32 = 10.0;
 
-/// Where alo's mark sits in the band, and how big it is: 16 in, where
-/// `11:174`'s words begin, centred down the 48.
-const THE_MARK: (i32, i32, i32) = (16, 16, 16);
-
 /// Where the words start across the band: after the mark and a gap of 8.
 const THE_WORDS_START: i32 = 40;
 
@@ -209,6 +205,49 @@ fn the_tab_drawn(
     rasters
 }
 
+/// A small icon with a generous target in the shell-owned title area.
+pub(crate) fn mascot(edge: &crate::window_edge::WindowEdge) -> Option<Rectangle<i32, Logical>> {
+    let right = if edge.title.is_some() {
+        edge.title_room + crate::window_edge::THE_TITLE_STARTS_AT
+    } else {
+        // Only use the shell's attached strip, never the app's tabs or toolbar.
+        edge.drag.size.w - 6
+    };
+    (right >= 80 && edge.strip.size.h >= 44).then(|| {
+        Rectangle::new(
+            (
+                edge.strip.loc.x + right - 44,
+                edge.strip.loc.y + (edge.strip.size.h - 44) / 2,
+            )
+                .into(),
+            (44, 44).into(),
+        )
+    })
+}
+
+/// Draw the same monochrome mark before and after the first request.
+pub(crate) fn greeting(at: Rectangle<i32, Logical>, scale: u32) -> Option<Inked> {
+    let px = |it| scaled(it, scale);
+    let size = (px(24), px(18));
+    let pixels = crate::the_docks_own_icons::greeting(
+        size.0,
+        size.1,
+        rgb(Role::BgSurface),
+        rgb(Role::TextPrimary),
+    )?;
+    Some(Inked {
+        area: alo_drawing::area::Area::new(
+            (
+                px(at.loc.x + (at.size.w - 24) / 2),
+                px(at.loc.y + (at.size.h - 18) / 2),
+            )
+                .into(),
+            size.into(),
+        ),
+        pixels,
+    })
+}
+
 /// Use identical bounds for drawing and hit testing the resting mascot.
 /// Its small target leaves the rest of the title strip draggable.
 pub(crate) fn for_state(
@@ -217,8 +256,7 @@ pub(crate) fn for_state(
 ) -> Option<TheBand> {
     let mut area = the_band_of(edge)?;
     if how == HowAloIsHere::Idle {
-        area.band.loc.x += area.band.size.w - 44;
-        area.band.size.w = 44;
+        area.band = mascot(edge)?;
         area.stop.size = (0, 0).into();
     }
     Some(area)
@@ -302,18 +340,7 @@ pub(crate) fn drawn(
     };
     let band = the_band.band;
     if alo.here.how == HowAloIsHere::Idle {
-        let size = (px(32), px(24));
-        if let Some(pixels) =
-            crate::the_docks_own_icons::greeting(size.0, size.1, rgb(Role::BgSurface), ink)
-        {
-            words.push(Inked {
-                area: alo_drawing::area::Area::new(
-                    (px(band.loc.x + 6), px(band.loc.y + 12)).into(),
-                    size.into(),
-                ),
-                pixels,
-            });
-        }
+        words.extend(greeting(band, scale));
         return (rasters, words);
     }
     rasters.extend(a_rounded_fill(
@@ -323,12 +350,32 @@ pub(crate) fn drawn(
     ));
     // **alo's mark**, in the band's ink: the mark and the word come with the
     // colour, so who is acting is never told by colour alone.
-    let mark = Rectangle::<i32, Logical>::new(
-        (band.loc.x + THE_MARK.0, band.loc.y + THE_MARK.1).into(),
-        (THE_MARK.2, THE_MARK.2).into(),
-    );
-    if let Some(shape) = crate::the_approval_cards_icons::ACardsIcon::TheMark.shape() {
-        rasters.extend(a_mark(in_pixels(mark, scale), shape, ink));
+    // A small vertical wave only while the agent is working.
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    let lift = if alo.here.how == HowAloIsHere::Working {
+        match (START
+            .get_or_init(std::time::Instant::now)
+            .elapsed()
+            .as_millis()
+            / 130)
+            % 10
+        {
+            1 | 3 => 1,
+            2 => 3,
+            _ => 0,
+        }
+    } else {
+        0
+    };
+    let (w, h) = (px(24), px(18));
+    if let Some(pixels) = crate::the_docks_own_icons::greeting(w, h, ground, ink) {
+        words.push(Inked {
+            area: alo_drawing::area::Area::new(
+                (px(band.loc.x + 9), px(band.loc.y + 15 - lift)).into(),
+                (w, h).into(),
+            ),
+            pixels,
+        });
     }
     // **What alo is doing**, on one line, cut with an ellipsis before Stop.
     let room = the_band.stop.loc.x - 12 - (band.loc.x + THE_WORDS_START);
@@ -340,14 +387,17 @@ pub(crate) fn drawn(
         } else {
             alo.here.status.says().to_owned()
         }
+    } else if alo.here.how == HowAloIsHere::NeedsReply {
+        "Reply".to_owned()
     } else if alo.here.how == HowAloIsHere::WaitingForThePerson {
         "Review".to_owned()
     } else if room < 120 {
         match alo.here.how {
             HowAloIsHere::Working => "Working",
-            HowAloIsHere::WaitingForThePerson | HowAloIsHere::Result | HowAloIsHere::Idle => {
-                "Review"
-            }
+            HowAloIsHere::NeedsReply
+            | HowAloIsHere::WaitingForThePerson
+            | HowAloIsHere::Result
+            | HowAloIsHere::Idle => "Review",
             HowAloIsHere::Stopping => "Stopping",
         }
         .to_owned()

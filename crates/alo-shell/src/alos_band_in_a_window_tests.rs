@@ -21,7 +21,9 @@ fn alo(how: HowAloIsHere) -> AloHere {
         status: match how {
             HowAloIsHere::Result | HowAloIsHere::Idle => alo_tasks::words::COMPLETE,
             HowAloIsHere::Working => alo_tasks::words::ALO_IS_WORKING,
-            HowAloIsHere::WaitingForThePerson => alo_tasks::words::WAITING_FOR_YOUR_PERMISSION,
+            HowAloIsHere::WaitingForThePerson | HowAloIsHere::NeedsReply => {
+                alo_tasks::words::WAITING_FOR_YOUR_PERMISSION
+            }
             HowAloIsHere::Stopping => alo_tasks::words::STOPPING,
         },
         what: "summarise this document".to_owned(),

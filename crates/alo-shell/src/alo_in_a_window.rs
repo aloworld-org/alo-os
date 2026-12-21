@@ -56,6 +56,8 @@ pub struct AskedAbout {
 /// alo and the windows it is offered and works in.
 #[derive(Debug, Default)]
 pub struct AloInAWindow {
+    /// An explicitly opened question, bound to its original rectangle.
+    pub(crate) review: Option<crate::application_review::Review>,
     /// What is typed into a window panel's field, and whose panel it is, while
     /// that panel is open. Nothing has been asked.
     the_field: Option<(WlSurface, TheWindowField)>,
@@ -78,6 +80,8 @@ pub enum HowAloIsHere {
     /// alo has asked the person something and is not acting: navy, as the task
     /// window draws it, and Stop — which lets the question lapse unanswered.
     WaitingForThePerson,
+    /// An actual question in the conversation, with no pending permission.
+    NeedsReply,
     /// Stop was pressed and the work has not yet ended: still teal, because
     /// alo has not gone, and Stop greyed so it cannot be pressed twice.
     Stopping,
@@ -191,6 +195,18 @@ pub(crate) fn wears_alo(status: alo_strings::Word) -> bool {
     how_it_is(status).is_some()
 }
 
+/// Only an explicit question can use Reply. Never treat a proposed change as a question.
+fn needs_reply(task: &alo_tasks::ATask) -> bool {
+    task.permissions().asking().is_none()
+        && !task.busy()
+        && task.its_status() == alo_tasks::TheStatus::WaitingForYou
+        && task
+            .conversation()
+            .each()
+            .last()
+            .is_some_and(|last| matches!(last.who(), alo_tasks::conversation::WhoSaidIt::AloAsking))
+}
+
 /// How a task is, read from its own status word, or [`None`] once its work is
 /// over — complete or stopped — when no window wears it.
 fn how_it_is(status: alo_strings::Word) -> Option<HowAloIsHere> {
@@ -214,6 +230,16 @@ impl crate::Server {
     /// reading of the person's settings, which this crate never makes.
     pub fn alo_may_be_asked(&mut self, may: bool) {
         self.alo_in_a_window.may_be_asked = may;
+        if let Some(review) = &self.alo_in_a_window.review
+            && (!may
+                || self
+                    .whose_window_field_has_the_keyboard()
+                    .and_then(|surface| self.application_task(&surface))
+                    != Some(review.which)
+                || self.the_change_waiting.simple_question_for(review.which) != Some(review.number))
+        {
+            self.alo_in_a_window.review = None;
+        }
         let alive: Vec<WlSurface> = self.mapped_surfaces().cloned().collect();
         let open = self.whose_panel_is_open();
         // An orphaned conversation (especially an approval) must remain
@@ -280,6 +306,7 @@ impl crate::Server {
         // request at once — and away from a task window, which would otherwise
         // be asked for every key first.
         self.the_task_gave_the_keyboard_up();
+        self.alo_in_a_window.review = None;
         self.the_keyboard_goes_to_the_window_field(surface);
         true
     }
@@ -324,7 +351,9 @@ impl crate::Server {
             .application_task(surface)
             .and_then(|which| self.the_tasks.the(which))
             .is_some_and(|task| {
-                !task.may_close_without_asking() || task.paused() || task.held().is_some()
+                (!task.may_close_without_asking() && !needs_reply(task))
+                    || task.paused()
+                    || task.held().is_some()
             })
         {
             return false;
@@ -418,6 +447,11 @@ impl crate::Server {
                     }
                 })
             })?;
+            let how = if self.the_tasks.is_in_application(which) && needs_reply(task) {
+                HowAloIsHere::NeedsReply
+            } else {
+                how
+            };
             let what = task
                 .conversation()
                 .each()

@@ -84,14 +84,14 @@ impl crate::Server {
         if self.is_its_band_out_over_full_screen(&in_front) {
             return None;
         }
-        let here = self.alo_in_this_window(&in_front)?;
+        let current = self.alo_in_this_window(&in_front);
         let at = self.where_the_pointer_is_in_logical_pixels()?;
         let scale = self.the_scale_an_edge_is_measured_at();
         let at = crate::an_edge_in_its_displays_units::a_point_in_the_edges_units(at, scale);
         let window = self.the_window_a_band_hangs_from(&in_front, scale);
         let room = self.the_room_an_edge_is_clamped_in();
         let (edge, _) = self.the_band_as_drawn(
-            &crate::which_band::ABand::App(in_front),
+            &crate::which_band::ABand::App(in_front.clone()),
             window,
             room,
             std::time::Instant::now(),
@@ -99,9 +99,36 @@ impl crate::Server {
         if !smithay::utils::Rectangle::from_size(room).contains_rect(edge.region) {
             return None;
         }
+        if current.as_ref().is_none_or(|here| {
+            here.how == HowAloIsHere::Idle
+                || here.wears == Wears::TheBorder
+                || crate::alos_band_in_a_window::the_band_of(&edge).is_none()
+        }) && crate::alos_band_in_a_window::mascot(&edge)
+            .is_some_and(|target| target.contains(at))
+        {
+            if let Some(here) = current
+                .as_ref()
+                .filter(|h| h.how == HowAloIsHere::WaitingForThePerson)
+            {
+                self.review_or_inspect(&in_front, here.which);
+                return Some(OnAlosBand::OnTheBand);
+            }
+            return self
+                .help_with_this_window(&in_front)
+                .then_some(OnAlosBand::OnTheBand);
+        }
+        let here = current?;
         match where_a_press_lands(&here, &edge, at)? {
             Lands::OnTheBand => {
-                self.inspect_application_task(here.which);
+                if here.how == HowAloIsHere::NeedsReply
+                    || here.how == HowAloIsHere::Result
+                        && crate::alos_band_in_a_window::the_band_of(&edge)
+                            .is_some_and(|b| at.x < b.band.loc.x + 44)
+                {
+                    self.help_with_this_window(&in_front);
+                } else {
+                    self.review_or_inspect(&in_front, here.which);
+                }
                 return Some(OnAlosBand::OnTheBand);
             }
             Lands::OnStop => {}

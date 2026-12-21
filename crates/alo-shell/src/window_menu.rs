@@ -256,6 +256,10 @@ pub struct MenuRow {
 /// The panel of one window, laid out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowMenu {
+    /// Optional complete, shell-owned permission question.
+    pub(crate) review: Option<crate::application_review::Review>,
+    /// Last answer from this surface only. Click to inspect the full task.
+    pub(crate) context: Option<String>,
     /// The whole panel. A press anywhere inside it is the panel's.
     pub panel: Rectangle<i32, Logical>,
     /// Where the heading *Window* starts.
@@ -269,6 +273,41 @@ pub struct WindowMenu {
 }
 
 impl WindowMenu {
+    /// A standalone field is separate from the layout controls.
+    pub(crate) fn is_composer(&self) -> bool {
+        matches!(self.rows.as_slice(), [row] if row.does == WhatARowDoes::HelpWithThisWindow)
+    }
+
+    /// A single contextual field clipped to the visible client.
+    pub(crate) fn composer(
+        edge: &crate::window_edge::WindowEdge,
+        output: Size<i32, Logical>,
+    ) -> Option<Self> {
+        let target = crate::alos_band_in_a_window::mascot(edge)?;
+        let visible = edge.client.intersection(Rectangle::from_size(output))?;
+        let width = (visible.size.w - 16).min(324);
+        if width < 140 || visible.size.h < 62 {
+            return None;
+        }
+        let left = visible.loc.x + 8;
+        let x =
+            (target.loc.x + 22 - width / 2).clamp(left, visible.loc.x + visible.size.w - width - 8);
+        let y = visible.loc.y + if visible.size.h >= 128 { 34 } else { 8 };
+        let panel = Rectangle::new((x, y).into(), (width, 46).into());
+        Some(Self {
+            panel,
+            context: None,
+            review: None,
+            heading: panel.loc,
+            divider: Rectangle::default(),
+            before_alo: None,
+            rows: vec![MenuRow {
+                does: WhatARowDoes::HelpWithThisWindow,
+                row: panel,
+            }],
+        })
+    }
+
     /// Every choice, in the order the keyboard walks them.
     #[must_use]
     pub fn what_can_be_used(&self) -> Vec<MenuRow> {
@@ -497,6 +536,8 @@ pub fn the_menu_of(
         Size::from((0, 0))
     };
     Some(WindowMenu {
+        context: None,
+        review: None,
         panel,
         heading: Point::from((at_x + THE_INSET, at_y + THE_HEADING_SITS_AT)),
         divider: Rectangle::new(

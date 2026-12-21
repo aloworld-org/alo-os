@@ -110,6 +110,44 @@ pub(crate) fn the_panel_drawn(
     let px = |it: i32| scaled(it, scale);
     let mut rasters = Vec::new();
     rasters.extend(the_body(in_pixels(menu.panel, scale), fraction));
+    if let Some(review) = &menu.review {
+        let mut words = Vec::new();
+        let panel = review.panel;
+        let question = in_a_weight(
+            fonts,
+            &review.sentence,
+            Weight::MEDIUM,
+            metrics(13.0, 18.0, fraction),
+            px(panel.size.w - 24),
+            [255; 3],
+            INK,
+        )
+        .cropped_to_its_ink();
+        words.extend(question.placed(px(panel.loc.x + 12), px(panel.loc.y + 16), output.1));
+        for (area, allow) in review.choices() {
+            let ground = if allow { INK } else { TILE };
+            let label = if allow { "Allow once" } else { "Deny" };
+            rasters.extend(a_rounded_fill(
+                in_pixels(area, scale),
+                as_f32(9.0 * fraction),
+                ground,
+            ));
+            let text = in_a_weight(
+                fonts,
+                label,
+                Weight::MEDIUM,
+                metrics(13.0, 18.0, fraction),
+                px(area.size.w),
+                ground,
+                if allow { [255; 3] } else { INK },
+            )
+            .cropped_to_its_ink();
+            let x = px(area.loc.x) + (px(area.size.w) - text.width) / 2;
+            let y = px(area.loc.y) + (px(area.size.h) - text.height) / 2;
+            words.extend(text.placed(x, y, output.1));
+        }
+        return (rasters, words);
+    }
     for divider in std::iter::once(menu.divider).chain(menu.before_alo) {
         rasters.extend(a_rounded_fill(in_pixels(divider, scale), 0.0, [230; 3]));
     }
@@ -118,6 +156,9 @@ pub(crate) fn the_panel_drawn(
         let area = in_pixels(row.row, scale);
         let held = in_hand == Some(row.does);
         let alos = row.does == WhatARowDoes::HelpWithThisWindow;
+        if menu.is_composer() {
+            continue;
+        }
         let ground = if alos || row.does.is_a_picture() {
             // **Teal never decorates an idle entry** (§7): the row is the
             // panel's own quiet ground, as `11:76` draws it.
@@ -231,6 +272,26 @@ pub(crate) fn the_panel_drawn(
     }
     rasters.splice(0..0, under);
 
+    if let Some(context) = &menu.context {
+        let room = menu.panel.size.w - 28;
+        let fitted =
+            crate::window_edge_title::fitted(fonts, context, room, metrics(12.0, 16.0, 1.0));
+        let shaped = in_a_weight(
+            fonts,
+            &fitted.shown,
+            Weight::MEDIUM,
+            metrics(12.0, 16.0, fraction),
+            px(room),
+            [255; 3],
+            INK,
+        )
+        .cropped_to_its_ink();
+        words.extend(shaped.placed(
+            px(menu.panel.loc.x + 14),
+            px(menu.panel.loc.y + 11),
+            output.1,
+        ));
+    }
     if let Some(row) = menu
         .rows
         .iter()
@@ -246,6 +307,7 @@ pub(crate) fn the_panel_drawn(
             fonts,
             crate::window_field_paint::TheFieldNow {
                 row: row.row,
+                compact: menu.is_composer(),
                 prompt: label,
                 typed: field,
                 has_the_keyboard: pointing.focused == Some(row.does),

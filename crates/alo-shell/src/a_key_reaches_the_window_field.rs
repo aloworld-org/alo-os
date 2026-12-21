@@ -121,6 +121,17 @@ impl Server {
         let Some(surface) = self.whose_window_field_has_the_keyboard() else {
             return WhatTheFieldDid::Nothing;
         };
+        if let Some(review) = self.alo_in_a_window.review.take() {
+            match key {
+                AFieldKey::Escape => self.the_panel_closes_and_the_band_lets_go(&surface),
+                AFieldKey::Send => {
+                    self.the_panel_closes_and_the_band_lets_go(&surface);
+                    self.inspect_application_task(review.which);
+                }
+                _ => self.alo_in_a_window.review = Some(review),
+            }
+            return WhatTheFieldDid::Nothing;
+        }
         let did = self
             .alo_in_a_window
             .the_field_to_type_in(&surface)
@@ -139,6 +150,14 @@ impl Server {
             }
             WhatTheFieldDid::CloseThePanel => {
                 self.the_menu_was_dismissed_on(&surface, ByWhat::TheKeyboard);
+            }
+            WhatTheFieldDid::Leave(_)
+                if self
+                    .the_open_panel(&surface)
+                    .is_some_and(|(_, panel)| panel.rows.len() == 1) =>
+            {
+                self.the_menu_was_dismissed_on(&surface, ByWhat::TheKeyboard);
+                self.the_menu_was_opened_on(&surface, ByWhat::TheKeyboard);
             }
             WhatTheFieldDid::Leave(AFieldKey::Up) => {
                 let _ = self.a_key_on_a_band(AnEdgeKey::Previous);

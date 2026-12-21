@@ -276,3 +276,12 @@ fn application_turn_stays_off_canvas_until_explicit_inspection() {
     );
     assert_eq!(server.application_task(&notes), None);
 }
+
+#[test]
+fn a_question_allows_a_reply_but_a_proposal_requires_review() {
+    let mut task = ATask::asked_for("Draft a note", InferenceSource::ThisMachine);
+    task.alo_says(Turn::alo_asking("Who is it for?"));
+    assert!(super::needs_reply(&task));
+    task.is_asking("Send the note");
+    assert!(!super::needs_reply(&task));
+}
