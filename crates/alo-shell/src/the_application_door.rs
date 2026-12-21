@@ -34,6 +34,8 @@
 //! The check happens **before a byte is read**, so a stranger's line is never
 //! parsed, never acted on and never recorded.
 
+mod desktop_install;
+
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 
@@ -384,6 +386,10 @@ impl TheApplicationDoor {
             match caller.read_a_little() {
                 // A whole line, so this connection is finished either way.
                 HowFarAlong::ALine(line) => {
+                    if let Some(id) = line.strip_prefix("install-flathub-v1 ") {
+                        let _ = desktop_install::requested(caller.talking, id.to_owned());
+                        continue;
+                    }
                     // **A count holds its connection**, so it is handed on
                     // rather than answered, with whatever was said after it.
                     // **`front` and `alo-tree` are one word each**, read

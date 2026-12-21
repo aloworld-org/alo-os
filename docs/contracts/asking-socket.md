@@ -337,6 +337,11 @@ for a new grant to retry this result. A pending approval produces no
 automatic report. An older daemon may reject the envelope. In that case
 the agent ends the turn without retrying in format 1.
 
+A terminal refusal on v2 carries the line `alo-refused-v2` before its
+display reason. Preserve earlier action reports and mark the task interrupted.
+Escape this reserved line in free text like the waiting marker. Plain and v1
+replies remain unchanged.
+
 A v2 reader must require the next automatic step number across pauses and
 advance it only after accepting a complete frame. Discard duplicate,
 out-of-order and incomplete reports. No report authorizes replay.
