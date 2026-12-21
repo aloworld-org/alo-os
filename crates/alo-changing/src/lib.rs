@@ -99,6 +99,7 @@ mod asking_what_is_wanted;
 pub mod changing;
 #[cfg(unix)]
 pub mod door;
+pub mod editor_copy;
 #[cfg(unix)]
 pub mod keeping_github_sign_ins;
 pub mod knocking;

@@ -175,6 +175,7 @@ mod application_review;
 pub mod closing_a_task_window;
 mod each_window_with_its_edge;
 mod ease_in_and_out;
+mod editor_save;
 /// The logical measures of a window's miniature in the right-hand panel.
 mod miniature_measures;
 /// The switches that let alo use pictures and keys in one application each.

@@ -46,6 +46,34 @@ fn schedule(text: &str) -> (Vec<String>, Vec<String>) {
     (days, times)
 }
 
+/// A conservative first pass for shortening English prose. Only contract
+/// unambiguous sentence-initial pronouns and future auxiliaries. Leave quoted
+/// text, names and the entire remaining sentence alone.
+#[must_use]
+pub fn shorter_line(text: &str) -> Option<String> {
+    if text.len() > 4000 || text.chars().any(char::is_control) {
+        return None;
+    }
+    for (prefix, replacement) in [
+        ("We will ", "We'll "),
+        ("They will ", "They'll "),
+        ("I will ", "I'll "),
+        ("You will ", "You'll "),
+        ("We are ", "We're "),
+        ("They are ", "They're "),
+        ("You are ", "You're "),
+        ("I am ", "I'm "),
+    ] {
+        if let Some(rest) = text.strip_prefix(prefix)
+            && rest.starts_with(char::is_alphabetic)
+        {
+            let line = format!("{replacement}{rest}");
+            return preserves_schedule(text, &line).then_some(line);
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::preserves_schedule;

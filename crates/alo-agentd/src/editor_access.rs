@@ -135,15 +135,33 @@ impl CopyTarget {
             .map_err(|_| Failure::Denied)?;
         let path = folder.join(name);
         let id = grants
-            .permitting_where_it_really_is(&binding.who, &path, now)
+            .permitting(&binding.who, &Ask::Path(path.clone()), now)
             .map_err(|_| Failure::Denied)?;
         let grant = grants
             .held_by(&binding.who, now)
             .find(|h| h.id == id && matches!(h.grant.reach, Reach::Folder(_)))
             .cloned()
             .ok_or(Failure::Denied)?;
+        // Fedora bootc maps /home to /var/home. Only accept that indirection
+        // when the same grant explicitly covers the resolved location. No
+        // extra links below the approved directory are followed on open.
+        let Reach::Folder(base) = &grant.grant.reach else {
+            return Err(Failure::Denied);
+        };
+        let approved = grant
+            .grant
+            .really
+            .as_ref()
+            .unwrap_or(base)
+            .join(folder.strip_prefix(base).map_err(|_| Failure::Denied)?);
+        if std::fs::canonicalize(folder).map_err(|_| Failure::Denied)? != approved
+            || grants.permitting_where_it_really_is(&binding.who, &approved.join(name), now)
+                != Ok(id)
+        {
+            return Err(Failure::Denied);
+        }
         Ok(Self {
-            folder: directory(folder)?,
+            folder: directory(&approved)?,
             path,
             grant,
         })
@@ -275,6 +293,11 @@ pub(crate) fn local_revision(
     let permission = chosen
         .asking(Some(places.policy()))
         .map_err(|_| Failure::Denied)?;
+    if how == Revision::Shorter
+        && let Some(line) = alo_turn::draft_details::shorter_line(text)
+    {
+        return Ok(line);
+    }
     let answer = crate::doing::putting(
         turning,
         alo_protocol::Answered::InWords,
@@ -524,3 +547,6 @@ mod tests {
         assert!(formal.ends_with(data) && short.ends_with(data));
     }
 }
+
+mod inline;
+pub(crate) use inline::CopyReview;

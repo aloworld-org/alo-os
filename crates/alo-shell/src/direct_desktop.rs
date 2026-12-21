@@ -1946,7 +1946,11 @@ impl LoopInput for TheDesktopLane<'_> {
         // Taken for the same reason as the requests above: one Enter, one ask.
         // A follow-up in a task about a window is about that window too, read
         // now; once the window has gone it is about none.
+        server.poll_editor_save(self.strings);
         for follow_up in server.take_the_follow_ups() {
+            if server.start_editor_save(follow_up.which, &follow_up.said, self.strings) {
+                continue;
+            }
             let window = server.the_window_a_task_is_about(follow_up.which);
             self.asking.ask_about(
                 crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(

@@ -56,6 +56,10 @@ pub struct AskedAbout {
 /// alo and the windows it is offered and works in.
 #[derive(Debug, Default)]
 pub struct AloInAWindow {
+    /// One off-frame editor save worker.
+    pub(crate) saving: Option<crate::editor_save::Saving>,
+    /// One review scoped to the original surface and task.
+    pub(crate) copy: Option<crate::application_review::CopyQuestion>,
     /// An explicitly opened question, bound to its original rectangle.
     pub(crate) review: Option<crate::application_review::Review>,
     /// What is typed into a window panel's field, and whose panel it is, while
@@ -230,13 +234,24 @@ impl crate::Server {
     /// reading of the person's settings, which this crate never makes.
     pub fn alo_may_be_asked(&mut self, may: bool) {
         self.alo_in_a_window.may_be_asked = may;
+        if let Some(copy) = &self.alo_in_a_window.copy
+            && (!may || !self.copy_is_live(copy))
+        {
+            self.alo_in_a_window.copy = None;
+        }
         if let Some(review) = &self.alo_in_a_window.review
             && (!may
                 || self
                     .whose_window_field_has_the_keyboard()
                     .and_then(|surface| self.application_task(&surface))
                     != Some(review.which)
-                || self.the_change_waiting.simple_question_for(review.which) != Some(review.number))
+                || (self.the_change_waiting.simple_question_for(review.which)
+                    != Some(review.number)
+                    && !self
+                        .alo_in_a_window
+                        .copy
+                        .as_ref()
+                        .is_some_and(|c| c.matches(review))))
         {
             self.alo_in_a_window.review = None;
         }
@@ -447,7 +462,14 @@ impl crate::Server {
                     }
                 })
             })?;
-            let how = if self.the_tasks.is_in_application(which) && needs_reply(task) {
+            let how = if self
+                .alo_in_a_window
+                .copy
+                .as_ref()
+                .is_some_and(|c| c.which == which && self.copy_is_live(c))
+            {
+                HowAloIsHere::WaitingForThePerson
+            } else if self.the_tasks.is_in_application(which) && needs_reply(task) {
                 HowAloIsHere::NeedsReply
             } else {
                 how

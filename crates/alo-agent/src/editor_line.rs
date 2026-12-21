@@ -56,6 +56,11 @@ fn generate(
     mut ask: impl FnMut(String) -> Result<String, &'static str>,
 ) -> Result<String, &'static str> {
     let question = prompt(mode, text).ok_or("Unsupported editor request")?;
+    if mode == "shorter"
+        && let Some(short) = alo_turn::draft_details::shorter_line(text)
+    {
+        return Ok(short);
+    }
     let answer = ask(question)?;
     if let Some(line) = validated(mode, text, &answer) {
         return Ok(line.to_owned());
@@ -124,6 +129,22 @@ mod tests {
         assert_eq!(validated("formal", "Hello", "A\nB"), None);
     }
 
+    #[test]
+    fn shorter_preserves_schedule_without_an_inference_round_trip() {
+        let text = "We will hold a team meeting on Friday at 10 AM.";
+        assert_eq!(
+            generate("shorter", text, |_| Err("unnecessary inference")).as_deref(),
+            Ok("We'll hold a team meeting on Friday at 10 AM.")
+        );
+        assert_eq!(
+            generate("shorter", "Please meet on Tuesday.", |_| Ok(
+                "Meet Tuesday.".to_owned()
+            ))
+            .as_deref(),
+            Ok("Meet Tuesday.")
+        );
+        assert!(generate("shorter", "Meet Monday.", |_| Ok("Tuesday.".into())).is_err());
+    }
     #[test]
     fn only_invalid_prose_gets_one_retry() {
         let request = "Draft an invitation for Friday at 10 AM.";
