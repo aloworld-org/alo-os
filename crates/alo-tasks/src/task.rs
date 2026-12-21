@@ -27,13 +27,31 @@ use crate::scrolling::TheScroll;
 use crate::stopping::Stopping;
 use crate::which_model::WhichModel;
 
+/// A check of the requested application identifier after the installer exited
+/// successfully. This is neither permission nor evidence of a launch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallObservation {
+    /// The requested identifier was in the inventory.
+    Present,
+    /// A successful inventory read did not find it.
+    Missing,
+    /// Inventory could not be checked.
+    Unknown,
+}
+
 /// One local history entry. Approval results stay in their original decision slot.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Record {
     /// Index in the task's append-only decisions.
     Decision(usize),
     /// Task-local request and step, machine wording and execution result.
-    Automatic(u64, usize, String, ActionOutcome),
+    Automatic(
+        u64,
+        usize,
+        String,
+        ActionOutcome,
+        Option<InstallObservation>,
+    ),
 }
 
 /// What the task can show about an action without granting permission.
@@ -374,28 +392,76 @@ impl ATask {
         sentence: String,
         outcome: ActionOutcome,
     ) {
+        self.record_automatic(request, step, sentence, outcome, None);
+    }
+
+    /// Record a successful installer exit and its independent inventory check
+    /// as one step. Never infer the check from a legacy execution report.
+    pub fn automatic_install(
+        &mut self,
+        request: u64,
+        step: usize,
+        sentence: String,
+        observation: InstallObservation,
+    ) {
+        self.record_automatic(
+            request,
+            step,
+            sentence,
+            ActionOutcome::Completed,
+            Some(observation),
+        );
+    }
+
+    /// One identity across both report forms. First delivery wins, even if
+    /// another report claims stronger evidence for the same step.
+    fn record_automatic(
+        &mut self,
+        request: u64,
+        step: usize,
+        sentence: String,
+        outcome: ActionOutcome,
+        observation: Option<InstallObservation>,
+    ) {
         if self.history.iter().any(|record| {
             matches!(record,
             Record::Automatic(r, s, ..) if (*r, *s) == (request, step))
         }) {
             return;
         }
-        self.history
-            .push(Record::Automatic(request, step, sentence, outcome));
+        self.history.push(Record::Automatic(
+            request,
+            step,
+            sentence,
+            outcome,
+            observation,
+        ));
         self.refresh_stop_summary();
     }
 
     /// Decisions and automatic reports in the order received by this task.
     pub fn action_history(&self) -> impl Iterator<Item = TaskAction<'_>> {
+        self.action_history_with_inventory()
+            .map(|(action, _)| action)
+    }
+
+    /// The same history with inventory evidence attached only to its own
+    /// action. No observation differs from an explicitly inconclusive check.
+    pub fn action_history_with_inventory(
+        &self,
+    ) -> impl Iterator<Item = (TaskAction<'_>, Option<InstallObservation>)> {
         self.history.iter().filter_map(|record| match record {
-            Record::Automatic(_, _, text, result) => Some(TaskAction::Automatic(text, *result)),
+            Record::Automatic(_, _, text, result, observation) => {
+                Some((TaskAction::Automatic(text, *result), *observation))
+            }
             Record::Decision(index) => {
                 let (text, answer) = self.answers.each().get(*index)?;
                 match answer {
-                    Answered::AllowedOnce => {
-                        Some(TaskAction::Approved(text, self.answers.outcome(*index)))
-                    }
-                    Answered::Denied => Some(TaskAction::Declined(text)),
+                    Answered::AllowedOnce => Some((
+                        TaskAction::Approved(text, self.answers.outcome(*index)),
+                        None,
+                    )),
+                    Answered::Denied => Some((TaskAction::Declined(text), None)),
                     Answered::NothingWasAsked => None,
                 }
             }
