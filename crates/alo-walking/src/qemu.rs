@@ -149,6 +149,37 @@ impl Machine for Qemu {
     }
 
     fn keep_picture(&mut self, name: &str) -> Result<String, MachineError> {
+        if name == "install-ready" {
+            let folder = self.pictures.join("frames");
+            std::thread::spawn(move || {
+                let Ok(stream) = TcpStream::connect(("127.0.0.1", 4446)) else {
+                    return;
+                };
+                let Ok(reader) = stream.try_clone() else {
+                    return;
+                };
+                let Ok(mut camera) = Qmp::open(BufReader::new(reader), stream) else {
+                    return;
+                };
+                if std::fs::create_dir_all(&folder).is_err() {
+                    return;
+                }
+                let start = Instant::now();
+                let mut last = Vec::new();
+                let temp = folder.join("current.png");
+                while start.elapsed() < Duration::from_secs(1400) {
+                    let ms = start.elapsed().as_millis();
+                    if camera.execute(&json!({"execute":"screendump","arguments":{"filename":temp,"format":"png"}})).is_err(){break;}
+                    if let Ok(frame) = std::fs::read(&temp)
+                        && frame != last
+                    {
+                        let _ = std::fs::rename(&temp, folder.join(format!("{ms:08}.png")));
+                        last = frame;
+                    }
+                    std::thread::sleep(Duration::from_millis(220));
+                }
+            });
+        }
         self.kept += 1;
         let png = format!("{:02}-{name}.png", self.kept);
         let file = self.pictures.join(&png);

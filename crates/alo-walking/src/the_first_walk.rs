@@ -263,12 +263,12 @@ pub(super) fn then_a_provider_that_needs_no_key(walk: Walk) -> Walk {
         .press(Chord::key("ret"))
         .type_text("On this computer")
         .press_until_the_keyboard_is_on(&tab, said::ADDRESS, FIELDS_AT_MOST)
-        .type_text("http://127.0.0.1:11434")
+        .type_text("http://127.0.0.1:11438")
         // Past the key, left empty, to the switch.
         .press_until_the_keyboard_is_on(&tab, said::NEEDS_NO_KEY, FIELDS_AT_MOST)
         .press(Chord::key("spc"))
         .press_until_the_keyboard_is_on(&tab, said::MODEL, FIELDS_AT_MOST)
-        .type_text("llama3.2")
+        .type_text("qwen2.5:3b")
         .look("the-keyless-provider-form", look)
         .mark()
         .press(Chord::key("ret"))
@@ -358,3 +358,39 @@ fn then_alo_is_asked(walk: Walk) -> Walk {
 #[cfg(test)]
 #[path = "the_first_walk_tests.rs"]
 mod tests;
+
+/// Only for the disposable branch walk. No provider credentials.
+#[must_use]
+pub fn installation_recording() -> Walk {
+    use crate::in_every_shipped_application::{acted, done_in};
+    let look = Settling::UNDER_KVM;
+    let terminal = Chord::holding(&["ctrl", "alt"], "t");
+    let ret = Chord::key("ret");
+    let secs = Duration::from_secs;
+    let walk=first_start("install-history")
+        .press(terminal.clone()).look("model-terminal",look)
+        .type_text(" export OLLAMA_HOST=127.0.0.1:11438 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1; ollama serve > ~/runtime.log 2>&1 &")
+        .press(ret.clone()).wait(secs(4))
+        .type_text(" ollama pull qwen2.5:3b && systemd-cat -t inventory-ready echo local-model")
+        .mark().press(ret.clone())
+        .expect_line_saying("Model downloaded","inventory-ready","local-model",Since::Mark,secs(900))
+        .type_text(" apps=$(flatpak list --app --columns=application) && ! grep -Fxq org.kde.kate <<< \"$apps\" && echo 'Kate is absent' && systemd-cat -t inventory-ready echo kate-absent")
+        .mark().press(ret.clone())
+        .expect_line_saying("Kate starts absent","inventory-ready","kate-absent",Since::Mark,secs(60))
+        .look("before-install",look);
+    then_a_provider_that_needs_no_key(walk)
+        .press(Chord::key("esc")).wait(secs(2))
+        .look_as_it_settles("install-ready",look).wait(secs(2))
+        .press(Chord::with("meta_l","a"))
+        .type_text("Install Kate from Flathub. Use install_application with application org.kde.kate and source flathub. After installation, just confirm the result.")
+        .look("install-request",look).wait(secs(2)).mark().press(ret.clone())
+        .expect_line_saying("Agent installed Kate",&acted("install_application","org.kde.kate"),&done_in("org.kde.kate"),Since::Mark,secs(1200))
+        .wait(secs(25)).look_as_it_settles("after-install",look)
+        .press(Chord::key("f7")).wait(secs(4)).look_as_it_settles("task-history",look)
+        .wait(secs(6)).press(terminal).wait(secs(2))
+        .type_text(" flatpak info --system org.kde.kate && systemd-cat -t inventory-verified echo kate-present")
+        .mark().press(ret)
+        .expect_line_saying("Kate confirmed independently","inventory-verified","kate-present",Since::Mark,secs(60))
+        .look("flatpak-confirmed",look).wait(secs(4))
+        .press(Chord::with("alt","f4")).wait(secs(3)).look_as_it_settles("verified-history",look).wait(secs(4))
+}
