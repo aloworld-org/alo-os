@@ -571,3 +571,45 @@ fn inventory_is_bound_to_one_completed_install_even_after_stop() {
     assert_eq!(task.what_it_changed().each().len(), 4);
     assert_eq!(task.answers_given().each().len(), 1);
 }
+
+#[test]
+fn approved_install_evidence_follows_the_decision_even_after_stop() {
+    use crate::{
+        ActionOutcome::{Completed, Failed},
+        InstallObservation::{Missing, Present, Unknown},
+        TaskAction::{Approved, Declined},
+    };
+    let mut task = a_task();
+    for _ in 0..4 {
+        task.is_asking("Install");
+        task.allow_once();
+    }
+    task.is_asking("Install");
+    task.deny();
+    task.action_returned(0, Failed);
+    task.approved_install_returned(0, Present);
+    task.approved_install_returned(2, Missing);
+    task.approved_install_returned(2, Present);
+    task.action_returned(2, Failed);
+    task.approved_install_returned(4, Present);
+    task.approved_install_returned(5, Present);
+    task.stop();
+    task.it_stopped(task.what_it_changed());
+    task.approved_install_returned(1, Unknown);
+    task.approved_install_returned(3, Present);
+    let completed = Approved("Install", Some(Completed));
+    assert_eq!(
+        task.action_history_with_inventory().collect::<Vec<_>>(),
+        [
+            (Approved("Install", Some(Failed)), None),
+            (completed, Some(Unknown)),
+            (completed, Some(Missing)),
+            (completed, Some(Present)),
+            (Declined("Install"), None)
+        ]
+    );
+    assert_eq!(
+        task.how_it_stands(),
+        crate::HowItStands::Stopped { changes_kept: 3 }
+    );
+}

@@ -469,7 +469,7 @@ impl ATask {
                 match answer {
                     Answered::AllowedOnce => Some((
                         TaskAction::Approved(text, self.answers.outcome(*index)),
-                        None,
+                        self.answers.inventory(*index),
                     )),
                     Answered::Denied => Some((TaskAction::Declined(text), None)),
                     Answered::NothingWasAsked => None,
@@ -481,7 +481,15 @@ impl ATask {
     /// Associate a daemon result with the exact decision sent off the frame.
     /// A late result can update the Stop summary without restarting the task.
     pub fn action_returned(&mut self, index: usize, result: crate::ActionOutcome) {
-        self.answers.resolve(index, result);
+        self.answers.resolve(index, result, None);
+        self.refresh_stop_summary();
+    }
+
+    /// Record a completed installer and its separate inventory check for
+    /// the decision sent to the daemon. This cannot grant or replay work.
+    pub fn approved_install_returned(&mut self, index: usize, observation: InstallObservation) {
+        self.answers
+            .resolve(index, ActionOutcome::Completed, Some(observation));
         self.refresh_stop_summary();
     }
 
