@@ -103,6 +103,7 @@ use alo_protocol::{FromAPerson, ToAPerson};
 use alo_strings::Strings;
 use alo_turn::Turning;
 
+use crate::a_change_asked_for::observation;
 use crate::choosing_to_answer;
 use crate::holding::Holding;
 use crate::listing_workspaces;
@@ -113,6 +114,7 @@ use crate::reaching;
 use crate::rereading::{self, WhatIsGranted};
 use crate::what_a_client_is_told_a_verb_did::as_a_client_sees_it;
 use crate::what_is_advertised;
+use alo_protocol::what_the_agent_says_back::InventoryObservation;
 
 /// Read one line as something the person said, and answer it.
 ///
@@ -139,6 +141,22 @@ pub fn what_a_person_said(
     strings: &Strings,
     now: SystemTime,
 ) -> Result<ToAPerson, NotKept> {
+    person_with_inventory(line, holding, granted, nearby, strings, now).map(|(reply, _)| reply)
+}
+
+/// Answer once, retaining inventory evidence only for a local install redeemed
+/// by this request. Remote replies and other requests carry no local evidence.
+///
+/// # Errors
+/// Propagates the same record failure as [`what_a_person_said`].
+pub fn person_with_inventory(
+    line: &str,
+    holding: &mut Holding<'_, '_, '_>,
+    granted: &mut WhatIsGranted<'_>,
+    nearby: &Nearby<'_>,
+    strings: &Strings,
+    now: SystemTime,
+) -> Result<(ToAPerson, Option<InventoryObservation>), NotKept> {
     match FromAPerson::read(line) {
         Ok(FromAPerson::Granted) => what_is_granted_changed(holding, granted, strings, now),
         Ok(FromAPerson::ChooseMachineToAnswer { machine }) => {
@@ -223,22 +241,29 @@ pub fn what_a_person_said(
             // is answered whether or not a turn holds the machine: the
             // person pairs their machine from their own shell at any hour.
             if let Some(about) = AboutAPairing::of(&answered) {
-                return pairing::answered_to(about, nearby, holding, strings, now);
-            }
-            Ok(if let Some((arriving, network)) = holding.remote() {
-                reaching::answered_to(answered, arriving, network, granted.holding(), strings, now)
+                pairing::answered_to(about, nearby, holding, strings, now)
+            } else if let Some((arriving, network)) = holding.remote() {
+                Ok(reaching::answered_to(
+                    answered,
+                    arriving,
+                    network,
+                    granted.holding(),
+                    strings,
+                    now,
+                ))
             } else {
-                answered_to(
+                return Ok(answered_to(
                     answered,
                     holding.approving(),
                     granted.holding(),
                     strings,
                     now,
-                )
-            })
+                ));
+            }
         }
         Err(why) => Ok(ToAPerson::refused(&why.said(strings))),
     }
+    .map(|reply| (reply, None))
 }
 
 /// What is granted has changed: read it again, or say why it was not.
@@ -280,16 +305,17 @@ fn answered_to(
     grants: &Grants,
     strings: &Strings,
     now: SystemTime,
-) -> ToAPerson {
+) -> (ToAPerson, Option<InventoryObservation>) {
     let Some((turning, bracket, commands)) = underway else {
-        return match answered.number() {
+        let reply = match answered.number() {
             Some(number) => nothing_is_waiting(number, strings),
             None if matches!(answered, FromAPerson::Wanted) => ToAPerson::wanted(Vec::new()),
             None => ToAPerson::waiting(std::iter::empty(), strings, now),
         };
+        return (reply, None);
     };
 
-    match answered {
+    let reply = match answered {
         // The changes and the commands alike (ADR 0149): one list, in the
         // order of the numbers they share.
         FromAPerson::Waiting => ToAPerson::waiting_with_commands(
@@ -362,7 +388,7 @@ fn answered_to(
                     crate::publishing_at_this_level::not_at_this_level(verb, commands, strings)
                 }) {
                     let why = turning.a_waiting_change_this_level_cannot_make(waiting, &said, now);
-                    return ToAPerson::refused(&why.said(strings));
+                    return (ToAPerson::refused(&why.said(strings)), None);
                 }
                 // **And a change that changes nothing on this computer — a
                 // publication — takes no bracket**, so nothing offers *Put
@@ -396,19 +422,15 @@ fn answered_to(
                     commands,
                     turning.grantee(),
                 );
-                match turning.approving(waiting, &grants, now) {
-                    Ok(answer) => the_change_did(
-                        as_a_client_sees_it(&answer, now),
-                        bracket.taken_at().is_some(),
-                    ),
-                    // **A publication nobody signed in for tells the desktop**,
-                    // so the sign-in sheet rises
-                    // (`crate::the_desktops_told_github_needs_a_sign_in`).
-                    Err(why) => {
-                        commands.refused(&why);
-                        ToAPerson::refused(&why.said(strings))
-                    }
+                let result = turning.approving(waiting, &grants, now);
+                if let Err(why) = &result {
+                    commands.refused(why);
                 }
+                return approved_result(
+                    result.as_ref().map(|answer| as_a_client_sees_it(answer, now)),
+                    bracket.taken_at().is_some(),
+                    strings,
+                );
             }
             // **A command waiting under the number** (ADR 0149): run once, if
             // the person's level still lets one run, after the bracket.
@@ -434,7 +456,23 @@ fn answered_to(
             },
             None => nothing_is_waiting(number, strings),
         },
-    }
+    };
+    (reply, None)
+}
+
+/// Only the redeemed install's result can supply evidence. Keep this separate
+/// from the legacy reply, which represents failed verification as a refusal.
+fn approved_result(
+    result: Result<alo_protocol::Done, &alo_turn::NotDone>,
+    kept: bool,
+    strings: &Strings,
+) -> (ToAPerson, Option<InventoryObservation>) {
+    let evidence = observation(result.as_ref().map_err(|why| *why));
+    let reply = match result {
+        Ok(done) => the_change_did(done, kept),
+        Err(why) => ToAPerson::refused(&why.said(strings)),
+    };
+    (reply, evidence)
 }
 
 /// What a person is told a change they approved did, given whether a place to
@@ -548,8 +586,18 @@ mod tests {
         strings: &Strings,
         bracket: &mut crate::the_bracket_this_turn_takes::TheTurnsBracket,
     ) -> ToAPerson {
+        in_turn_with_inventory(line, turning, grants, strings, bracket).0
+    }
+
+    fn in_turn_with_inventory(
+        line: &str,
+        turning: &mut Turning<'_, '_>,
+        grants: &mut Grants,
+        strings: &Strings,
+        bracket: &mut crate::the_bracket_this_turn_takes::TheTurnsBracket,
+    ) -> (ToAPerson, Option<InventoryObservation>) {
         let network = TheNetwork::on(the_studio());
-        what_a_person_said(
+        person_with_inventory(
             line,
             &mut Holding::ATurn {
                 turning,
@@ -622,6 +670,48 @@ mod tests {
         );
         assert!(said.waits_for_a_person());
         turning.waiting_at(noon()).next().unwrap().id.as_u64()
+    }
+
+    #[test]
+    fn approved_install_keeps_the_check_separate_from_the_reply() {
+        use alo_turn::NotDone;
+        let strings = crate::testing::in_english();
+        let installed = alo_protocol::Done::Installed {
+            application: "org.example.Editor".into(),
+            sandboxed: true,
+        };
+        let (reply, evidence) = approved_result(Ok(installed), false, &strings);
+        assert!(reply.done().is_some());
+        assert_eq!(evidence, Some(InventoryObservation::Present));
+        for (why, expected) in [
+            (NotDone::InstallMissing, Some(InventoryObservation::Missing)),
+            (NotDone::InstallUnknown, Some(InventoryObservation::Unknown)),
+            (NotDone::TurnClosed, None),
+        ] {
+            let (reply, evidence) = approved_result(Err(&why), true, &strings);
+            assert!(reply.refusal().is_some());
+            assert_eq!(evidence, expected);
+        }
+    }
+
+    #[test]
+    fn a_rename_and_a_duplicate_approval_supply_no_inventory() {
+        on_a_machine(
+            "approved-inventory",
+            |turning, grants, strings, _, invoice| {
+                let number = a_change_waiting(turning, grants, strings, invoice);
+                let mut bracket = no_bracket();
+                let line = a_message(&format!(r#"{{"approve":{{"number":{number}}}}}"#));
+                for first in [true, false] {
+                    let (reply, evidence) =
+                        in_turn_with_inventory(&line, turning, grants, strings, &mut bracket);
+                    assert_eq!(evidence, None);
+                    assert_eq!(reply.done().is_some(), first);
+                    assert_eq!(reply.refusal().is_some(), !first);
+                    assert!(!invoice.is_file());
+                }
+            },
+        );
     }
 
     /// **A change proposed on one door is approved on the other**, and the file
