@@ -47,7 +47,7 @@ impl CopyReview {
     ) -> Option<Reply> {
         let old = self.0.take();
         let request = Request::read(line)?;
-        let Some(home) = std::env::var_os("HOME") else {
+        let (_, Some(home)) = crate::settings::this_sessions_own() else {
             return Some(Reply::Denied);
         };
         let documents = Path::new(&home).join("Documents");
