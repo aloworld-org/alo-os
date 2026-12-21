@@ -237,3 +237,27 @@ fn untitled(title: &str, name: &str) -> bool {
                 .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
         })
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_a_new_document_can_receive_a_draft() {
+        for title in [
+            "Untitled",
+            "(Untitled)",
+            "Untitled 3 - Quill",
+            "Unsaved Document 12",
+        ] {
+            assert!(super::untitled(title, "Quill"));
+        }
+        for title in [
+            "Untitled ",
+            "Untitled notes",
+            "Untitled 2.txt",
+            "notes.txt",
+            "Untitled 4 - Other",
+        ] {
+            assert!(!super::untitled(title, "Quill"));
+        }
+    }
+}

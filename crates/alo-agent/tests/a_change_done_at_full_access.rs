@@ -820,6 +820,14 @@ fn switches_need_one_target_and_a_matching_fresh_state() {
                 success,
                 "{result:?}"
             );
+            if let WhatHappened::ItWasAnsweredInWords { said, .. } = &result {
+                let expected = match request {
+                    "Turn on word wrap" => "I verified that word wrap is on.",
+                    "Turn on Word Wrap" => "I verified that Word Wrap is on.",
+                    _ => "I verified that Word Wrap is off.",
+                };
+                assert_eq!(said, expected);
+            }
             assert_eq!(door.asked.len(), calls);
             if let [read, FromAnAgent::Propose { verb, .. }, refresh] = door.asked.as_slice() {
                 assert_eq!(verb, "accessible.activate_control");
@@ -827,4 +835,80 @@ fn switches_need_one_target_and_a_matching_fresh_state() {
             }
         }
     }
+}
+
+#[test]
+fn a_switch_needs_a_full_target_before_discovery_or_press() {
+    let verbs = alo_turn::the_verbs_a_whole_machine_offers().unwrap();
+    let drive = |title: &str, app: &str, request: &str, door: &mut ADoorThatAnswers| {
+        alo_agent::driving_about(
+            &alo_instructing::TheConversationSoFar::nothing(),
+            alo_instructing::TheWindowOffered::of(title, app).as_ref(),
+            request,
+            &verbs,
+            &WhatItMayReach::not_said(),
+            door,
+            HowFar::THE_ORDINARY,
+            Instructions::SHOWN_TO_A_TURN,
+        )
+    };
+    let app = "org.example.Counter";
+    for (title, id, request) in [
+        ("", app, "Turn on Wrap"),
+        ("Counter", "", "Turn on Wrap"),
+        ("Counter", app, "Turn on ."),
+    ] {
+        let mut door = answering(vec![]);
+        let _ = drive(title, id, request, &mut door);
+        assert!(
+            door.asked
+                .iter()
+                .all(|q| matches!(q, FromAnAgent::Ask { .. }))
+        );
+    }
+    for case in ["other window", "disabled", "truncated", "unreadable"] {
+        let mut view = observed("0");
+        let Done::WindowsShowed { windows, .. } = &mut view else {
+            panic!()
+        };
+        let w = windows.first_mut().unwrap();
+        let control = w.things.first_mut().unwrap();
+        control.is = "switch".into();
+        control.name = "Wrap".into();
+        control.on = Some(true);
+        match case {
+            "other window" => w.title = "Another".into(),
+            "disabled" => control.greyed_out = true,
+            "truncated" => control.cut_short = true,
+            _ => control.cannot_be_read = Some("private".into()),
+        }
+        let mut door = answering(vec![Ok(ToAnAgent::Did(view))]);
+        let result = drive("Counter", app, "Turn on Wrap", &mut door);
+        assert!(
+            matches!(result, WhatHappened::ItWasRefused { .. }),
+            "{case}: {result:?}"
+        );
+        assert_eq!(door.asked.len(), 1);
+    }
+    let mut view = display("0");
+    let ToAnAgent::Did(Done::WindowsShowed { windows, .. }) = &mut view else {
+        panic!()
+    };
+    windows
+        .first_mut()
+        .unwrap()
+        .things
+        .retain(|t| t.name != "1");
+    let mut door = answering(vec![Ok(view)]);
+    let result = drive(
+        "galculator",
+        "galculator",
+        "Calculate 12 * 3 in this window.",
+        &mut door,
+    );
+    assert!(
+        matches!(result,WhatHappened::TheMachineCouldNotBeAsked{ref why,..} if why.starts_with("No press sent.")),
+        "{result:?}"
+    );
+    assert_eq!(door.asked.len(), 1);
 }

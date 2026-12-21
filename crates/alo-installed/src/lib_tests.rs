@@ -597,3 +597,36 @@ fn editor_discovery_requires_a_matching_listing_and_honours_shadowing() {
         );
     }
 }
+
+#[test]
+fn editor_lookup_checks_identity_shadow_errors_and_the_byte_boundary() {
+    let entry = "[Desktop Entry]\nName=Paper\nType=Application\nCategories=TextEditor;\nMimeType=text/plain;\n#";
+    let at = a_place_holding(&[
+        ("paper.desktop", entry),
+        (".paper.desktop", entry),
+        (".desktop", entry),
+        ("paper!.desktop", entry),
+    ]);
+    for invalid in ["", ".paper", "paper!"] {
+        assert_eq!(plain_text_editor(std::slice::from_ref(&at), invalid), None);
+    }
+    let file = at.join("paper.desktop");
+    let missing = at.join("missing");
+    assert_eq!(
+        plain_text_editor(&[missing, at.clone()], "paper").as_deref(),
+        Some("Paper")
+    );
+    assert_eq!(
+        plain_text_editor(&[file.clone(), at.clone()], "paper"),
+        None
+    );
+    for size in [262_144, 262_145, 262_146] {
+        let padded = format!("{entry}{}", "x".repeat(size - entry.len()));
+        std::fs::write(&file, padded).unwrap();
+        assert_eq!(
+            plain_text_editor(std::slice::from_ref(&at), "paper").as_deref(),
+            (size == 262_144).then_some("Paper")
+        );
+    }
+    std::fs::remove_dir_all(at).unwrap();
+}
