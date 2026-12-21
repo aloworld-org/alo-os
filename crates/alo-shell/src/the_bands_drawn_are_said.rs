@@ -5,8 +5,7 @@
 //! The KVM walk (`crates/alo-walking`) has no pointer and reads a machine
 //! through its journal and its screen. A screenshot shows a person the band;
 //! this line is what lets a walk *check* it: opening the terminal with the
-//! pointer elsewhere must say `window band over the terminal: 0 controls drawn`
-//! (`docs/design/the-window-controls.md`, *No controls are drawn at rest*).
+//! pointer elsewhere must report all three controls on a fresh profile.
 //!
 //! **Said only when the count changes**, and again when a window comes back
 //! after being gone, so pointing at a band costs two lines and a frame with
