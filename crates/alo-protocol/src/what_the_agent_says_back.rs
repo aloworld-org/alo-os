@@ -181,6 +181,11 @@ impl OutcomeReport {
         if body.contains(['\r', '\n']) {
             return None;
         }
+        // Serde also accepts positional arrays for structs. Evidence must
+        // explicitly name the step, outcome and sentence on the wire.
+        if !body.trim_start().starts_with('{') {
+            return None;
+        }
         let report: Self = serde_json::from_str(body).ok()?;
         (report.step == expected_step).then_some(report)
     }
@@ -382,6 +387,22 @@ pub fn the_grant_told(line: &str) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn positional_arrays_cannot_supply_install_evidence() {
+        use super::OutcomeReport;
+
+        for body in [
+            r#"[0,{"installer-completed":"present"},"same"]"#,
+            r#"  [0,{"installer-completed":"missing"},"same"]"#,
+            r#"[0,{"execution":"completed"},"same"]"#,
+        ] {
+            assert!(OutcomeReport::read(&format!("alo-action-v2:{body}\n"), 0).is_none());
+        }
+        let object =
+            r#"  {"sentence":"same","outcome":{"installer-completed":"present"},"step":0}"#;
+        assert!(OutcomeReport::read(&format!("alo-action-v2:{object}\n"), 0).is_some());
+    }
+
     /// **The two answers about an application read back, and nothing else
     /// does** — not a longer line, not an approve's answer, not a blank.
     #[test]

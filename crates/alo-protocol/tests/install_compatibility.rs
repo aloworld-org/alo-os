@@ -99,3 +99,32 @@ fn no_evidence_from_legacy_or_contradictory_frames() {
         assert!(OutcomeReport::read(&invalid, 0).is_none());
     }
 }
+
+/// An unsupported evidence request must fail before a proposal or approval
+/// reaches dispatch. Retrying either request could repeat a mutation.
+#[test]
+fn legacy_requests_cannot_silently_drop_an_inventory_opt_in() {
+    use alo_protocol::{FromAPerson, FromAnAgent};
+
+    let proposal = r#"{"format":1,"asks":{"propose":{"verb":"install_application","given":[]}}}"#;
+    let approval = r#"{"format":1,"asks":{"approve":{"number":7}}}"#;
+    assert_eq!(
+        FromAnAgent::read(proposal).unwrap().written().unwrap(),
+        proposal
+    );
+    assert_eq!(
+        FromAPerson::read(approval).unwrap().written().unwrap(),
+        approval
+    );
+
+    for line in [proposal, approval] {
+        for unsupported in [
+            line.replace(r#""format":1"#, r#""format":2"#),
+            line.replace(r#""asks":"#, r#""inventory":true,"asks":"#),
+            line.replacen('}', r#","inventory":true}"#, 1),
+        ] {
+            assert!(FromAnAgent::read(&unsupported).is_err(), "{unsupported}");
+            assert!(FromAPerson::read(&unsupported).is_err(), "{unsupported}");
+        }
+    }
+}
