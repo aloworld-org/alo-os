@@ -86,6 +86,12 @@ impl AStep {
         }
     }
 
+    /// Compare a reconstructed request without exposing the original private text.
+    #[must_use]
+    pub fn matches_request(&self, request: &str) -> bool {
+        self.asked == request
+    }
+
     /// **What the daemon answered, for whoever is reading a log.**
     ///
     /// A turn that ends in `ItRanOutOfRounds` printed one sentence about eight

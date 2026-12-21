@@ -571,3 +571,29 @@ fn a_place_that_is_not_there_is_not_a_refusal() {
     assert!(installed.is_empty());
     assert!(not_read.is_empty(), "{not_read:?}");
 }
+
+#[test]
+fn editor_discovery_requires_a_matching_listing_and_honours_shadowing() {
+    let entry = "[Desktop Entry]\nName=Canvas\nType=Application\nCategories=TextEditor;\nMimeType=text/plain;\n";
+    let installed = a_place_holding(&[("canvas.desktop", entry)]);
+    let places = std::slice::from_ref(&installed);
+    assert_eq!(
+        plain_text_editor(places, "canvas").as_deref(),
+        Some("Canvas")
+    );
+    for id in ["../canvas", "Canvas", "other", "/canvas"] {
+        assert_eq!(plain_text_editor(places, id), None);
+    }
+    for bad in [
+        entry.replace("TextEditor", "Utility"),
+        entry.replace("text/plain", "text/html"),
+        format!("{entry}Hidden=true\n"),
+        entry.replace("Application", "Link"),
+    ] {
+        let shadow = a_place_holding(&[("canvas.desktop", &bad)]);
+        assert_eq!(
+            plain_text_editor(&[shadow, installed.clone()], "canvas"),
+            None
+        );
+    }
+}

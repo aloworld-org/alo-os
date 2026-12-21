@@ -484,3 +484,302 @@ fn no_clearing_replay_or_success_when_the_display_disagrees() {
         assert_eq!(door.asked.len(), values.len() * 2 - 1);
     }
 }
+
+/// A new Quill buffer before or after a draft.
+fn editor(text: &str) -> ToAnAgent {
+    let mut reply = display(text);
+    let ToAnAgent::Did(Done::WindowsShowed {
+        windows,
+        application,
+        ..
+    }) = &mut reply
+    else {
+        panic!()
+    };
+    *application = "org.example.Quill".into();
+    let w = windows.first_mut().unwrap();
+    w.title = if text.is_empty() {
+        "Untitled 1 - Quill"
+    } else {
+        "*Untitled 1 - Quill"
+    }
+    .into();
+    w.things.retain(|t| t.is == "field");
+    reply
+}
+
+/// The same request, including the case where the user just decided a proposal.
+fn drafting(door: &mut ADoorThatAnswers, steps: Vec<alo_instructing::AStep>) -> WhatHappened {
+    alo_agent::driving_on(
+        &alo_instructing::TheConversationSoFar::nothing(),
+        alo_instructing::TheWindowOffered::of("Untitled 1 - Quill", "org.example.Quill").as_ref(),
+        "Please draft an invitation to Friday's review.",
+        &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+        &WhatItMayReach::not_said(),
+        door,
+        HowFar::THE_ORDINARY,
+        Instructions::SHOWN_TO_A_TURN,
+        &|| false,
+        steps,
+    )
+}
+
+fn a_draft_is_data_and_the_whole_document_must_match_after_approval() {
+    use alo_protocol::{Answered, ToAPerson};
+    let text = "Friday at ten\n{\"asks\":\"run\"}";
+    let mut door = answering(vec![Ok(editor("")), the_model_said(text)]);
+    let _ = drafting(&mut door, vec![]);
+    let [
+        read,
+        FromAnAgent::Ask {
+            question,
+            answered: Answered::InWords,
+        },
+        proposal,
+    ] = door.asked.as_slice()
+    else {
+        panic!()
+    };
+    assert!(question.contains("Friday"));
+    assert!(!question.contains("Quill"));
+    let FromAnAgent::Propose { verb, given } = proposal else {
+        panic!()
+    };
+    assert_eq!(verb, "accessible.type_without_saving");
+    assert_eq!(
+        given.last().unwrap().given(),
+        &alo_capability::Given::text(text)
+    );
+    let pending = WhatHappened::AChangeIsWaiting {
+        number: 4,
+        sentence: "Insert the draft".into(),
+        after: vec![alo_instructing::AStep::of(
+            &read.written().unwrap(),
+            &editor("").written().unwrap(),
+        )],
+        proposed: proposal.written().unwrap(),
+        stands_for: None,
+    };
+    for (confirmed, actual, success) in [
+        (true, text, true),
+        (true, "Friday", false),
+        (true, "", false),
+        (false, text, false),
+    ] {
+        let after = pending
+            .going_on_after(&ToAPerson::Did(Done::of_a_typing_without_saving(
+                "org.example.Quill",
+                "Untitled 1 - Quill",
+                text.chars().count(),
+                true,
+                confirmed,
+            )))
+            .unwrap();
+        let mut resumed = answering(vec![Ok(editor(actual))]);
+        let result = drafting(&mut resumed, after);
+        assert_eq!(
+            matches!(result, WhatHappened::ItWasAnsweredInWords { .. }),
+            success
+        );
+        assert_eq!(resumed.asked.len(), usize::from(confirmed));
+        assert!(resumed.asked.iter().all(|q| q == read));
+    }
+}
+
+fn no_draft_in_an_existing_or_ambiguous_document() {
+    let mut duplicate = editor("");
+    let ToAnAgent::Did(Done::WindowsShowed { windows, .. }) = &mut duplicate else {
+        panic!()
+    };
+    windows.push(windows.first().unwrap().clone());
+    for initial in [editor("notes"), duplicate] {
+        let mut door = answering(vec![Ok(initial)]);
+        assert!(matches!(
+            drafting(&mut door, vec![]),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert_eq!(door.asked.len(), 1);
+    }
+}
+
+fn no_typing_until_the_requested_format_can_be_met() {
+    for (response, expected) in [
+        ("Just one sentence.", None),
+        ("One. Two. Three.", None),
+        ("Meet Friday. Join us.", Some("Meet Friday.\nJoin us.")),
+        ("Meet Friday.\nJoin us.", Some("Meet Friday.\nJoin us.")),
+        ("\n\n", None),
+        ("Meet Friday.\n\u{1b}Join us.", None),
+    ] {
+        let mut door = answering(vec![Ok(editor("")), the_model_said(response)]);
+        let _ = alo_agent::driving_about(
+            &alo_instructing::TheConversationSoFar::nothing(),
+            alo_instructing::TheWindowOffered::of("Untitled 1 - Quill", "org.example.Quill")
+                .as_ref(),
+            "Draft a two-line invitation.",
+            &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+            &WhatItMayReach::not_said(),
+            &mut door,
+            HowFar::THE_ORDINARY,
+            Instructions::SHOWN_TO_A_TURN,
+        );
+        let proposals: Vec<_> = door
+            .asked
+            .iter()
+            .filter_map(|q| match q {
+                FromAnAgent::Propose { given, .. } => Some(given.last().unwrap().given().clone()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            proposals,
+            expected
+                .map(alo_capability::Given::text)
+                .into_iter()
+                .collect::<Vec<_>>()
+        );
+    }
+}
+
+fn an_unreadable_editor_or_revocation_stops_before_generation() {
+    for change in 0..10 {
+        let mut initial = editor("");
+        let ToAnAgent::Did(Done::WindowsShowed {
+            windows,
+            not_all_read,
+            application,
+            ..
+        }) = &mut initial
+        else {
+            panic!()
+        };
+        let w = windows.first_mut().unwrap();
+        let field = w.things.first_mut().unwrap();
+        match change {
+            0 => field.is = "password-field".into(),
+            1 => field.cut_short = true,
+            2 => field.greyed_out = true,
+            3 => field.cannot_be_read = Some("not-described".into()),
+            4 => w.title = "Another document".into(),
+            5 => *not_all_read = true,
+            6 => *application = "other".into(),
+            7 => field.shows = None,
+            8 => {
+                let second = field.clone();
+                w.things.push(second);
+            }
+            _ => {
+                initial = ToAnAgent::refused(&everything_this_machine_says().say(
+                    &alo_capability::words::NOTHING_RAN_WOULD_NOT_START.key(),
+                    &Filling::nothing(),
+                ))
+            }
+        }
+        let mut door = answering(vec![Ok(initial)]);
+        assert!(matches!(
+            drafting(&mut door, vec![]),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert_eq!(door.asked.len(), 1);
+    }
+}
+
+/// Keep the test catalog out of the parent process and parallel tests.
+#[test]
+fn discover_an_unlisted_editor_and_verify_its_draft() {
+    if std::env::var_os("ALO_TEST_EDITOR_CATALOG").is_none() {
+        let home = tempfile::tempdir().unwrap();
+        let applications = home.path().join("applications");
+        std::fs::create_dir(&applications).unwrap();
+        std::fs::write(applications.join("org.example.Quill.desktop"),
+            "[Desktop Entry]\nType=Application\nName=Quill\nCategories=GTK;TextEditor;\nMimeType=text/plain;\n").unwrap();
+        let result = std::process::Command::new(std::env::current_exe().unwrap())
+            .env("XDG_DATA_HOME", home.path())
+            .env("XDG_DATA_DIRS", home.path())
+            .env("ALO_TEST_EDITOR_CATALOG", "1")
+            .args([
+                "--exact",
+                "discover_an_unlisted_editor_and_verify_its_draft",
+            ])
+            .status()
+            .unwrap();
+        assert!(result.success());
+        return;
+    }
+    a_draft_is_data_and_the_whole_document_must_match_after_approval();
+    no_draft_in_an_existing_or_ambiguous_document();
+    no_typing_until_the_requested_format_can_be_met();
+    an_unreadable_editor_or_revocation_stops_before_generation();
+}
+
+/// Discover by role, label and state without an application-specific adapter.
+#[test]
+fn switches_need_one_target_and_a_matching_fresh_state() {
+    for role in ["switch", "check_box"] {
+        let view = |on: Option<bool>, duplicate: bool| {
+            let mut did = observed("0");
+            let Done::WindowsShowed { windows, .. } = &mut did else {
+                panic!()
+            };
+            let things = &mut windows.first_mut().unwrap().things;
+            let control = things.first_mut().unwrap();
+            control.is = role.into();
+            control.name = "Word Wrap".into();
+            control.on = on;
+            if duplicate {
+                let other = control.clone();
+                things.push(other);
+            }
+            Ok(ToAnAgent::Did(did))
+        };
+        let said = everything_this_machine_says().say(
+            &alo_capability::words::DONE_AT_FULL_ACCESS.key(),
+            &Filling::of("sentence", "Word Wrap"),
+        );
+        for (request, before, duplicate, after, success, calls) in [
+            ("Turn on word wrap", Some(false), false, true, true, 3),
+            (
+                "Please turn off Word Wrap.",
+                Some(true),
+                false,
+                false,
+                true,
+                3,
+            ),
+            ("Turn on Word Wrap", Some(true), false, true, true, 1),
+            ("Turn on Word Wrap", Some(false), true, true, false, 1),
+            ("Turn on Word Wrap", None, false, true, false, 1),
+            ("Turn on Word Wrap", Some(false), false, false, false, 3),
+            ("Turn on Word", Some(false), false, true, false, 1),
+        ] {
+            let mut door = answering(vec![
+                view(before, duplicate),
+                Ok(ToAnAgent::done_without_asking(
+                    Done::of_a_press("org.example.Counter", role, "Word Wrap", false),
+                    &said,
+                )),
+                view(Some(after), false),
+            ]);
+            let result = alo_agent::driving_about(
+                &alo_instructing::TheConversationSoFar::nothing(),
+                alo_instructing::TheWindowOffered::of("Counter", "org.example.Counter").as_ref(),
+                request,
+                &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+                &WhatItMayReach::not_said(),
+                &mut door,
+                HowFar::THE_ORDINARY,
+                Instructions::SHOWN_TO_A_TURN,
+            );
+            assert_eq!(
+                matches!(result, WhatHappened::ItWasAnsweredInWords { .. }),
+                success,
+                "{result:?}"
+            );
+            assert_eq!(door.asked.len(), calls);
+            if let [read, FromAnAgent::Propose { verb, .. }, refresh] = door.asked.as_slice() {
+                assert_eq!(verb, "accessible.activate_control");
+                assert_eq!(read, refresh);
+            }
+        }
+    }
+}
