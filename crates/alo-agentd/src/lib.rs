@@ -240,6 +240,8 @@ pub mod describing;
 #[cfg(target_os = "linux")]
 pub mod doing;
 #[cfg(target_os = "linux")]
+pub mod editor_access;
+#[cfg(target_os = "linux")]
 pub mod hearing;
 #[cfg(target_os = "linux")]
 pub mod holding;
