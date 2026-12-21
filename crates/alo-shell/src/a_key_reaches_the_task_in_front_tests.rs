@@ -1150,6 +1150,7 @@ fn an_answer_alo_goes_on_from_leaves_the_task_working() {
             decision: 0,
             which,
             answered: Some(Answered::Declined),
+            inventory: None,
             goes_on: None,
         };
         server.an_answer_came_back_from_the_daemon(&did, goes_on, &in_english());
@@ -1312,4 +1313,92 @@ fn approval_outcomes_follow_their_own_card() {
     assert_eq!(task.answers_given().outcome(0), Some(Unknown));
     assert_eq!(task.answers_given().outcome(1), Some(Completed));
     assert_eq!(task.what_it_changed().each(), ["Rename April"]);
+}
+
+/// Exercise the production approval client on a real socket, including a
+/// refusal after a successful installer exit. Only the matching task changes.
+#[test]
+fn approved_install_history_uses_the_numbered_socket_reply() {
+    use crate::a_change_waiting_reaches_the_person::TheAnswerGiven;
+    use alo_changing::{InventoryObservation as Check, TheDaemonsDoor};
+    use alo_protocol::{ToAPerson, install_inventory::approval};
+    use alo_tasks::{ActionOutcome, InstallObservation as Evidence, TaskAction};
+    use std::io::{BufRead as _, BufReader, Write as _};
+    use std::os::unix::net::UnixListener;
+
+    for (check, expected) in [
+        (Check::Present, Evidence::Present),
+        (Check::Missing, Evidence::Missing),
+        (Check::Unknown, Evidence::Unknown),
+    ] {
+        let (runtime, mut server) = a_session();
+        let which = a_task_holding_the_keyboard(&mut server);
+        let task = server.tasks_mut().the_mut(which).expect("open task");
+        task.is_asking("First");
+        task.allow_once();
+        task.is_asking("Install Editor");
+        task.allow_once();
+        let other = a_task_holding_the_keyboard(&mut server);
+        let socket = runtime.path().join("approval.sock");
+        let listener = UnixListener::bind(&socket).expect("approval socket");
+        let response = if check == Check::Present {
+            r#"{"format":1,"tells":{"did":{"installed":{"application":"org.example.Editor","sandboxed":true}}}}"#
+        } else {
+            r#"{"format":1,"tells":{"refused":{"text":"Could not verify","came_from":"the-source"}}}"#
+        };
+        let reply = approval::reply(
+            17,
+            ToAPerson::read(response).expect("daemon result"),
+            Some(check),
+        )
+        .expect("valid inventory");
+        let responder = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("client");
+            let mut request = String::new();
+            BufReader::new(&stream)
+                .read_line(&mut request)
+                .expect("one request");
+            assert_eq!(approval::read_request(&request), Some(17));
+            writeln!(stream, "{reply}").expect("send result");
+        });
+        server.the_answers.carry(
+            which,
+            1,
+            TheAnswerGiven {
+                number: 17,
+                allowed: true,
+            },
+            None,
+            false,
+            Arc::new(TheDaemonsDoor::at(&socket)),
+        );
+        server.every_answer_came_back(&in_english());
+        let task = server.tasks().the(which).expect("original task");
+        assert_eq!(
+            task.action_history_with_inventory().collect::<Vec<_>>(),
+            [
+                (TaskAction::Approved("First", None), None),
+                (
+                    TaskAction::Approved("Install Editor", Some(ActionOutcome::Completed)),
+                    Some(expected)
+                )
+            ]
+        );
+        assert_eq!(
+            server
+                .tasks()
+                .the(other)
+                .expect("other task")
+                .action_history()
+                .count(),
+            0
+        );
+        responder.join().expect("daemon answered");
+        if check == Check::Present {
+            assert_eq!(the_status(&server, which), alo_tasks::words::COMPLETE);
+        } else {
+            assert_eq!(the_status(&server, which), alo_tasks::words::INTERRUPTED);
+            assert_eq!(the_last_thing_said(&server, which), "Could not verify");
+        }
+    }
 }
