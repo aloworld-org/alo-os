@@ -139,6 +139,8 @@
 
 pub mod answer;
 pub mod doing;
+#[cfg(target_os = "linux")]
+pub mod editor_copy;
 pub mod failed;
 pub mod named;
 pub mod reaching;
