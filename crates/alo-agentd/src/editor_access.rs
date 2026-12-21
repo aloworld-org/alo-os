@@ -81,7 +81,8 @@ fn application(
         .map_err(|_| Failure::Denied)?;
     grants
         .held_by(who, now)
-        .find(|h| h.id == id && matches!(&h.grant.reach,Reach::Application(a) if a==app))
+        .find(|h| h.id == id)
+        .filter(|h| matches!(&h.grant.reach, Reach::Application(a) if a == app))
         .cloned()
         .ok_or(Failure::Denied)
 }
@@ -139,7 +140,8 @@ impl CopyTarget {
             .map_err(|_| Failure::Denied)?;
         let grant = grants
             .held_by(&binding.who, now)
-            .find(|h| h.id == id && matches!(h.grant.reach, Reach::Folder(_)))
+            .find(|h| h.id == id)
+            .filter(|h| matches!(h.grant.reach, Reach::Folder(_)))
             .cloned()
             .ok_or(Failure::Denied)?;
         // Fedora bootc maps /home to /var/home. Only accept that indirection
@@ -386,6 +388,11 @@ mod tests {
         let now = SystemTime::now();
         let life = Duration::from_secs(600);
         let mut grants = Grants::default();
+        let unrelated = dir.path().join("Elsewhere");
+        fs::create_dir(&unrelated).unwrap();
+        grants.grant(Grant::checked("@alo", Reach::Folder(unrelated.clone()), now, life).unwrap());
+        assert!(directory(Path::new(".")).is_err());
+        assert!(directory(&unrelated.join("..")).is_err());
         let editor = Grant::checked("@alo", Reach::Application(APP.into()), now, life).unwrap();
         let app_id = grants.grant(editor.clone());
         let folder_id = grants.grant(
@@ -425,6 +432,9 @@ mod tests {
         for unsafe_name in ["../secret", "/tmp/x", ".", "x/y", ""] {
             assert!(CopyTarget::open(&binding, &folder, unsafe_name).is_err());
         }
+        let redirected = folder.join("linked");
+        std::os::unix::fs::symlink(&unrelated, &redirected).unwrap();
+        assert!(CopyTarget::open(&binding, &redirected, "Invitation.txt").is_err());
         let target = CopyTarget::open(&binding, &folder, "Invitation.txt").unwrap();
         let fd = target.folder.try_clone().unwrap();
         assert!(target.valid(&binding, &fd));

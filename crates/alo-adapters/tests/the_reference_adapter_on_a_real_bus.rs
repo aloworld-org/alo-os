@@ -342,3 +342,35 @@ fn an_application_not_there_or_not_offering_it_is_refused_in_words() {
     record.keep(Entry::refused(&refused, &agent(), &strings, at));
     assert!(record.everything().next().unwrap().happened().was_stopped());
 }
+
+struct Document(Asked);
+
+#[zbus::interface(name = "org.a11y.atspi.EditableText")]
+impl Document {
+    fn set_text_contents(&self, text: &str) -> bool {
+        self.0.heard(text.to_owned());
+        true
+    }
+}
+
+#[test]
+fn document_replacement_reaches_only_the_selected_editable_object() {
+    use alo_adapters::{AccessibilityTree, AccessibleSession, NodeAt};
+    let bus = ABusOfOurOwn::started("document");
+    let (connection, edits) = the_text_editor_on(&bus);
+    let session =
+        AccessibleSession::at(&bus.address, alo_portals::Sandboxes::of_this_machine()).unwrap();
+    let at = NodeAt {
+        holder: connection.unique_name().unwrap().to_string(),
+        object: "/org/gnome/TextEditor".into(),
+    };
+    // This application offers no EditableText interface. The transport must
+    // report that refusal, never manufacture a successful or negative reply.
+    assert!(session.replace_document(&at, "Hello").is_err());
+    connection
+        .object_server()
+        .at(at.object.as_str(), Document(edits.clone()))
+        .unwrap();
+    assert_eq!(session.replace_document(&at, "Hello"), Ok(true));
+    assert_eq!(edits.everything(), ["Hello"]);
+}
