@@ -12,6 +12,7 @@
 //! and nothing could — an approval is the daemon's, by number, and this holds
 //! no number.
 
+use crate::InstallObservation;
 use crate::permissions::Answered;
 
 /// What the daemon reported for an action. A successful response
@@ -32,7 +33,7 @@ pub struct TheAnswersGiven {
     /// The sentence answered, and how.
     given: Vec<(String, Answered)>,
     /// One slot per decision. Identical proposal text can occur more than once.
-    outcomes: Vec<Option<ActionOutcome>>,
+    outcomes: Vec<Option<(ActionOutcome, Option<InstallObservation>)>>,
 }
 
 impl TheAnswersGiven {
@@ -56,15 +57,33 @@ impl TheAnswersGiven {
     /// The result for a decision at its zero-based position in this task.
     #[must_use]
     pub fn outcome(&self, index: usize) -> Option<ActionOutcome> {
-        self.outcomes.get(index).copied().flatten()
+        self.outcomes
+            .get(index)
+            .copied()
+            .flatten()
+            .map(|(outcome, _)| outcome)
+    }
+
+    /// Only the check delivered alongside the first execution report.
+    pub(crate) fn inventory(&self, index: usize) -> Option<InstallObservation> {
+        self.outcomes
+            .get(index)
+            .copied()
+            .flatten()
+            .and_then(|(_, evidence)| evidence)
     }
 
     /// The first result wins. A refusal by the person can never become an execution.
-    pub(crate) fn resolve(&mut self, index: usize, result: ActionOutcome) {
+    pub(crate) fn resolve(
+        &mut self,
+        index: usize,
+        result: ActionOutcome,
+        evidence: Option<InstallObservation>,
+    ) {
         if let Some((_, Answered::AllowedOnce)) = self.given.get(index)
             && let Some(slot) = self.outcomes.get_mut(index)
         {
-            slot.get_or_insert(result);
+            slot.get_or_insert((result, evidence));
         }
     }
 

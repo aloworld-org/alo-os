@@ -461,3 +461,44 @@ fn automatic_install_checks_stay_in_their_own_local_details_rows() {
     assert_eq!(task.conversation(), &conversation);
     assert!(task.answers_given().each().is_empty());
 }
+
+#[test]
+fn approved_installs_keep_their_permission_label_and_independent_check() {
+    use alo_tasks::InstallObservation::{Missing, Present, Unknown};
+    let strings = words();
+    let mut task = a_task();
+    for _ in 0..4 {
+        task.is_asking("Install Editor");
+        task.allow_once();
+    }
+    let conversation = task.conversation().clone();
+    task.approved_install_returned(2, Unknown);
+    task.approved_install_returned(1, Missing);
+    task.approved_install_returned(3, Present);
+    assert!(super::inspection(&task, &strings).is_empty());
+    task.toggle_inspection();
+    let shown = TheTasksWords::said(
+        std::slice::from_ref(&task),
+        &[Some(somewhere())],
+        &strings,
+        None,
+    );
+    let windows = shown.as_displayed();
+    let rows = &windows[0].said;
+    assert_eq!(rows.len(), super::displayed_rows(&task));
+    let actual = rows
+        .iter()
+        .filter(|row| row.words.starts_with("Allowed once · "))
+        .map(|row| row.words)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        actual,
+        [
+            "Allowed once · Outcome unknown · Install Editor",
+            "Allowed once · The installer ran, but the requested app was missing from the installed apps list. · Install Editor",
+            "Allowed once · The installer ran, but I could not check whether the app is installed. · Install Editor",
+            "Allowed once · The installer ran and the app appeared in the installed apps list. · Install Editor",
+        ]
+    );
+    assert_eq!(task.conversation(), &conversation);
+}

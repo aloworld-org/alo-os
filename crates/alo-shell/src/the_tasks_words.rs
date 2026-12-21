@@ -454,26 +454,26 @@ fn inspection(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, Ma
         })
     };
     for (action, inventory) in task.action_history_with_inventory() {
+        // Permission and the install check occupy the same action row.
+        let evidence = |outcome| match inventory {
+            Some(InstallObservation::Present) => say(alo_turn::words::INSTALL_PRESENT),
+            Some(InstallObservation::Missing) => say(alo_turn::words::INSTALL_MISSING),
+            Some(InstallObservation::Unknown) => say(alo_turn::words::INSTALL_UNKNOWN),
+            None => result(outcome),
+        };
         let (sentence, label) = match action {
             TaskAction::Approved(text, outcome) => (
                 text,
                 format!(
                     "{} · {}",
                     say(words::ALLOWED),
-                    result(outcome.unwrap_or(alo_tasks::ActionOutcome::Unknown))
+                    evidence(outcome.unwrap_or(alo_tasks::ActionOutcome::Unknown))
                 ),
             ),
-            TaskAction::Automatic(text, outcome) => {
-                // An installer exit alone says nothing about availability.
-                // Keep the observation in this step's existing details row.
-                let evidence = match inventory {
-                    Some(InstallObservation::Present) => say(alo_turn::words::INSTALL_PRESENT),
-                    Some(InstallObservation::Missing) => say(alo_turn::words::INSTALL_MISSING),
-                    Some(InstallObservation::Unknown) => say(alo_turn::words::INSTALL_UNKNOWN),
-                    None => result(outcome),
-                };
-                (text, format!("{} · {evidence}", say(words::AUTOMATIC)))
-            }
+            TaskAction::Automatic(text, outcome) => (
+                text,
+                format!("{} · {}", say(words::AUTOMATIC), evidence(outcome)),
+            ),
             TaskAction::Declined(text) => (text, say(words::DENIED)),
         };
         rows.push(account(&format!("{label} · {sentence}")));
