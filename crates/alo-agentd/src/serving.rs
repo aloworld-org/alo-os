@@ -145,7 +145,7 @@ use alo_strings::{Filling, Strings};
 use alo_turn::{Machine, Shortened, Turning};
 
 use crate::ageing::Ageing;
-use crate::answering::what_a_person_said;
+use crate::answering::person_with_inventory;
 use crate::answering_discovery::{self, Answered};
 use crate::corridor::Corridor;
 use crate::doing::agent_with_inventory;
@@ -746,8 +746,20 @@ impl<'a> Serving<'a> {
                                 }
                             };
                         }
-                        match what_a_person_said(said, holding, granted, &nearby, strings, now) {
-                            Ok(told) => told.written().ok(),
+                        use alo_protocol::install_inventory::approval;
+                        let approval = approval::read_request(said);
+                        let ordinary;
+                        let line = if let Some(number) = approval {
+                            ordinary = FromAPerson::Approve { number }.written().ok()?;
+                            &ordinary
+                        } else {
+                            said
+                        };
+                        match person_with_inventory(line, holding, granted, &nearby, strings, now) {
+                            Ok((told, evidence)) => match approval {
+                                Some(number) => approval::reply(number, told, evidence),
+                                None => told.written().ok(),
+                            },
                             Err(_) => {
                                 nothing_written_down = true;
                                 None
@@ -1541,6 +1553,37 @@ mod tests {
             "the change was approved and nothing happened"
         );
         assert_eq!(record.len(), 1, "one approval, one execution, one entry");
+    }
+
+    #[test]
+    fn inventory_approval_is_person_only_and_redeemed_once() {
+        use alo_protocol::install_inventory::approval;
+        let (_, record, invoice) = while_it_runs(
+            "approval-inventory",
+            &[Some(Side::Agent), Some(Side::Person)],
+            |told| {
+                let mut agent = Talking::to(&told.at);
+                let mut person = Talking::to(&told.at);
+                assert!(agent.asking(&renaming(&told.invoice)).contains("proposed"));
+                let number = *person.what_is_waiting().first().unwrap();
+                let request = approval::request(number).unwrap();
+                assert!(agent.saying(&request).contains("refused"));
+                let forged = request.replace('}', r#","inventory":"present"}"#);
+                assert!(person.saying(&forged).contains("refused"));
+                assert!(told.invoice.is_file());
+                let (result, observation) =
+                    approval::read_reply(number, &person.saying(&request)).unwrap();
+                assert!(result.done().is_some());
+                assert_eq!(observation, None);
+                let (duplicate, evidence) =
+                    approval::read_reply(number, &person.saying(&request)).unwrap();
+                assert!(duplicate.refusal().is_some());
+                assert_eq!(evidence, None);
+                told.stop.stop();
+            },
+        );
+        assert!(invoice.with_file_name("march-final.pdf").is_file());
+        assert_eq!(record.len(), 1);
     }
 
     /// **A turn is an agent's connection.** It ends when the connection does,

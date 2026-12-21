@@ -203,3 +203,89 @@ fn inventory_evidence_must_agree_with_the_automatic_reply() {
         }
     }
 }
+
+#[test]
+fn approval_inventory_requests_cannot_supply_evidence_or_cross_doors() {
+    use alo_protocol::{
+        FromAPerson, FromAnAgent,
+        install_inventory::{self, approval::*},
+    };
+    let wire = request(23).unwrap();
+    assert_eq!(read_request(&wire), Some(23));
+    assert!(FromAPerson::read(&wire).is_err());
+    assert!(FromAnAgent::read(&wire).is_err());
+    assert!(install_inventory::read_request(&wire).is_none());
+    for invalid in [
+        r#"[2,23]"#,
+        r#"{"format":1,"approve_with_inventory":23}"#,
+        r#"{"format":2,"approve_with_inventory":23,"inventory":"present"}"#,
+        r#"{"format":2,"approve_with_inventory":23,"approve_with_inventory":19}"#,
+        r#"{"format":2,"approve_with_inventory":-1}"#,
+        r#"{"format":2,"install_with_inventory":[]}"#,
+    ] {
+        assert!(read_request(invalid).is_none());
+    }
+}
+
+#[test]
+fn evidence_belongs_to_a_single_approval_and_preserves_undo_status() {
+    use alo_protocol::{
+        install_inventory::{self, approval::*},
+        what_the_agent_says_back::InventoryObservation::*,
+    };
+    let installed =
+        r#"{"did":{"installed":{"application":"org.example.Editor","sandboxed":true}}}"#;
+    let irreversible = installed.replace("did", "did-and-cannot-be-undone");
+    let refused = r#"{"refused":{"text":"same","came_from":"the-source"}}"#;
+    for (result, allowed) in [
+        (installed, vec![None, Some(Present)]),
+        (irreversible.as_str(), vec![None, Some(Present)]),
+        (refused, vec![None, Some(Missing), Some(Unknown)]),
+        (r#"{"waiting":{"changes":[]}}"#, vec![]),
+    ] {
+        let answer = ToAPerson::read(&format!(r#"{{"format":1,"tells":{result}}}"#)).unwrap();
+        for evidence in [None, Some(Present), Some(Missing), Some(Unknown)] {
+            let wire = format!(
+                r#"{{"format":2,"approval":7,"tells":{result},"inventory":{}}}"#,
+                serde_json::to_string(&evidence).unwrap()
+            );
+            let encoded = reply(7, answer.clone(), evidence);
+            if allowed.contains(&evidence) {
+                assert_eq!(encoded.as_ref(), Some(&wire));
+                assert_eq!(read_reply(7, &wire), Some((answer.clone(), evidence)));
+                assert!(read_reply(8, &wire).is_none());
+                assert!(read_reply(7, &wire.replace("\"format\":2", "\"format\":1")).is_none());
+                assert!(
+                    read_reply(
+                        7,
+                        &wire
+                            .replace(",\"inventory\":null", "")
+                            .replace("\"inventory\":", "\"extra\":")
+                    )
+                    .is_none()
+                );
+                assert!(install_inventory::read_reply(&wire).is_none());
+                assert!(ToAPerson::read(&wire).is_err());
+            } else {
+                assert!(encoded.is_none());
+                assert!(read_reply(7, &wire).is_none());
+            }
+        }
+    }
+}
+
+#[test]
+fn approval_reply_writer_bounds_the_whole_envelope() {
+    use alo_protocol::install_inventory::approval::reply;
+    let encoded = |count| {
+        let text = "a".repeat(count);
+        let answer = ToAPerson::read(&format!(
+            r#"{{"format":1,"tells":{{"refused":{{"text":"{text}","came_from":"the-source"}}}}}}"#
+        ))
+        .unwrap();
+        reply(5, answer, None)
+    };
+    let limit = alo_protocol::LONGEST_ANSWER - encoded(1).unwrap().len() + 1;
+    assert_eq!(encoded(limit).unwrap().len(), alo_protocol::LONGEST_ANSWER);
+    assert!(encoded(limit + 1).is_none());
+}
