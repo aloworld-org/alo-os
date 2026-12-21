@@ -209,6 +209,21 @@ fn the_tab_drawn(
     rasters
 }
 
+/// Use identical bounds for drawing and hit testing the resting mascot.
+/// Its small target leaves the rest of the title strip draggable.
+pub(crate) fn for_state(
+    edge: &crate::window_edge::WindowEdge,
+    how: HowAloIsHere,
+) -> Option<TheBand> {
+    let mut area = the_band_of(edge)?;
+    if how == HowAloIsHere::Idle {
+        area.band.loc.x += area.band.size.w - 44;
+        area.band.size.w = 44;
+        area.stop.size = (0, 0).into();
+    }
+    Some(area)
+}
+
 /// What the band says: the task's status, then what the person asked, in their
 /// own words — *alo is working · summarise this document*.
 #[must_use]
@@ -246,7 +261,7 @@ pub(crate) fn drawn(
 ) -> (Vec<Washed>, Vec<Inked>) {
     let fraction = f64::from(scale.max(1)) / 100.0;
     let px = |it: i32| scaled(it, scale);
-    let acting = alo.here.how != HowAloIsHere::WaitingForThePerson;
+    let acting = matches!(alo.here.how, HowAloIsHere::Working | HowAloIsHere::Stopping);
     let ink = if acting {
         rgb(Role::AccentDefault)
     } else {
@@ -286,6 +301,21 @@ pub(crate) fn drawn(
         rgb(Role::BgCanvas)
     };
     let band = the_band.band;
+    if alo.here.how == HowAloIsHere::Idle {
+        let size = (px(32), px(24));
+        if let Some(pixels) =
+            crate::the_docks_own_icons::greeting(size.0, size.1, rgb(Role::BgSurface), ink)
+        {
+            words.push(Inked {
+                area: alo_drawing::area::Area::new(
+                    (px(band.loc.x + 6), px(band.loc.y + 12)).into(),
+                    size.into(),
+                ),
+                pixels,
+            });
+        }
+        return (rasters, words);
+    }
     rasters.extend(a_rounded_fill(
         in_pixels(band, scale),
         as_f32(f64::from(THE_BANDS_CORNER) * fraction),
@@ -304,10 +334,20 @@ pub(crate) fn drawn(
     let room = the_band.stop.loc.x - 12 - (band.loc.x + THE_WORDS_START);
     let medium = crate::painted_text::alos_own_text().weight(Weight::MEDIUM);
     // Keep the state readable even in a calculator-sized header.
-    let label = if room < 120 {
+    let label = if alo.here.how == HowAloIsHere::Result {
+        if alo.here.status == alo_tasks::words::COMPLETE {
+            "Reply ready".to_owned()
+        } else {
+            alo.here.status.says().to_owned()
+        }
+    } else if alo.here.how == HowAloIsHere::WaitingForThePerson {
+        "Review".to_owned()
+    } else if room < 120 {
         match alo.here.how {
             HowAloIsHere::Working => "Working",
-            HowAloIsHere::WaitingForThePerson => "Waiting",
+            HowAloIsHere::WaitingForThePerson | HowAloIsHere::Result | HowAloIsHere::Idle => {
+                "Review"
+            }
             HowAloIsHere::Stopping => "Stopping",
         }
         .to_owned()
@@ -353,7 +393,11 @@ pub(crate) fn drawn(
     ));
     let shaped = in_a_weight(
         fonts,
-        alo_access::words::STOP.says(),
+        if alo.here.how == HowAloIsHere::Result {
+            "View"
+        } else {
+            alo_access::words::STOP.says()
+        },
         Weight::SEMIBOLD,
         metrics(12.0, 16.0, fraction),
         px(STOP.0),

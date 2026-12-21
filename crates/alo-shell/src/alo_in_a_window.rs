@@ -63,6 +63,8 @@ pub struct AloInAWindow {
     asked_about: Vec<AskedAbout>,
     /// Which window each task was asked about, oldest first.
     works_in: Vec<(WhichTask, WlSurface)>,
+    /// Only time the reply notice. No text or application data is retained here.
+    notices: std::collections::BTreeMap<WhichTask, std::time::Instant>,
     /// Whether alo may be asked now: something is chosen to answer, and AI is
     /// not set to *Not at all*. Told by the frame; `false` until it is.
     may_be_asked: bool,
@@ -79,6 +81,10 @@ pub enum HowAloIsHere {
     /// Stop was pressed and the work has not yet ended: still teal, because
     /// alo has not gone, and Stop greyed so it cannot be pressed twice.
     Stopping,
+    /// A reply, interruption or stop to inspect. Never implies verification.
+    Result,
+    /// The notice has elapsed. Keep a single route back to the conversation.
+    Idle,
 }
 
 /// **What a window wears of alo**, decided by how alo came to be in it.
@@ -210,7 +216,49 @@ impl crate::Server {
         self.alo_in_a_window.may_be_asked = may;
         let alive: Vec<WlSurface> = self.mapped_surfaces().cloned().collect();
         let open = self.whose_panel_is_open();
+        // An orphaned conversation (especially an approval) must remain
+        // reachable. Restore normal placement without stealing keyboard focus.
+        for (which, surface) in &self.alo_in_a_window.works_in {
+            if !alive.contains(surface) {
+                self.the_tasks.reveal_application_task(*which);
+            }
+        }
         self.alo_in_a_window.pruned(&alive, open.as_ref());
+        let notices = &mut self.alo_in_a_window.notices;
+        notices.retain(|which, _| {
+            self.the_tasks.is_in_application(*which)
+                && self
+                    .the_tasks
+                    .the(*which)
+                    .is_some_and(|task| task.its_status() == alo_tasks::TheStatus::Complete)
+        });
+        for (which, _) in &self.alo_in_a_window.works_in {
+            if self.the_tasks.is_in_application(*which)
+                && self
+                    .the_tasks
+                    .the(*which)
+                    .is_some_and(|task| task.its_status() == alo_tasks::TheStatus::Complete)
+            {
+                notices
+                    .entry(*which)
+                    .or_insert_with(std::time::Instant::now);
+            }
+        }
+    }
+
+    /// Only a live conversation belonging to this exact surface can continue.
+    pub(crate) fn application_task(&self, surface: &WlSurface) -> Option<WhichTask> {
+        self.alo_in_a_window
+            .tasks_in(surface)
+            .find(|which| self.the_tasks.is_in_application(*which))
+    }
+
+    /// A deliberate press on the header opens details or the existing
+    /// permission card. It never grants permission by itself.
+    pub(crate) fn inspect_application_task(&mut self, which: WhichTask) {
+        if self.the_tasks.reveal_application_task(which) {
+            self.this_task_took_the_keyboard(which);
+        }
     }
 
     /// **Help with this window, chosen**: this window's panel opens, if it is
@@ -267,6 +315,17 @@ impl crate::Server {
         if !self.alo_in_a_window.may_be_asked()
             || request.is_empty()
             || !self.mapped_surfaces().any(|it| it == surface)
+        {
+            return false;
+        }
+        // Do not lose a second instruction or silently queue it behind a
+        // pending decision. Leave the text editable until the turn ends.
+        if self
+            .application_task(surface)
+            .and_then(|which| self.the_tasks.the(which))
+            .is_some_and(|task| {
+                !task.may_close_without_asking() || task.paused() || task.held().is_some()
+            })
         {
             return false;
         }
@@ -342,10 +401,29 @@ impl crate::Server {
             }
             let task = self.the_tasks.the(which)?;
             let status = task.what_is_happening();
-            let how = how_it_is(status)?;
+            let how = how_it_is(status).or_else(|| {
+                (wears == Wears::TheBand && self.the_tasks.is_in_application(which)).then(|| {
+                    if status == alo_tasks::words::COMPLETE
+                        && self
+                            .alo_in_a_window
+                            .notices
+                            .get(&which)
+                            .is_some_and(|start| {
+                                start.elapsed() >= std::time::Duration::from_secs(4)
+                            })
+                    {
+                        HowAloIsHere::Idle
+                    } else {
+                        HowAloIsHere::Result
+                    }
+                })
+            })?;
             let what = task
                 .conversation()
-                .the_request()
+                .each()
+                .iter()
+                .rev()
+                .find(|turn| matches!(turn.who(), alo_tasks::conversation::WhoSaidIt::ThePerson))
                 .map(|turn| turn.said().to_owned())
                 .unwrap_or_default();
             Some(AloHere {

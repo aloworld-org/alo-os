@@ -77,3 +77,29 @@ fn header() -> crate::window_edge::WindowEdge {
         (1920, 1080).into(),
     )
 }
+
+#[test]
+fn a_finished_turn_offers_details_instead_of_stop() {
+    let mut here = alo(Wears::TheBand);
+    here.how = HowAloIsHere::Result;
+    let band = crate::alos_band_in_a_window::the_band_of(&header()).expect("header");
+    assert_eq!(
+        where_a_press_lands(&here, &header(), band.stop.loc),
+        Some(Lands::OnTheBand)
+    );
+}
+
+#[test]
+fn the_idle_mascot_leaves_the_title_draggable() {
+    let mut here = alo(Wears::TheBand);
+    here.how = HowAloIsHere::Idle;
+    let edge = header();
+    let full = crate::alos_band_in_a_window::the_band_of(&edge).expect("header");
+    let idle = crate::alos_band_in_a_window::for_state(&edge, here.how).expect("idle");
+    assert_eq!(where_a_press_lands(&here, &edge, full.band.loc), None);
+    assert_eq!(
+        where_a_press_lands(&here, &edge, idle.band.loc),
+        Some(Lands::OnTheBand)
+    );
+    assert!(full.band.contains_rect(idle.band));
+}

@@ -292,7 +292,7 @@ impl Server {
         let status = alo
             .as_ref()
             .filter(|here| here.wears == crate::alo_in_a_window::Wears::TheBand && !laid_over)
-            .and_then(|_| crate::alos_band_in_a_window::the_band_of(&edge));
+            .and_then(|here| crate::alos_band_in_a_window::for_state(&edge, here.how));
         let stop_pointed_at = status
             .zip(self.where_the_pointer_is_in_logical_pixels())
             .is_some_and(|(foot, at)| foot.stop.contains(a_point_in_the_edges_units(at, scale)));

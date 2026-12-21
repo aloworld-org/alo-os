@@ -92,6 +92,16 @@ impl crate::Server {
         match where_it_landed(&menu, window_actions, at) {
             ThePress::Chose(does) => {
                 if let Some(row) = menu.rows.iter().copied().find(|it| it.does == does) {
+                    // The mascot is also reachable when a narrow header cannot fit a band.
+                    if does == WhatARowDoes::HelpWithThisWindow
+                        && let crate::which_band::ABand::App(surface) = &band
+                        && at.x < row.row.loc.x + 48
+                        && let Some(which) = self.application_task(surface)
+                    {
+                        self.the_panel_closes_and_the_band_lets_go(surface);
+                        self.inspect_application_task(which);
+                        return true;
+                    }
                     // A click in the composer only focuses it. Send uses the
                     // same checked, single-consumption path as Enter.
                     if does == WhatARowDoes::HelpWithThisWindow
