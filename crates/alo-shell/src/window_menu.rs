@@ -316,11 +316,51 @@ const fn where_the_rows_go(how: HowTheWindowIs) -> (Option<i32>, Option<(i32, i3
     (full_screen, alo, tall)
 }
 
+/// Choose whole cells so pictures, pointer targets and the Ask field all
+/// share the same bounds. Reserve the field before fitting optional rows.
+fn canvas_panel(
+    client: Rectangle<i32, Logical>,
+    output: Size<i32, Logical>,
+    ask: bool,
+) -> Option<(Rectangle<i32, Logical>, i32, i32, u8)> {
+    let visible = client.intersection(Rectangle::new((0, 0).into(), output))?;
+    let room = visible.size.h
+        - 2 * BELOW_THE_BAND
+        - 2 * THE_INSET
+        - if ask {
+            THE_ALO_ROW_IS_TALL + AFTER_THE_DIVIDER_TO_ALO
+        } else {
+            0
+        };
+    let compact = visible.size.w < 480 || visible.size.h < 360;
+    let width =
+        (visible.size.w - 2 * BELOW_THE_BAND).min(if compact { 192 } else { THE_PANEL_IS_WIDE });
+    let cell = (width - 2 * THE_INSET - 2 * BETWEEN_PICTURES) / 3;
+    let lines = (1_u8..=4)
+        .rev()
+        .find(|&n| i32::from(n) * (28 + BETWEEN_PICTURES) <= room + BETWEEN_PICTURES)?;
+    if cell < 40 {
+        return None;
+    }
+    let gaps = (i32::from(lines) - 1) * BETWEEN_PICTURES;
+    let height = ((room - gaps) / i32::from(lines)).min(if compact { 34 } else { GRID_HEIGHT });
+    let tall = visible.size.h - 2 * BELOW_THE_BAND - room + gaps + i32::from(lines) * height;
+    let origin = (
+        visible.loc.x + visible.size.w - BELOW_THE_BAND - width,
+        visible.loc.y + BELOW_THE_BAND,
+    );
+    Some((
+        Rectangle::new(origin.into(), (width, tall).into()),
+        cell,
+        height,
+        lines,
+    ))
+}
+
 /// The panel of a band whose Window actions is shown, or [`None`] on a band
 /// that has no Window actions to open it from.
 ///
-/// On the canvas, prefer a clear side of the window, then space above it.
-/// Fall back to the control-aligned overlay when the panel cannot fit outside.
+/// Keep canvas controls inside the visible client, just below the header.
 #[must_use]
 pub fn the_menu_of(
     edge: &WindowEdge,
@@ -332,43 +372,31 @@ pub fn the_menu_of(
     // Close may be provided by the application. In that case the layout
     // button itself is the last control on the shell band.
     let last = edge.the_control(OnTheEdge::Close).unwrap_or(anchor).target;
-    // Keep every existing action reachable on small displays.
-    let grid_height = 2 * THE_INSET + 4 * GRID_HEIGHT + 3 * BETWEEN_PICTURES;
-    let expanded = grid_height
-        + if how.alo_may_help {
+    let grid = how.on_canvas && !how.full_screen;
+    let (panel, columns_width, row_height, lines) = if grid {
+        canvas_panel(edge.client, output, how.alo_may_help)?
+    } else {
+        let x = last.loc.x + last.size.w - THE_PANEL_IS_WIDE;
+        let y = edge.region.loc.y + edge.region.size.h + BELOW_THE_BAND;
+        let origin = (
+            x.clamp(0, (output.w - THE_PANEL_IS_WIDE).max(0)),
+            y.clamp(0, (output.h - tall).max(0)),
+        );
+        (
+            Rectangle::new(origin.into(), (THE_PANEL_IS_WIDE, tall).into()),
+            A_PICTURE_IS,
+            GRID_HEIGHT,
+            0,
+        )
+    };
+    let (at_x, at_y) = (panel.loc.x, panel.loc.y);
+    let grid_height = panel.size.h
+        - if how.alo_may_help {
             THE_ALO_ROW_IS_TALL + AFTER_THE_DIVIDER_TO_ALO
         } else {
             0
         };
-    let grid = how.on_canvas && !how.full_screen && expanded <= output.h;
-    let tall = if grid { expanded } else { tall };
-    let band = edge.region;
-    let max_x = (output.w - THE_PANEL_IS_WIDE).max(0);
-    let max_y = (output.h - tall).max(0);
-    let aligned = (last.loc.x + last.size.w - THE_PANEL_IS_WIDE).clamp(0, max_x);
-    let below = (band.loc.y + band.size.h + BELOW_THE_BAND).clamp(0, max_y);
-    // Use the entire band, including client-drawn headers' supplementary
-    // controls. Keep the same origin for painting, hit testing and Ask alo.
-    let right = band.loc.x + band.size.w + BELOW_THE_BAND;
-    let left = band.loc.x - BELOW_THE_BAND - THE_PANEL_IS_WIDE;
-    let above = band.loc.y - BELOW_THE_BAND - tall;
-    let (at_x, at_y) = if how.on_canvas && !how.full_screen {
-        if right <= max_x {
-            (right.max(0), band.loc.y.clamp(0, max_y))
-        } else if left >= 0 {
-            (left.min(max_x), band.loc.y.clamp(0, max_y))
-        } else if above >= 0 {
-            (aligned, above.min(max_y))
-        } else {
-            (aligned, below)
-        }
-    } else {
-        (aligned, below)
-    };
-    let panel = Rectangle::new(
-        Point::from((at_x, at_y)),
-        Size::from((THE_PANEL_IS_WIDE, tall)),
-    );
+    let row_width = panel.size.w - 2 * THE_INSET;
     let maximise = if how.maximised {
         WhatARowDoes::Restore
     } else {
@@ -396,7 +424,7 @@ pub fn the_menu_of(
     ];
     if grid {
         use WhatARowDoes::{FitAll, Tile as Place};
-        let choices = [
+        let mut choices = [
             THE_FIRST_CHOICE,
             maximise,
             WhatARowDoes::Right,
@@ -410,16 +438,23 @@ pub fn the_menu_of(
             Place(Tile::BottomRight),
             FitAll,
         ];
+        // Preserve fullscreen in the last slot when vertical space is scarce.
+        if lines < 4
+            && full_screen_at.is_some()
+            && let Some(last) = choices.get_mut(usize::from(lines) * 3 - 1)
+        {
+            *last = full_screen;
+        }
         rows.clear();
-        for (index, does) in (0..).zip(choices) {
+        for (index, does) in (0..).zip(choices).take(usize::from(lines) * 3) {
             if does == full_screen && full_screen_at.is_none() {
                 continue;
             }
-            let x = at_x + THE_INSET + (index % 3) * (A_PICTURE_IS + BETWEEN_PICTURES);
-            let y = at_y + THE_INSET + (index / 3) * (GRID_HEIGHT + BETWEEN_PICTURES);
+            let x = at_x + THE_INSET + (index % 3) * (columns_width + BETWEEN_PICTURES);
+            let y = at_y + THE_INSET + (index / 3) * (row_height + BETWEEN_PICTURES);
             rows.push(MenuRow {
                 does,
-                row: Rectangle::new((x, y).into(), (A_PICTURE_IS, GRID_HEIGHT).into()),
+                row: Rectangle::new((x, y).into(), (columns_width, row_height).into()),
             });
         }
     }
@@ -437,7 +472,7 @@ pub fn the_menu_of(
             does: full_screen,
             row: Rectangle::new(
                 Point::from((at_x + THE_INSET, at_y + down)),
-                Size::from((A_ROW_IS_WIDE, A_ROW_IS_TALL)),
+                Size::from((row_width, A_ROW_IS_TALL)),
             ),
         });
     }
@@ -446,18 +481,18 @@ pub fn the_menu_of(
             does: WhatARowDoes::HelpWithThisWindow,
             row: Rectangle::new(
                 Point::from((at_x + THE_INSET, at_y + down)),
-                Size::from((A_ROW_IS_WIDE, THE_ALO_ROW_IS_TALL)),
+                Size::from((row_width, THE_ALO_ROW_IS_TALL)),
             ),
         });
         Rectangle::new(
             Point::from((at_x + THE_INSET, at_y + divider)),
-            Size::from((A_ROW_IS_WIDE, 1)),
+            Size::from((row_width, 1)),
         )
     });
     // **The divider under the pictures only where a row is under it**: with
     // none it would be a line with nothing after it.
     let divider_is = if !grid && (full_screen_at.is_some() || alo_at.is_some()) {
-        Size::from((A_ROW_IS_WIDE, 1))
+        Size::from((row_width, 1))
     } else {
         Size::from((0, 0))
     };

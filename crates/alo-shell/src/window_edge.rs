@@ -187,6 +187,8 @@ pub struct EdgeControl {
 /// The whole band of one window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowEdge {
+    /// Actual client bounds, even if the band needs more width.
+    pub client: Rectangle<i32, Logical>,
     /// The band: where a pointer reveals the controls from, and keeps them
     /// revealed within.
     pub region: Rectangle<i32, Logical>,
@@ -337,6 +339,7 @@ pub fn edge_of(
             strip.size.w
         };
         return WindowEdge {
+            client: window,
             region,
             strip,
             drag: Rectangle::new(strip.loc, (grip, strip.size.h).into()),
@@ -372,6 +375,7 @@ pub fn edge_of(
     let title = Some(Point::from((title_at, region.loc.y + THE_TITLE_SITS_AT)));
 
     WindowEdge {
+        client: window,
         region,
         strip: Rectangle::new(
             Point::from((region.loc.x, region.loc.y + THE_STRIP_STARTS_AT)),
