@@ -207,16 +207,15 @@ impl AccessibilityTree for AccessibleSession {
             "Get",
             &(ACCESSIBLE, "ChildCount"),
         )?;
-        let count = i32::try_from(count).unwrap_or(0).max(0);
+        let count = i32::try_from(count).unwrap_or(-1);
         // A list of a hundred thousand rows is not asked for row by row: past
         // what a walk asks about at once, the rest are said to be there and
         // unread. **What it asks about, not what it reads**: most rows of a long
         // list are off the screen and are passed over unread.
         let most = i32::try_from(crate::walking::MOST_ASKED).unwrap_or(i32::MAX);
-        let unlisted_children = count > most;
-        let count = count.min(most);
+
         let mut children = Vec::new();
-        for index in 0..count {
+        for index in 0..count.min(most) {
             let (holder, object): (String, OwnedObjectPath) =
                 match self.ask(at, ACCESSIBLE, "GetChildAtIndex", &(index,)) {
                     Ok(child) => child,
@@ -233,6 +232,7 @@ impl AccessibilityTree for AccessibleSession {
                 object: object.to_string(),
             });
         }
+        let unlisted_children = incomplete(count, children.len());
         Ok(Facts {
             role,
             name,
@@ -403,9 +403,24 @@ fn a_place(index: i32) -> Result<i32, TreeFault> {
     }
 }
 
+/// A skipped, vanished or null child leaves a gap just like a truncated
+/// list. An editor must never infer a unique document from such a walk.
+fn incomplete(reported: i32, listed: usize) -> bool {
+    usize::try_from(reported) != Ok(listed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_complete_child_list_can_identify_a_document() {
+        assert!(!incomplete(0, 0));
+        assert!(!incomplete(2, 2));
+        assert!(incomplete(-1, 0));
+        assert!(incomplete(2, 1));
+        assert!(incomplete(1, 2));
+    }
 
     /// **A number is asked only of a thing that offers one**, matched by the
     /// interface's whole name — a slider says `Value`, a button does not.
