@@ -169,6 +169,9 @@ fn run() -> Result<ExitCode, String> {
         HowFar::THE_ORDINARY
     };
     let mut after: Vec<alo_instructing::AStep> = Vec::new();
+    if asked.action_reports == ReportMode::V2 {
+        door.enable_outcomes();
+    }
     let mut told_already = 0;
     // **What sending a call again came to**, once the person let alo use the
     // application it needed: read as the loop reads a proposal's answer, and
@@ -198,7 +201,12 @@ fn run() -> Result<ExitCode, String> {
         };
         // Ended before anything else reads the input: holding below reads it.
         let _ = stop.ended();
-        let code = said(&happened, &mut told_already, asked.action_reports);
+        let code = said(
+            &happened,
+            &mut told_already,
+            asked.action_reports,
+            &mut door,
+        );
         // **A call for an application was refused, and the turn pauses**: the
         // shell asks its daemon what was wanted, and the person may let alo
         // use it. Read only once the Stop watcher has ended, because it reads
@@ -314,13 +322,18 @@ const A_LINE_WORTH_READING: usize = 160;
 /// `told_already` is how many changes carried out without the OK an earlier part
 /// of this turn has already told the person about, so a turn that goes on after
 /// an answer does not tell them twice.
-fn said(happened: &WhatHappened, told_already: &mut usize, reports: ReportMode) -> ExitCode {
+fn said(
+    happened: &WhatHappened,
+    told_already: &mut usize,
+    reports: ReportMode,
+    door: &mut AtTheDaemonsSocket,
+) -> ExitCode {
     // **What was carried out without the OK, said to the person first**
     // (ADR 0149) — except where a change waits, whose line must stay first
     // because `alo-ask` reads it there. Nobody asked the person about these,
     // so this is where they are told; a model's last words may not say.
     if !happened.is_waiting_for_the_person() {
-        tell_what_was_done(happened, told_already, reports);
+        tell_what_was_done(happened, told_already, reports, door);
     }
     match happened {
         // **The pause's whole reply**: the marker alone, so the shell knows to
@@ -356,7 +369,7 @@ fn said(happened: &WhatHappened, told_already: &mut usize, reports: ReportMode) 
                     &alo_protocol::what_the_agent_says_back::a_change_is_waiting(*number, sentence)
                 )
             );
-            tell_what_was_done(happened, told_already, reports);
+            tell_what_was_done(happened, told_already, reports, door);
             eprintln!("alo-agent: after {} step(s)", after.len());
             ExitCode::SUCCESS
         }
@@ -426,26 +439,39 @@ fn said(happened: &WhatHappened, told_already: &mut usize, reports: ReportMode) 
 /// One line for each change carried out without the OK on the way (ADR 0149),
 /// on the output the person's window shows, worded by the machine in their
 /// language. Never read as a change waiting, whatever the sentence holds.
-fn tell_what_was_done(happened: &WhatHappened, told_already: &mut usize, reports: ReportMode) {
+fn tell_what_was_done(
+    happened: &WhatHappened,
+    told_already: &mut usize,
+    reports: ReportMode,
+    door: &mut AtTheDaemonsSocket,
+) {
+    if reports == ReportMode::V2 {
+        for report in door.take_outcomes() {
+            if let Ok(line) = report.written() {
+                println!("{line}");
+            }
+            if !matches!(
+                report.outcome,
+                alo_protocol::what_the_agent_says_back::ActionOutcome::InstallerCompleted(
+                    alo_protocol::what_the_agent_says_back::InventoryObservation::Missing
+                        | alo_protocol::what_the_agent_says_back::InventoryObservation::Unknown
+                )
+            ) {
+                say(&report.sentence);
+            }
+        }
+        return;
+    }
     for (step, done) in alo_agent::automatic_actions_in(happened.after())
         .enumerate()
         .skip(*told_already)
     {
-        use alo_protocol::what_the_agent_says_back::{ActionOutcome, ActionReport, OutcomeReport};
+        use alo_protocol::what_the_agent_says_back::ActionReport;
         let line = match reports {
-            ReportMode::Plain => None,
+            ReportMode::Plain | ReportMode::V2 => None,
             ReportMode::V1 => ActionReport {
                 step,
                 status: done.status,
-                sentence: done.sentence.clone(),
-            }
-            .written()
-            .ok(),
-            // Legacy replies carry execution only. Never infer inventory
-            // evidence from a successful call or its localized sentence.
-            ReportMode::V2 => OutcomeReport {
-                step,
-                outcome: ActionOutcome::Execution(done.status),
                 sentence: done.sentence.clone(),
             }
             .written()

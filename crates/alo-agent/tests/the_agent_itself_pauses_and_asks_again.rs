@@ -544,3 +544,88 @@ fn v2_reports_execution_once_and_cannot_promote_model_text_to_inventory_evidence
     );
     assert_eq!(rest, format!("{sentence}\nwords\n {fake}\n"));
 }
+
+/// Only the agent's daemon connection can request inventory evidence.
+fn install_turn() -> ATurn {
+    use alo_protocol::{install_inventory, what_the_agent_says_back::WITH_OUTCOME_REPORTS};
+    let mut turn = start_with_marker(true, true, Some(WITH_OUTCOME_REPORTS));
+    assert!(matches!(
+        the_next_request(&mut turn.daemon),
+        FromAnAgent::Ask { .. }
+    ));
+    let proposal = r#"{"format":1,"asks":{"propose":{"verb":"install_application","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"source","is":"flathub"}]}}}"#;
+    the_daemon_answers(&mut turn.daemon, &the_model_said(proposal));
+    let mut line = String::new();
+    turn.daemon.read_line(&mut line).unwrap();
+    assert_eq!(
+        install_inventory::read_request(&line),
+        Some(FromAnAgent::read(proposal).unwrap())
+    );
+    turn
+}
+
+#[test]
+fn inventory_reaches_history_once_and_unverified_installs_never_offer_retry() {
+    use alo_protocol::{
+        install_inventory,
+        what_the_agent_says_back::{
+            ActionOutcome,
+            InventoryObservation::{Missing, Present, Unknown},
+            OUTCOME_PREFIX, OutcomeReport,
+        },
+    };
+    for check in [Present, Missing, Unknown] {
+        let mut turn = install_turn();
+        let reply = if check == Present {
+            r#"{"format":1,"tells":{"done-without-asking":{"did":{"installed":{"application":"com.vscodium.codium","sandboxed":true}},"said":{"text":"Install VSCodium","came_from":"the-source"}}}}"#
+        } else {
+            r#"{"format":1,"tells":{"refused":{"text":"Install VSCodium","came_from":"the-source"}}}"#
+        };
+        let wire = install_inventory::reply(ToAnAgent::read(reply).unwrap(), Some(check)).unwrap();
+        the_daemon_answers(&mut turn.daemon, &wire);
+        if check == Present {
+            assert!(matches!(
+                the_next_request(&mut turn.daemon),
+                FromAnAgent::Ask { .. }
+            ));
+            the_daemon_answers(&mut turn.daemon, &the_model_said(AN_ANSWER));
+        } else {
+            turn.daemon
+                .get_mut()
+                .shutdown(std::net::Shutdown::Write)
+                .unwrap();
+        }
+        let (said, paused) = what_the_agent_says(&mut turn.output);
+        assert!(!paused);
+        assert_eq!(turn.agent.wait().unwrap().success(), check == Present);
+        assert!(!said.contains(AN_APPLICATION_WAS_REFUSED));
+        assert_eq!(said.matches(OUTCOME_PREFIX).count(), 1);
+        assert_eq!(
+            OutcomeReport::read(said.split_inclusive('\n').next().unwrap(), 0),
+            Some(OutcomeReport {
+                step: 0,
+                outcome: ActionOutcome::InstallerCompleted(check),
+                sentence: "Install VSCodium".into()
+            })
+        );
+        let mut extra = String::new();
+        assert_eq!(turn.daemon.read_line(&mut extra).unwrap(), 0);
+    }
+}
+
+#[test]
+fn incomplete_inventory_reply_never_replays_or_claims_success() {
+    use alo_protocol::what_the_agent_says_back::OUTCOME_PREFIX;
+    let mut turn = install_turn();
+    turn.daemon.get_mut().write_all(br#"{"format":2,"tells":{"refused":{"text":"Install","came_from":"the-source"}},"inventory":"missing"}"#).unwrap();
+    turn.daemon
+        .get_mut()
+        .shutdown(std::net::Shutdown::Write)
+        .unwrap();
+    let (said, paused) = what_the_agent_says(&mut turn.output);
+    assert!(!paused);
+    assert!(!turn.agent.wait().unwrap().success());
+    assert!(!said.contains(OUTCOME_PREFIX));
+    let mut extra = String::new();
+    assert_eq!(turn.daemon.read_line(&mut extra).unwrap(), 0);
+}

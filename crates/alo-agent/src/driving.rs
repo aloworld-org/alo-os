@@ -603,6 +603,9 @@ pub fn a_proposal_answered(
                 after: steps,
             }));
         }
+        Err(NotAnswered::InstallUnverified(said)) => {
+            return Err(Box::new(WhatHappened::ItWasRefused { said, after: steps }));
+        }
         Err(not_answered) => return Err(Box::new(could_not_be_asked(not_answered, steps))),
     }
     Ok(steps)

@@ -148,7 +148,7 @@ use crate::ageing::Ageing;
 use crate::answering::what_a_person_said;
 use crate::answering_discovery::{self, Answered};
 use crate::corridor::Corridor;
-use crate::doing::what_an_agent_said;
+use crate::doing::agent_with_inventory;
 use crate::hearing::{self, Judging};
 use crate::holding::Holding;
 use crate::knocking::Knocking;
@@ -807,8 +807,14 @@ impl<'a> Serving<'a> {
                     one_message(
                         line,
                         |said| {
-                            what_an_agent_said(
-                                said,
+                            let proposal = alo_protocol::install_inventory::read_request(said);
+                            let legacy = proposal
+                                .as_ref()
+                                .map(alo_protocol::FromAnAgent::written)
+                                .transpose()
+                                .ok()?;
+                            let (answer, observation) = agent_with_inventory(
+                                legacy.as_deref().unwrap_or(said),
                                 turning,
                                 questions,
                                 Some(&corridor),
@@ -817,9 +823,12 @@ impl<'a> Serving<'a> {
                                 self.terms.standing,
                                 now,
                                 commands,
-                            )
-                            .written()
-                            .ok()
+                            );
+                            if proposal.is_some() {
+                                alo_protocol::install_inventory::reply(answer, observation)
+                            } else {
+                                answer.written().ok()
+                            }
                         },
                         |why| ToAnAgent::refused(&why.said(strings)).written().ok(),
                     )
@@ -1473,6 +1482,35 @@ mod tests {
     /// open.** The test this whole file exists for: a service that read one
     /// connection to the end would never reach the second message, because the
     /// agent is waiting for an answer only the person can cause.
+    #[test]
+    fn inventory_opt_in_is_per_message_and_never_grants_an_install() {
+        use alo_protocol::{ToAnAgent, install_inventory};
+        let (served, _, invoice) = while_it_runs("inventory-door", &[Some(Side::Agent)], |told| {
+            let mut agent = Talking::to(&told.at);
+            let request = r#"{"format":2,"install_with_inventory":[]}"#;
+            let response = agent.saying(request);
+            assert!(matches!(
+                install_inventory::read_reply(&response),
+                Some((ToAnAgent::Refused(_), None))
+            ));
+            let injected =
+                agent.saying(r#"{"format":2,"install_with_inventory":[],"inventory":"present"}"#);
+            assert!(install_inventory::read_reply(&injected).is_none());
+            assert!(matches!(
+                ToAnAgent::read(&injected),
+                Ok(ToAnAgent::Refused(_))
+            ));
+            let original = agent.asking(r#"{"propose":{"verb":"install_application","given":[]}}"#);
+            assert!(matches!(
+                ToAnAgent::read(&original),
+                Ok(ToAnAgent::Refused(_))
+            ));
+            told.stop.stop();
+        });
+        assert_eq!(served.messages(), 3);
+        assert!(invoice.is_file());
+    }
+
     #[test]
     fn a_change_is_proposed_by_an_agent_and_approved_by_a_person() {
         let (served, record, invoice) = while_it_runs(

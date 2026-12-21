@@ -1077,9 +1077,9 @@ pin the existing replies and the agent's `alo-action-v1` report. Those readers
 reject an extra `verification` field. A sender must negotiate support before
 sending richer evidence and keep the existing reply for older clients.
 
-**Opt-in agent install proposals (codec only).** The following format is
-reserved for peers that explicitly support inventory checks. The running
-daemon and agent still exchange format 1. This request is an ordinary
+**Opt-in agent install proposals.** When a task window requests v2 action
+reports, the agent uses this envelope for install proposals only. Plain
+and v1 clients keep format 1. This request is an ordinary
 `install_application` proposal subject to the same validation, permission
 and approval checks. A format-1 daemon rejects it before dispatch.
 
