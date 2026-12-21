@@ -44,7 +44,9 @@ use std::time::{Duration, SystemTime};
 
 use alo_capability::{Given, Grants};
 use alo_protocol::ToAnAgent;
+use alo_protocol::{Done, what_the_agent_says_back::InventoryObservation};
 use alo_strings::{Said, Strings};
+use alo_turn::NotDone;
 use alo_turn::{Changed, Turning};
 
 use crate::running_a_command::Commands;
@@ -70,12 +72,47 @@ pub fn a_change_asked_for(
     standing: Duration,
     now: SystemTime,
 ) -> ToAnAgent {
+    change_with_inventory(
+        verb, given, turning, grants, commands, strings, standing, now,
+    )
+    .0
+}
+
+/// Read only the local turn result, before formatting a legacy reply. The
+/// installer yields an Installed value only after matching the exact ID.
+/// A refusal or lost record supplies no evidence that the installer exited.
+fn observation(result: Result<&Done, &NotDone>) -> Option<InventoryObservation> {
+    match result {
+        Ok(Done::Installed { .. }) => Some(InventoryObservation::Present),
+        Err(NotDone::InstallMissing) => Some(InventoryObservation::Missing),
+        Err(NotDone::InstallUnknown) => Some(InventoryObservation::Unknown),
+        _ => None,
+    }
+}
+
+/// Run the change once and keep the post-install check beside the original
+/// reply. A waiting proposal has no observation. A missing or unreadable
+/// inventory never yields a usable application for a dependent action.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "same turn inputs as a_change_asked_for"
+)]
+pub fn change_with_inventory(
+    verb: &str,
+    given: &[(&str, Given)],
+    turning: &mut Turning<'_, '_>,
+    grants: &Grants,
+    commands: Commands<'_>,
+    strings: &Strings,
+    standing: Duration,
+    now: SystemTime,
+) -> (ToAnAgent, Option<InventoryObservation>) {
     let (here, mut bracket) = commands.into_parts();
     // **A publication at the sealed box is refused before anybody is asked**,
     // and written down (`crate::publishing_at_this_level`).
     if let Some(said) = crate::publishing_at_this_level::not_at_this_level(verb, here, strings) {
         let why = turning.a_change_this_level_cannot_make(verb, given, &said, now);
-        return crate::doing::not_done(&why, strings);
+        return (crate::doing::not_done(&why, strings), None);
     }
     let grants = the_grants_as_the_level_is_now(grants, here, turning.grantee());
     let changed = {
@@ -95,14 +132,25 @@ pub fn a_change_asked_for(
     match changed {
         Ok(Changed::Done { did, sentence }) => {
             let kept = bracket.is_some_and(|bracket| bracket.taken_at().is_some());
-            done_without_asking(as_a_client_sees_it(&did, now), sentence, kept, strings)
+            let result = as_a_client_sees_it(&did, now);
+            let evidence = observation(Ok(&result));
+            (
+                done_without_asking(result, sentence, kept, strings),
+                evidence,
+            )
         }
-        Ok(Changed::Waiting(number)) => crate::doing::waiting_under(turning, number, strings, now),
+        Ok(Changed::Waiting(number)) => (
+            crate::doing::waiting_under(turning, number, strings, now),
+            None,
+        ),
         // **A publication nobody signed in for tells the desktop**, so the
         // sign-in sheet rises (`crate::the_desktops_told_github_needs_a_sign_in`).
         Err(why) => {
             here.refused(&why);
-            crate::doing::not_done(&why, strings)
+            (
+                crate::doing::not_done(&why, strings),
+                observation(Err(&why)),
+            )
         }
     }
 }

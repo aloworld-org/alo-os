@@ -451,3 +451,60 @@ fn at_full_access_a_change_the_disk_refuses_is_not_told_as_done() {
         "an attempt the disk refused was written down with nothing saying so: {entry:?}"
     );
 }
+
+#[test]
+fn only_installer_results_supply_inventory_evidence() {
+    use super::observation;
+    use alo_protocol::{Done, what_the_agent_says_back::InventoryObservation};
+    use alo_turn::NotDone;
+
+    let installed = Done::Installed {
+        application: "org.example.Editor".into(),
+        sandboxed: true,
+    };
+    assert_eq!(
+        observation(Ok(&installed)),
+        Some(InventoryObservation::Present)
+    );
+    assert_eq!(
+        observation(Err(&NotDone::InstallMissing)),
+        Some(InventoryObservation::Missing)
+    );
+    assert_eq!(
+        observation(Err(&NotDone::InstallUnknown)),
+        Some(InventoryObservation::Unknown)
+    );
+    assert_eq!(observation(Err(&NotDone::TurnClosed)), None);
+    let duplicate = NotDone::NotAnswered(alo_capability::AnswerError::NothingWaiting { number: 7 });
+    assert_eq!(observation(Err(&duplicate)), None);
+}
+
+#[test]
+fn waiting_and_unrelated_execution_return_no_install_evidence() {
+    for (name, level) in [
+        ("inventory-wait", HowCodeRuns::AskingEachTime),
+        ("inventory-rename", HowCodeRuns::AtFullTrust),
+    ] {
+        let elsewhere = Elsewhere::with_the_level(name, Some(level));
+        let mut record = Record::default();
+        on_a_turn(name, &mut record, |turning, grants, strings, granted| {
+            let invoice = granted.join("march.pdf");
+            let request = alo_protocol::FromAnAgent::read(&renaming(&invoice)).unwrap();
+            let (reply, evidence) = super::change_with_inventory(
+                request.verb().unwrap(),
+                &request.given(),
+                turning,
+                grants,
+                Commands::here(&elsewhere.here(), Some(&mut a_bracket())),
+                strings,
+                hour(),
+                noon(),
+            );
+            assert_eq!(evidence, None);
+            let waits = level == HowCodeRuns::AskingEachTime;
+            assert_eq!(waiting_under(&reply).is_some(), waits);
+            assert_eq!(told_it_was_done(&reply).is_some(), !waits);
+            assert_eq!(invoice.is_file(), waits);
+        });
+    }
+}
