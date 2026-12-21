@@ -167,6 +167,15 @@ pub trait AccessibilityTree {
         Ok(false)
     }
 
+    /// Replace the complete contents of an explicitly authorized document.
+    /// No fallback to simulated keyboard input or repeated calls.
+    ///
+    /// # Errors
+    /// An error after dispatch leaves execution uncertain. Read back separately.
+    fn replace_document(&self, _at: &NodeAt, _text: &str) -> Result<bool, TreeFault> {
+        Err(TreeFault::NotThere)
+    }
+
     /// **Choose `at` through `list`, the thing that holds it** — AT-SPI's
     /// `Selection` on the list, asked to select the child at `at`'s place in
     /// it, as a screen reader chooses an option (`accessible.choose_option`,

@@ -259,6 +259,11 @@ fn put_to_a_model(
     // corridor is on this network and is no road `alo_proxy::Road` names.
     let the_road_out = questions.road_out();
     match questions.what_answers() {
+        WhatAnswers::FromAProvider { .. } | WhatAnswers::FromAPairedMachine { .. }
+            if answered == Answered::LocalWords =>
+        {
+            ToAnAgent::refused(&strings.say(&NOTHING_ANSWERS_QUESTIONS.key(), &Filling::nothing()))
+        }
         WhatAnswers::Nothing => {
             ToAnAgent::refused(&strings.say(&NOTHING_ANSWERS_QUESTIONS.key(), &Filling::nothing()))
         }
@@ -413,7 +418,9 @@ pub(crate) fn putting(
     now: SystemTime,
 ) -> Result<Answer, NoAnswer> {
     match answered {
-        Answered::InWords => turning.asking(question, model, permission, answers, places, now),
+        Answered::LocalWords | Answered::InWords => {
+            turning.asking(question, model, permission, answers, places, now)
+        }
         Answered::AsTheNextRequest => {
             turning.asking_for_the_next_request(question, model, permission, answers, places, now)
         }
@@ -2500,6 +2507,26 @@ endpoint = \"https://{at}\"
         );
 
         let mut record = Record::default();
+        // A private editor request must stop before even looking for the key.
+        let private = on_a_machine_that_answers(&mut record, |turning, _, strings| {
+            put_to_a_model(
+                "private draft",
+                Answered::LocalWords,
+                turning,
+                &mut questions,
+                None,
+                strings,
+                noon(),
+            )
+        });
+        assert_eq!(
+            private.refusal().unwrap().text(),
+            crate::testing::in_english()
+                .say(&NOTHING_ANSWERS_QUESTIONS.key(), &Filling::nothing())
+                .text()
+        );
+        assert_eq!(record.len(), 0);
+
         let said = on_a_machine_that_answers(&mut record, |turning, _grants, strings| {
             put_to_a_model(
                 "may the tenant sublet?",
@@ -2783,6 +2810,27 @@ endpoint = \"https://{at}\"
         // Law 1's other half: it was answered here, so the entry says so and
         // nothing on it is about a destination.
         assert_eq!(record.len(), 1, "a question left no record");
+    }
+
+    #[test]
+    fn editor_revision_is_plain_text_and_leaves_one_private_record() {
+        let mut record = Record::default();
+        let private = "Confidential meeting Friday at ten";
+        let reply = "Please join us on Friday at ten.";
+        on_a_machine_that_answers(&mut record, |turning, _, _| {
+            let result = crate::editor_access::local_revision(
+                turning,
+                &mut holding("my-finetune", Ok(reply.to_owned())),
+                alo_adapters::editor_session::Revision::Formal,
+                private,
+                noon(),
+            );
+            assert_eq!(result.as_deref(), Ok(reply));
+        });
+        assert_eq!(record.len(), 1);
+        let entries = format!("{record:?}");
+        assert!(!entries.contains(private));
+        assert!(!entries.contains(reply));
     }
 
     /// The pinned runtime's answer holding one line of the protocol.

@@ -212,6 +212,10 @@ pub struct WhatIsGranted<'a> {
 }
 
 impl<'a> WhatIsGranted<'a> {
+    /// Reopen the authoritative grants for document reviews.
+    pub(crate) fn source(&self) -> &dyn Remembering {
+        self.file
+    }
     /// The list a service is holding, and the file it came from.
     pub fn of(holding: &'a mut Grants, file: &'a dyn Remembering) -> Self {
         Self { holding, file }

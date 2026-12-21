@@ -5,9 +5,31 @@ use crate::window_menu::WindowMenu;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::utils::{Logical, Point, Rectangle};
 
+use std::sync::Arc;
+
+/// Identity by allocation, not by the contents of the two empty markers.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Target(Arc<()>, Arc<()>);
+
+impl Target {
+    /// Capture one uninterrupted mapping and one metadata generation.
+    pub(crate) fn new(mapping: Arc<()>, metadata: Arc<()>) -> Self {
+        Self(mapping, metadata)
+    }
+}
+
+impl PartialEq for Target {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) && Arc::ptr_eq(&self.1, &other.1)
+    }
+}
+impl Eq for Target {}
+
 /// Bound to the exact decision, placement and text the person opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Review {
+    /// Exact visible window at review time.
+    pub target: Target,
     /// Task to resume.
     pub which: WhichTask,
     /// The daemon's decision number.
@@ -60,11 +82,87 @@ impl Review {
     }
 }
 
+/// The original window and a one-use answer channel.
+#[derive(Debug)]
+pub(crate) struct CopyQuestion {
+    /// Original surface.
+    surface: WlSurface,
+    /// Original task.
+    pub(crate) which: WhichTask,
+    /// Mapping and document metadata generation.
+    target: Target,
+    /// Client for the exact prepared snapshot.
+    question: alo_changing::editor_copy::Question,
+    /// Expire even if the worker has disconnected.
+    opened: std::time::Instant,
+}
+impl CopyQuestion {
+    /// Check the card was made for this exact offer.
+    pub(crate) fn matches(&self, r: &Review) -> bool {
+        r.number == self.question.number && r.which == self.which && r.target == self.target
+    }
+}
 impl crate::Server {
+    /// Install a daemon-backed question for the active editor.
+    pub fn review_editor_copy(
+        &mut self,
+        surface: &WlSurface,
+        which: WhichTask,
+        question: alo_changing::editor_copy::Question,
+    ) -> bool {
+        let Some(target) = self.surfaces.review_target(surface) else {
+            return false;
+        };
+        let copy = CopyQuestion {
+            surface: surface.clone(),
+            which,
+            target,
+            question,
+            opened: std::time::Instant::now(),
+        };
+        if self.alo_in_a_window.copy.is_some() || !self.copy_is_live(&copy) {
+            return false;
+        }
+        self.alo_in_a_window.copy = Some(copy);
+        true
+    }
+    /// A reassigned, stopped or remapped window can never authorize the copy.
+    pub(crate) fn copy_is_live(&self, c: &CopyQuestion) -> bool {
+        c.opened.elapsed() < std::time::Duration::from_secs(115)
+            && self.application_task(&c.surface) == Some(c.which)
+            && self.surfaces.review_target(&c.surface).as_ref() == Some(&c.target)
+            && self.tasks().is_in_application(c.which)
+            && self.tasks().the(c.which).is_some_and(|task| {
+                !task.paused() && task.what_is_happening() == alo_tasks::words::ALO_IS_WORKING
+            })
+    }
     /// Only a live, unambiguous single decision for this application.
     pub(crate) fn review_here(&self, surface: &WlSurface, field: &WindowMenu) -> Option<Review> {
         let which = self.application_task(surface)?;
         let task = self.tasks().the(which)?;
+        if let Some(copy) = &self.alo_in_a_window.copy
+            && copy.which == which
+            && self.copy_is_live(copy)
+        {
+            let sentence = format!("Save Documents/{}?", copy.question.name);
+            let mut panel = field.panel;
+            let visible = self
+                .the_window_a_band_hangs_from(surface, self.the_scale_an_edge_is_measured_at())
+                .intersection(Rectangle::from_size(self.the_room_an_edge_is_clamped_in()))?;
+            let width = (visible.size.w - 16).min(456);
+            if !Review::fits(&sentence, width) {
+                return None;
+            }
+            panel.loc.x = visible.loc.x + visible.size.w - width - 8;
+            panel.size = (width, 100).into();
+            return visible.contains_rect(panel).then(|| Review {
+                target: copy.target.clone(),
+                which,
+                number: copy.question.number,
+                sentence,
+                panel,
+            });
+        }
         let number = self.the_change_waiting.simple_question_for(which)?;
         let sentence = task.permissions().asking()?;
         if task.paused()
@@ -80,7 +178,9 @@ impl crate::Server {
             self.the_window_a_band_hangs_from(surface, self.the_scale_an_edge_is_measured_at());
         let visible =
             window.intersection(Rectangle::from_size(self.the_room_an_edge_is_clamped_in()))?;
+        let target = self.surfaces.review_target(surface)?;
         visible.contains_rect(panel).then(|| Review {
+            target,
             which,
             number,
             sentence: sentence.to_owned(),
@@ -110,7 +210,11 @@ impl crate::Server {
         menu: &WindowMenu,
         at: Point<i32, Logical>,
     ) {
-        let opened = self.alo_in_a_window.review.take();
+        let opened = self.alo_in_a_window.review.take().filter(|review| {
+            self.surfaces.review_target(surface).as_ref() == Some(&review.target)
+                && self.application_task(surface) == Some(review.which)
+                && self.whose_window_field_has_the_keyboard().as_ref() == Some(surface)
+        });
         self.the_panel_closes_and_the_band_lets_go(surface);
         let Some(review) = opened.filter(|r| menu.review.as_ref() == Some(r)) else {
             return;
@@ -122,6 +226,19 @@ impl crate::Server {
         else {
             return;
         };
+        if self
+            .alo_in_a_window
+            .copy
+            .as_ref()
+            .is_some_and(|c| c.matches(&review))
+        {
+            if let Some(copy) = self.alo_in_a_window.copy.take()
+                && self.copy_is_live(&copy)
+            {
+                let _ = copy.question.decision.try_send(allow);
+            }
+            return;
+        }
         let Some(places) = self.settings_places.as_ref() else {
             return;
         };
@@ -148,8 +265,18 @@ impl crate::Server {
 mod tests {
     use super::*;
     #[test]
+    fn reusing_a_title_or_remapping_does_not_restore_review_authority() {
+        let first = Target::default();
+        assert_eq!(first, first.clone());
+        assert_ne!(first, Target::new(first.0.clone(), Arc::default()));
+        assert_ne!(first, Target::new(Arc::default(), first.1.clone()));
+        assert_ne!(first, Target::default());
+    }
+
+    #[test]
     fn short_questions_and_distinct_choices_only() {
         let review = Review {
+            target: Target::default(),
             which: WhichTask::numbered(1),
             number: 4,
             sentence: "Open Editor?".into(),
