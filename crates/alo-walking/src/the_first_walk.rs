@@ -370,7 +370,7 @@ pub fn installation_recording() -> Walk {
     let secs = Duration::from_secs;
     let walk=first_start("install-history")
         .press(terminal.clone()).look("model-terminal",look)
-        .type_text(" export OLLAMA_HOST=127.0.0.1:11438 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1; ollama serve > ~/runtime.log 2>&1 &")
+        .type_text(" pkcheck --action-id org.freedesktop.Flatpak.app-install --process $$; systemd-cat -t install-trace echo desktop-policy-$?; export OLLAMA_HOST=127.0.0.1:11438 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1; ollama serve > ~/runtime.log 2>&1 &")
         .press(ret.clone()).wait(secs(4))
         .type_text(" ollama pull qwen2.5:3b && systemd-cat -t inventory-ready echo local-model")
         .mark().press(ret.clone())

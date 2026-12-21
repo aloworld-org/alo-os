@@ -152,6 +152,37 @@ impl TheRentedTool {
         if output.status.success() {
             Ok(String::from_utf8_lossy(&output.stdout).into_owned())
         } else {
+            let reason = String::from_utf8_lossy(&output.stderr).to_lowercase();
+            let class = [
+                "not authorized",
+                "not authorised",
+                "authorization",
+                "authentication",
+                "access denied",
+                "permission denied",
+                "denied",
+                "not allowed",
+                "not permitted",
+                "system helper",
+                "no space",
+                "runtime",
+                "timeout",
+                "network",
+                "signature",
+                "ostree",
+                "dbus",
+                "d-bus",
+                "deploy",
+                "refused",
+                "install",
+            ]
+            .iter()
+            .filter(|w| reason.contains(**w))
+            .collect::<Vec<_>>();
+            eprintln!(
+                "install-trace: failure {:?} tags {class:?}",
+                output.status.code()
+            );
             Err(heard::failure(&String::from_utf8_lossy(&output.stderr)))
         }
     }
@@ -179,6 +210,17 @@ impl Tool for TheRentedTool {
     }
 
     fn install(&self, source: &SourceName, application: &Application) -> Result<(), Failed> {
+        let status = std::process::Command::new("/usr/bin/pkcheck")
+            .args([
+                "--action-id",
+                "org.freedesktop.Flatpak.app-install",
+                "--process",
+                &std::process::id().to_string(),
+            ])
+            .output()
+            .ok()
+            .and_then(|o| o.status.code());
+        eprintln!("install-trace: daemon polkit {status:?}");
         self.act(&asked::install(source, application))
     }
 
