@@ -1,5 +1,6 @@
 //! Authority for a verified native draft. Nothing on the model wire can
 //! select the target, supply a review decision or choose the output folder.
+use crate::editor_review::{Allowed, Change, Pending, Review};
 use crate::{Questions, Remembering, WhatAnswers};
 use alo_adapters::{
     NodeAt,
@@ -26,16 +27,11 @@ pub trait Surface {
     /// Review this exact change once, then acquire exclusive access.
     /// # Errors
     /// Deny on disconnect, duplicate reply, refusal or unavailable lease.
-    fn review_edit(
-        &mut self,
-        document: &NodeAt,
-        old: &str,
-        new: &str,
-    ) -> Result<Self::Lease, Failure>;
+    fn review_edit(&mut self, review: Review<'_>) -> Result<(Allowed, Self::Lease), Failure>;
     /// Ask the person once about publishing these bytes at this path.
     /// # Errors
     /// Deny stale, missing, duplicate or negative replies.
-    fn review_copy(&mut self, document: &NodeAt, path: &Path, text: &str) -> Result<(), Failure>;
+    fn review_copy(&mut self, review: Review<'_>) -> Result<Allowed, Failure>;
 }
 
 /// Immutable subject of the initial verified insertion.
@@ -184,6 +180,26 @@ pub struct EditorAccess<'a, 'b, 'c, S> {
 }
 
 impl<'a, 'b, 'c, S: Surface> EditorAccess<'a, 'b, 'c, S> {
+    /// Attach to the verified initial draft without allowing the caller to
+    /// substitute a second application or accessibility object.
+    /// # Errors
+    /// Refuses a changed document, lost grant or inaccessible editor.
+    pub fn attach<'tree>(
+        self,
+        tree: &'tree dyn alo_adapters::AccessibilityTree,
+        title: String,
+        draft: String,
+    ) -> Result<
+        alo_adapters::editor_session::DraftSession<
+            alo_turn::native_editor::NativeEditor<'tree, Self>,
+        >,
+        Failure,
+    > {
+        let app = self.binding.app.clone();
+        let document = self.binding.document.clone();
+        alo_turn::native_editor::NativeEditor::attach(tree, self, app, title, document, draft)
+    }
+
     /// Bind the independently observed native document and user-selected directory.
     /// # Errors
     /// Refuse missing, expired or unscoped authority.
@@ -290,7 +306,10 @@ impl<S: Surface> Access for EditorAccess<'_, '_, '_, S> {
     }
     fn replacing(&mut self, doc: &NodeAt, old: &str, new: &str) -> Result<Self::Guard, Failure> {
         self.check(&self.binding.app, doc)?;
-        let lease = self.surface.review_edit(doc, old, new)?;
+        let (pending, review) =
+            Pending::begin(&self.binding.app, doc, Change::Replace { old, new });
+        let (decision, lease) = self.surface.review_edit(review)?;
+        pending.redeem(decision)?;
         self.check(&self.binding.app, doc)?;
         Ok(lease)
     }
@@ -298,7 +317,15 @@ impl<S: Surface> Access for EditorAccess<'_, '_, '_, S> {
         self.copy = None;
         self.check(&self.binding.app, doc)?;
         let target = CopyTarget::open(&self.binding, self.folder, name)?;
-        self.surface.review_copy(doc, &target.path, text)?;
+        let (pending, review) = Pending::begin(
+            &self.binding.app,
+            doc,
+            Change::Copy {
+                path: &target.path,
+                text,
+            },
+        );
+        pending.redeem(self.surface.review_copy(review)?)?;
         self.check(&self.binding.app, doc)?;
         if !target.valid(&self.binding, &target.folder) {
             return Err(Failure::Denied);
@@ -406,6 +433,85 @@ mod tests {
         assert_eq!(binding.current(APP, &doc), Err(Failure::Denied));
         fs::write(store.path(), "interrupted").unwrap();
         assert_eq!(binding.current(APP, &doc), Err(Failure::Denied));
+    }
+
+    #[test]
+    fn revocation_during_review_wins_over_the_allow_click() {
+        use crate::testing::{NothingIsBounded, in_english, nothing_has_been_chosen};
+        struct Revoking<'a>(&'a ThePersonsFile);
+        impl Surface for Revoking<'_> {
+            type Lease = ();
+            fn active(&self, _: &str, _: &NodeAt) -> bool {
+                true
+            }
+            fn review_edit(&mut self, review: Review<'_>) -> Result<(Allowed, ()), Failure> {
+                let (app, doc, change) = review.details();
+                assert_eq!(app, APP);
+                assert_eq!(doc.object, "/draft");
+                assert!(matches!(
+                    change,
+                    Change::Replace {
+                        old: "Friday",
+                        new: "Join on Friday"
+                    }
+                ));
+                alo_remembering::kept(self.0.path(), &Grants::default(), SystemTime::now())
+                    .unwrap();
+                Ok((review.allow_once(), ()))
+            }
+            fn review_copy(&mut self, _: Review<'_>) -> Result<Allowed, Failure> {
+                unreachable!()
+            }
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let store = ThePersonsFile::at(&dir.path().join("grants"));
+        let now = SystemTime::now();
+        let life = Duration::from_secs(600);
+        let mut grants = Grants::default();
+        grants.grant(Grant::checked("@files", Reach::Application(APP.into()), now, life).unwrap());
+        alo_remembering::kept(store.path(), &grants, now).unwrap();
+        let mut record = alo_record::Record::default();
+        let strings = in_english();
+        let mut indicator = alo_egress::Indicator::default();
+        let mut bounding = NothingIsBounded;
+        let mut machine = alo_turn::Machine::carrying_out_file_verbs(
+            &strings,
+            &alo_files::OnThisMachine,
+            &mut bounding,
+            &mut indicator,
+            &mut record,
+        )
+        .unwrap();
+        let mut turning = Turning::beginning(
+            alo_context::Context::at_invocation(now),
+            "@files",
+            life,
+            &mut grants,
+            &mut machine,
+        )
+        .unwrap();
+        let mut questions = nothing_has_been_chosen();
+        let stopped = AtomicBool::new(false);
+        let doc = NodeAt {
+            holder: ":1.5".into(),
+            object: "/draft".into(),
+        };
+        let mut access = EditorAccess::bind(
+            &mut turning,
+            &mut questions,
+            &store,
+            &stopped,
+            Revoking(&store),
+            APP,
+            &doc,
+            dir.path(),
+        )
+        .unwrap();
+        assert_eq!(
+            access.replacing(&doc, "Friday", "Join on Friday"),
+            Err(Failure::Denied)
+        );
+        assert_eq!(access.check(APP, &doc), Err(Failure::Denied));
     }
 
     #[test]
