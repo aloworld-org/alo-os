@@ -501,3 +501,14 @@ the only moment a window may say so.
   turn and is never answered by a Stop.
 - **An agent written before this** reads the half-close as the person having
   answered, and ends the turn too.
+
+### Single explicit installation
+
+For a fresh request of the form `Install <application ID> from Flathub`
+without a window or earlier conversation, the agent asks the model for one
+matching proposal. The daemon still applies the current access level.
+When approval is required the agent sends the ordinary waiting sentence
+and half-closes its output. The shell holds the connection through the
+person’s decision and the daemon’s reply. Closing the connection ends
+the turn. There is no second model call or automatic resubmission after
+a denial, a lost reply or an inconclusive inventory check.

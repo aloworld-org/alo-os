@@ -284,12 +284,8 @@ fn driving_from(
     instructions: Instructions,
     mut steps: Vec<AStep>,
 ) -> WhatHappened {
-    if window.is_none()
-        && earlier.is_empty()
-        && steps.is_empty()
-        && may_reach.is_at_full_access()
-        && verbs.of("install_application").is_some()
-        && let Some(id) = crate::explicit_install::target(request)
+    if steps.is_empty()
+        && let Some(id) = single_install_target(earlier, window, request, verbs)
     {
         return install_once(request, id, door);
     }
@@ -691,5 +687,20 @@ fn install_once(request: &str, id: &str, door: &mut dyn TheDoor) -> WhatHappened
             after,
         },
         Err(result) => *result,
+    }
+}
+
+/// A fresh, single-target install can finish at the approval card. This
+/// selects a plan only. The daemon decides whether the change may run.
+#[must_use]
+pub fn single_install_target<'a>(
+    earlier: &TheConversationSoFar,
+    window: Option<&TheWindowOffered>,
+    request: &'a str,
+    verbs: &Verbs,
+) -> Option<&'a str> {
+    match (window, earlier.is_empty(), verbs.of("install_application")) {
+        (None, true, Some(_)) => crate::explicit_install::target(request),
+        _ => None,
     }
 }
