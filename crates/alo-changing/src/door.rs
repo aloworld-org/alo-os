@@ -37,7 +37,7 @@
 //! the daemon carries the change out before it answers, and their caller asks
 //! off any frame loop (2026-11-15).
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -45,6 +45,7 @@ use std::time::Duration;
 use alo_nearby::MachineId;
 use alo_protocol::{AfterRevoking, FromAPerson, Standing, ToAPerson};
 
+use crate::InventoryObservation;
 use crate::answered::Answered;
 use crate::answering::Answering;
 use crate::knocking::Knocking;
@@ -115,7 +116,12 @@ impl TheDaemonsDoor {
 
     /// What an approve or a decline came back as.
     fn answer(&self, request: &FromAPerson) -> Option<Answered> {
-        match self.asked_within(request, AN_ANSWERS_PATIENCE).ok()? {
+        Self::as_answer(self.asked_within(request, AN_ANSWERS_PATIENCE).ok()?)
+    }
+
+    /// Preserve refusal wording and snapshot status in either wire format.
+    fn as_answer(reply: ToAPerson) -> Option<Answered> {
+        match reply {
             ToAPerson::Did(done) => Some(Answered::It(Box::new(done))),
             // **A change that ran and cannot be undone** (2026-10-28) — see
             // `Answered::ItCannotBeUndone`.
@@ -146,6 +152,17 @@ impl TheDaemonsDoor {
         request: &FromAPerson,
         patience: Duration,
     ) -> Result<ToAPerson, Unheard> {
+        let line = request.written().map_err(|_| Unheard::NotAnswered)?;
+        let stream = self.send_line(&line, patience)?;
+        let mut answer = String::new();
+        BufReader::new(stream)
+            .read_line(&mut answer)
+            .map_err(|_| Unheard::NotAnswered)?;
+        ToAPerson::read(answer.trim_end()).map_err(|_| Unheard::NotAnswered)
+    }
+
+    /// Write one request on a fresh connection, without retries.
+    fn send_line(&self, line: &str, patience: Duration) -> Result<UnixStream, Unheard> {
         let stream = UnixStream::connect(&self.socket).map_err(|_| Unheard::NobodyThere)?;
         stream
             .set_write_timeout(Some(patience))
@@ -154,7 +171,6 @@ impl TheDaemonsDoor {
             .set_read_timeout(Some(patience))
             .map_err(|_| Unheard::NotAnswered)?;
 
-        let line = request.written().map_err(|_| Unheard::NotAnswered)?;
         (&stream)
             .write_all(line.as_bytes())
             .map_err(|_| Unheard::NotAnswered)?;
@@ -162,11 +178,7 @@ impl TheDaemonsDoor {
             .write_all(b"\n")
             .map_err(|_| Unheard::NotAnswered)?;
 
-        let mut answer = String::new();
-        BufReader::new(&stream)
-            .read_line(&mut answer)
-            .map_err(|_| Unheard::NotAnswered)?;
-        ToAPerson::read(answer.trim_end()).map_err(|_| Unheard::NotAnswered)
+        Ok(stream)
     }
 
     /// The knock, or [`None`] for every way it can fail to happen — which
@@ -280,6 +292,25 @@ impl Answering for TheDaemonsDoor {
     /// text rather than deciding what it meant.
     fn approve(&self, number: u64) -> Option<Answered> {
         self.answer(&FromAPerson::Approve { number })
+    }
+
+    fn approve_with_inventory(
+        &self,
+        number: u64,
+    ) -> Option<(Answered, Option<InventoryObservation>)> {
+        use alo_protocol::install_inventory::approval;
+        let request = approval::request(number)?;
+        let stream = self.send_line(&request, AN_ANSWERS_PATIENCE).ok()?;
+        let mut reply = String::new();
+        let limit = alo_protocol::LONGEST_ANSWER.saturating_add(2);
+        BufReader::new(stream)
+            .take(limit as u64)
+            .read_line(&mut reply)
+            .ok()?;
+        let line = reply.strip_suffix('\n')?;
+        let (answer, inventory) =
+            approval::read_reply(number, line.strip_suffix('\r').unwrap_or(line))?;
+        Some((Self::as_answer(answer)?, inventory))
     }
 
     /// The person said no to the change standing under this number.
