@@ -80,6 +80,16 @@ mod tests {
     }
 
     #[test]
+    fn application_identifiers_are_bounded_in_bytes() {
+        let longest = format!("org.example.{}", "a".repeat(255 - "org.example.".len()));
+        assert_eq!(
+            target(&format!("Install {longest} from Flathub")),
+            Some(longest.as_str())
+        );
+        assert_eq!(target(&format!("Install {longest}b from Flathub")), None);
+    }
+
+    #[test]
     fn the_model_cannot_change_the_target_or_add_an_action() {
         let id = "org.example.Editor";
         let valid = r#"["install_application","org.example.Editor","flathub"]"#;

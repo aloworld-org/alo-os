@@ -288,7 +288,6 @@ fn driving_from(
         && earlier.is_empty()
         && steps.is_empty()
         && may_reach.is_at_full_access()
-        && how_far.rounds() > 0
         && verbs.of("install_application").is_some()
         && let Some(id) = crate::explicit_install::target(request)
     {

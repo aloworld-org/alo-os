@@ -175,7 +175,27 @@ fn start_request(
         the_eighth
     );
     (&shell).write_all(request.as_bytes()).unwrap();
-    let (daemon, _) = listening.accept().unwrap();
+    // If the process exits before opening its socket, fail this test immediately.
+    listening.set_nonblocking(true).unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    let daemon = loop {
+        let accepted = listening.accept();
+        match &accepted {
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                assert!(
+                    agent.try_wait().unwrap().is_none(),
+                    "agent exited before connecting"
+                );
+                assert!(
+                    std::time::Instant::now() < deadline,
+                    "agent did not connect"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            _ => break accepted.unwrap().0,
+        }
+    };
+    daemon.set_nonblocking(false).unwrap();
     daemon
         .set_read_timeout(Some(Duration::from_secs(30)))
         .unwrap();
