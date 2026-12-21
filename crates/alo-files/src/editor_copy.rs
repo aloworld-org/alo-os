@@ -61,8 +61,8 @@ fn publish(
         openat(
             folder,
             ".",
-            OFlags::TMPFILE | OFlags::WRONLY | OFlags::CLOEXEC,
-            Mode::RUSR | Mode::WUSR,
+            OFlags::TMPFILE.union(OFlags::WRONLY).union(OFlags::CLOEXEC),
+            Mode::RUSR.union(Mode::WUSR),
         )
         .map_err(|_| CopyFailure::Unavailable)?,
     );
@@ -88,7 +88,10 @@ fn verify(folder: &File, name: &str, created: &File, text: &str) -> std::io::Res
     let saved = File::from(openat(
         folder,
         name,
-        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        OFlags::RDONLY
+            .union(OFlags::CLOEXEC)
+            .union(OFlags::NOFOLLOW)
+            .union(OFlags::NONBLOCK),
         Mode::empty(),
     )?);
     let a = created.metadata()?;
@@ -128,10 +131,14 @@ mod tests {
             Err(CopyFailure::Exists)
         );
         assert_eq!(fs::read_to_string(&target)?, draft);
-        assert_eq!(target.metadata()?.mode() & 0o077, 0);
+        assert_eq!(target.metadata()?.mode() & 0o777, 0o600);
         let original = File::open(&target)?;
         assert!(verify(&folder, name, &original, "Friday").is_err());
         fs::rename(&target, dir.join("old"))?;
+        // A symlink to the very same inode would pass a metadata and byte check.
+        std::os::unix::fs::symlink(dir.join("old"), &target)?;
+        assert!(verify(&folder, name, &original, draft).is_err());
+        fs::remove_file(&target)?;
         fs::write(&target, draft)?;
         assert!(verify(&folder, name, &original, draft).is_err());
         fs::remove_dir_all(dir)
