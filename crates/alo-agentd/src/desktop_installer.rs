@@ -71,6 +71,7 @@ impl Tool for DesktopInstaller {
         }
         let stream = UnixStream::connect(&self.socket).map_err(|_| unavailable())?;
         let peer = rustix::net::sockopt::socket_peercred(&stream).map_err(|_| unavailable())?;
+        eprintln!("install-trace: reached desktop peer");
         if peer.uid != rustix::process::geteuid()
             || std::fs::read_link(format!("/proc/{}/exe", peer.pid.as_raw_nonzero()))
                 .ok()

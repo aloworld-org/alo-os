@@ -43,6 +43,7 @@ fn listed<'a>(catalogue: &'a Catalogue, id: &str) -> Option<&'a alo_software::Li
 /// Start outside the frame loop. Absence of the final acknowledgement is
 /// inconclusive. The daemon still checks the machine's own inventory.
 pub(super) fn requested(mut stream: UnixStream, id: String) {
+    eprintln!("install-trace: service authenticated {}", daemon(&stream));
     if !daemon(&stream) || BUSY.swap(true, Ordering::AcqRel) {
         return;
     }
