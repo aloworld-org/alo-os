@@ -32,20 +32,43 @@ pub(super) fn serve() -> Result<ExitCode, String> {
         }
         let frame = line.strip_suffix('\n').ok_or("Incomplete editor request")?;
         let (mode, text) = frame.split_once('\t').ok_or("Invalid editor request")?;
-        let question = prompt(mode, text).ok_or("Unsupported editor request")?;
-        let mut door = AtTheDaemonsSocket::opened(&at).map_err(|_| "Cannot reach the daemon")?;
-        let reply = door
-            .asking(&FromAnAgent::Ask {
+        let revised = generate(mode, text, |question| {
+            let mut door =
+                AtTheDaemonsSocket::opened(&at).map_err(|_| "Cannot reach the daemon")?;
+            match door.asking(&FromAnAgent::Ask {
                 answered: Answered::LocalWords,
                 question,
-            })
-            .map_err(|_| "No local answer")?;
-        let ToAnAgent::Answered { text: answer, .. } = reply else {
-            return Err("Local editor generation refused".into());
-        };
-        let revised = validated(mode, text, &answer).ok_or("Revision needs review")?;
+            }) {
+                Ok(ToAnAgent::Answered { text, .. }) => Ok(text),
+                Ok(_) => Err("Local editor generation refused"),
+                Err(_) => Err("No local answer"),
+            }
+        })?;
         writeln!(io::stdout().lock(), "{revised}").map_err(|_| "Editor disconnected")?;
     }
+}
+
+/// Retry malformed prose once. Never retry a refusal or a failed transport.
+/// No edit has been submitted, and the rejected answer stays out of the prompt.
+fn generate(
+    mode: &str,
+    text: &str,
+    mut ask: impl FnMut(String) -> Result<String, &'static str>,
+) -> Result<String, &'static str> {
+    let question = prompt(mode, text).ok_or("Unsupported editor request")?;
+    let answer = ask(question)?;
+    if let Some(line) = validated(mode, text, &answer) {
+        return Ok(line.to_owned());
+    }
+    let instruction = match mode {
+        "formal" => "Make this more professional. Keep the date and time.",
+        "shorter" => "Use fewer words. Keep the date and time.",
+        _ => "Draft a single short sentence.",
+    };
+    let second = ask(format!("{instruction} Return only one sentence.\n{text}"))?;
+    validated(mode, text, &second)
+        .map(str::to_owned)
+        .ok_or("Revision needs review")
 }
 
 /// Keep each request independent of conversation history and the verb list.
@@ -54,7 +77,9 @@ fn prompt(mode: &str, text: &str) -> Option<String> {
         return None;
     }
     match mode {
-        "draft" if text.to_ascii_lowercase().starts_with("draft ") => Some(text.to_owned()),
+        "draft" if text.to_ascii_lowercase().starts_with("draft ") => Some(format!(
+            "Write a concise draft. Return one short sentence on one line. Do not invent dates, deadlines or names. {text}"
+        )),
         "formal" => Some(format!(
             "Rewrite formally. Keep all details. Output one sentence only.\n{text:?}"
         )),
@@ -97,5 +122,42 @@ mod tests {
             Some("Join Friday.")
         );
         assert_eq!(validated("formal", "Hello", "A\nB"), None);
+    }
+
+    #[test]
+    fn only_invalid_prose_gets_one_retry() {
+        let request = "Draft an invitation for Friday at 10 AM.";
+        let mut calls = 0;
+        let result = generate("draft", request, |question| {
+            calls += 1;
+            assert!(question.contains(request));
+            assert!(!question.contains("Monday"));
+            Ok(if calls == 1 {
+                "Monday"
+            } else {
+                "Join us Friday at 10 AM."
+            }
+            .into())
+        });
+        assert_eq!(calls, 2);
+        assert_eq!(result.as_deref(), Ok("Join us Friday at 10 AM."));
+        calls = 0;
+        assert!(
+            generate("draft", request, |_| {
+                calls += 1;
+                Ok("Monday".into())
+            })
+            .is_err()
+        );
+        assert_eq!(calls, 2);
+        calls = 0;
+        assert!(
+            generate("draft", request, |_| {
+                calls += 1;
+                Err("Denied")
+            })
+            .is_err()
+        );
+        assert_eq!(calls, 1);
     }
 }
