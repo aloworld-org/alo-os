@@ -385,7 +385,7 @@ impl TheApplicationDoor {
                 // A whole line, so this connection is finished either way.
                 HowFarAlong::ALine(line) => {
                     if let Some(id) = line.strip_prefix("install-flathub-v1 ") {
-                        crate::desktop_install::requested(caller.talking, id.to_owned());
+                        let _ = crate::desktop_install::requested(caller.talking, id.to_owned());
                         continue;
                     }
                     // **A count holds its connection**, so it is handed on

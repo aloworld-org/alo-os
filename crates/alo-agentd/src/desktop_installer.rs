@@ -34,13 +34,30 @@ fn unavailable() -> Failed {
 }
 
 /// Require the exact final acknowledgement including EOF.
-fn dispatch(mut stream: UnixStream, id: &str) -> std::io::Result<bool> {
+fn dispatch(mut stream: UnixStream, id: &str) -> std::io::Result<()> {
     stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     stream.set_read_timeout(Some(Duration::from_secs(300)))?;
     writeln!(stream, "install-flathub-v1 {id}")?;
     let mut reply = Vec::new();
     stream.take(4).read_to_end(&mut reply)?;
-    Ok(reply == b"ok\n")
+    if reply == b"ok\n" {
+        Ok(())
+    } else {
+        Err(std::io::ErrorKind::InvalidData.into())
+    }
+}
+
+/// Do not disclose the application to a different process listening at the path.
+fn check_desktop(uid: u32, exe: &Path) -> Result<(), Failed> {
+    if uid != rustix::process::geteuid().as_raw() || exe != Path::new("/usr/bin/alo-desktop") {
+        return Err(unavailable());
+    }
+    Ok(())
+}
+
+/// Other sources and managed network routes retain their existing installers.
+fn use_desktop(source: &str, direct: bool) -> bool {
+    source == "flathub" && direct
 }
 
 impl Tool for DesktopInstaller {
@@ -66,30 +83,55 @@ impl Tool for DesktopInstaller {
         self.local.install_a_file(a, path)
     }
     fn install(&self, source: &SourceName, app: &Application) -> Result<(), Failed> {
-        if source.as_str() != "flathub" || !self.local.through().is_straight() {
+        if !use_desktop(source.as_str(), self.local.through().is_straight()) {
             return self.local.install(source, app);
         }
         let stream = UnixStream::connect(&self.socket).map_err(|_| unavailable())?;
         let peer = rustix::net::sockopt::socket_peercred(&stream).map_err(|_| unavailable())?;
-        if peer.uid != rustix::process::geteuid()
-            || std::fs::read_link(format!("/proc/{}/exe", peer.pid.as_raw_nonzero()))
-                .ok()
-                .as_deref()
-                != Some(Path::new("/usr/bin/alo-desktop"))
-        {
-            return Err(unavailable());
-        }
-        if dispatch(stream, app.identifier()).unwrap_or(false) {
-            Ok(())
-        } else {
-            Err(unavailable())
-        }
+        let executable = std::fs::read_link(format!("/proc/{}/exe", peer.pid.as_raw_nonzero()))
+            .map_err(|_| unavailable())?;
+        check_desktop(peer.uid.as_raw(), &executable)?;
+        dispatch(stream, app.identifier()).map_err(|_| unavailable())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn missing_desktop_does_not_fall_back_to_the_local_installer() -> Result<(), &'static str> {
+        let local = DesktopInstaller {
+            local: TheRentedTool::at("/usr/bin/true"),
+            socket: PathBuf::new(),
+        };
+        let catalogue = alo_software::Catalogue::decided().map_err(|_| "catalogue")?;
+        let kate = catalogue
+            .every()
+            .iter()
+            .find(|app| app.application().identifier() == "org.kde.kate")
+            .ok_or("missing Kate")?;
+        assert!(local.install(kate.source(), kate.application()).is_err());
+        assert!(
+            local
+                .install(
+                    &SourceName::checked("other").ok_or("invalid source")?,
+                    kate.application()
+                )
+                .is_ok()
+        );
+        Ok(())
+    }
+    #[test]
+    fn direct_flathub_requires_the_actual_desktop() {
+        let uid = rustix::process::geteuid().as_raw();
+        let exe = Path::new("/usr/bin/alo-desktop");
+        assert!(check_desktop(uid, exe).is_ok());
+        assert!(check_desktop(uid.wrapping_add(1), exe).is_err());
+        assert!(check_desktop(uid, Path::new("/tmp/alo-desktop")).is_err());
+        assert!(use_desktop("flathub", true));
+        assert!(!use_desktop("flathub", false));
+        assert!(!use_desktop("other", true));
+    }
     #[test]
     fn only_a_single_complete_acknowledgement_counts() -> std::io::Result<()> {
         use std::io::{BufRead as _, BufReader};
@@ -102,7 +144,7 @@ mod tests {
             assert_eq!(line, "install-flathub-v1 org.example.Editor\n");
             reader.get_mut().write_all(reply.as_bytes())?;
             drop(reader);
-            assert!(matches!(worker.join(),Ok(Ok(ok)) if ok==(reply=="ok\n")));
+            assert!(matches!(worker.join(),Ok(result) if result.is_ok()==(reply=="ok\n")));
         }
         Ok(())
     }
