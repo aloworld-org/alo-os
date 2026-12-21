@@ -139,6 +139,7 @@ mod done;
 pub mod editor_copy;
 mod frame;
 mod github_sign_in;
+pub mod install_inventory;
 mod naming;
 mod pairing;
 mod person;

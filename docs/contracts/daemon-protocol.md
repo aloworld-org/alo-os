@@ -1077,6 +1077,23 @@ pin the existing replies and the agent's `alo-action-v1` report. Those readers
 reject an extra `verification` field. A sender must negotiate support before
 sending richer evidence and keep the existing reply for older clients.
 
+**Opt-in agent install proposals (codec only).** The following format is
+reserved for peers that explicitly support inventory checks. The running
+daemon and agent still exchange format 1. This request is an ordinary
+`install_application` proposal subject to the same validation, permission
+and approval checks. A format-1 daemon rejects it before dispatch.
+
+```json
+{"format":2,"install_with_inventory":[{"named":"application","is":"org.example.Editor"},{"named":"source","is":"flathub"}]}
+```
+
+The reply carries `format` 2, the existing `tells` object and a required
+`inventory` field. Only a `done-without-asking` installation can carry
+`"present"`. A refusal can carry `"missing"` or `"unknown"` after installer
+completion. Both block dependent actions. A pending proposal or refusal
+without evidence carries explicit `null`. A malformed or lost reply leaves
+the outcome unresolved. Never resend the proposal to recover an answer.
+
 `reached` was added **additively on 2026-10-13 too**, with the third family —
 `open_application`, `focus_application` and `close_application`. A client
 written against the six, or against the seven, reads it as a shape it has no arm

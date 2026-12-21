@@ -128,3 +128,78 @@ fn legacy_requests_cannot_silently_drop_an_inventory_opt_in() {
         }
     }
 }
+
+#[test]
+fn inventory_opt_in_can_only_propose_an_install() {
+    use alo_protocol::{FromAPerson, FromAnAgent, install_inventory::*};
+    let legacy = r#"{"format":1,"asks":{"propose":{"verb":"install_application","given":[{"named":"application","is":"org.example.Editor"}]}}}"#;
+    let proposal = FromAnAgent::read(legacy).unwrap();
+    let line = request(&proposal).unwrap();
+    assert_eq!(read_request(&line), Some(proposal.clone()));
+    let at_limit = format!("{line}{}", " ".repeat(alo_protocol::LONGEST - line.len()));
+    assert_eq!(read_request(&at_limit), Some(proposal));
+    assert!(read_request(&format!("{at_limit} ")).is_none());
+    let mut huge = FromAnAgent::read(legacy).unwrap();
+    if let FromAnAgent::Propose { given, .. } = &mut huge {
+        given.resize(30_000, given.first().unwrap().clone());
+    }
+    assert!(request(&huge).is_none());
+    assert!(FromAnAgent::read(&line).is_err());
+    assert!(FromAPerson::read(&line).is_err());
+    for other in [
+        legacy.replace("install_application", "open_application"),
+        legacy.replace("propose", "read"),
+    ] {
+        assert!(request(&FromAnAgent::read(&other).unwrap()).is_none());
+    }
+    for bad in [
+        legacy.to_owned(),
+        line.replace(":2,", ":1,"),
+        line.replace(":2,", ":2,\"inventory\":\"present\","),
+        line.replace(":2,", ":2,\"format\":2,"),
+        line.replace(":2,", ":2,\n"),
+        format!("{line}{line}"),
+        "[2,[]]".to_owned(),
+        format!("{line}{}", " ".repeat(alo_protocol::LONGEST)),
+    ] {
+        assert!(read_request(&bad).is_none());
+    }
+}
+
+#[test]
+fn inventory_evidence_must_agree_with_the_automatic_reply() {
+    use alo_protocol::{install_inventory::*, what_the_agent_says_back::InventoryObservation::*};
+    let installed = r#"{"format":1,"tells":{"done-without-asking":{"did":{"installed":{"application":"org.example.Editor","sandboxed":true}},"said":{"text":"same","came_from":"the-source"}}}}"#;
+    let refused = r#"{"format":1,"tells":{"refused":{"text":"same","came_from":"the-source"}}}"#;
+    let waiting = r#"{"format":1,"tells":{"proposed":{"number":7,"sentence":{"text":"same","came_from":"the-source"},"lapses_in":300}}}"#;
+    let read = r#"{"format":1,"tells":{"did":{"installed":{"application":"org.example.Editor","sandboxed":true}}}}"#;
+    for (legacy, allowed) in [
+        (installed, vec![Some(Present)]),
+        (refused, vec![None, Some(Missing), Some(Unknown)]),
+        (waiting, vec![None]),
+        (read, vec![]),
+    ] {
+        let answer = ToAnAgent::read(legacy).unwrap();
+        assert!(read_reply(legacy).is_none());
+        assert!(read_reply(&legacy.replace(":1,", ":2,")).is_none());
+        for evidence in [None, Some(Present), Some(Missing), Some(Unknown)] {
+            let encoded = reply(answer.clone(), evidence);
+            let wire = format!(
+                "{},\"inventory\":{}}}",
+                legacy.strip_suffix('}').unwrap().replace(":1,", ":2,"),
+                serde_json::to_string(&evidence).unwrap()
+            );
+            assert!(ToAnAgent::read(&wire).is_err());
+            if allowed.contains(&evidence) {
+                let line = encoded.unwrap();
+                assert_eq!(read_reply(&line), Some((answer.clone(), evidence)));
+                assert_eq!(read_reply(&wire), read_reply(&line));
+                assert!(read_reply(&line.replace(":2,", ":1,")).is_none());
+                assert!(read_reply(&line.replace(":2,", ":2,\"inventory\":null,")).is_none());
+            } else {
+                assert!(encoded.is_none());
+                assert!(read_reply(&wire).is_none());
+            }
+        }
+    }
+}
