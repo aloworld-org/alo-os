@@ -141,13 +141,14 @@ A question may also say **what it wants back**, and nothing else:
 | `answered` | Means |
 |---|---|
 | absent, or `"in-words"` | An answer in words. What every `ask` meant before this field existed. |
+| `"local-words"` | Plain text only if the existing choice is an on-device runtime. Refuse paired machines and providers before requesting a key or forwarding text. The agent cannot select a destination or trigger a fallback. |
 | `"as-the-next-request"` | The agent is asking a model for its own next request, which must be a line of this protocol. |
 
 Added 2026-09-14, additively: an `ask` without the field reads exactly as it
 always did, and one in words is written without it. Any other value — a place,
-a schema, anything not one of these two — refuses the whole request.
+a schema, anything outside the table — refuses the whole request.
 
-It decides one thing. When the place the person chose is the model runtime alo
+For the two original answer types, when the place the person chose is the model runtime alo
 OS pins, a question `as-the-next-request` is put to it **held to the protocol's
 envelope** — the version and exactly one of `read`, `propose` and `ask`, with
 nothing about what is inside the door (ADR 0032) — and a question in words never
