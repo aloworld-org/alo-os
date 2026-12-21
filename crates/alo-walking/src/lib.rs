@@ -72,5 +72,6 @@ pub use report::{Check, Report, Verdict};
 pub use settling::Settling;
 pub use step::{Pointing, Since, Step, Walk};
 pub use strokes::Pace;
+pub use the_first_walk::installation_recording;
 pub use the_first_walk::{THE_PROVIDER_KEY, the_first_walk};
 pub use walking::walk;

@@ -72,6 +72,8 @@ impl Booting {
             format!("file:{}", path(&self.serial)),
             "-qmp".to_owned(),
             format!("tcp:127.0.0.1:{},server=on,wait=off", self.qmp_port),
+            "-qmp".to_owned(),
+            "tcp:127.0.0.1:4446,server=on,wait=off".to_owned(),
             "-no-reboot".to_owned(),
         ]);
         arguments
