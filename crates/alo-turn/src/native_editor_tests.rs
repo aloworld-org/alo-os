@@ -18,6 +18,8 @@ fn node(object: &str) -> NodeAt {
 struct Tree {
     text: RefCell<String>,
     calls: Cell<usize>,
+    live: Cell<bool>,
+    revoke_after: Cell<Option<usize>>,
     changed: Cell<bool>,
     lost_reply: Cell<bool>,
     password: Cell<bool>,
@@ -29,6 +31,8 @@ impl Tree {
         Self {
             text: RefCell::new(INITIAL.into()),
             calls: Cell::new(0),
+            live: Cell::new(true),
+            revoke_after: Cell::new(None),
             changed: Cell::new(false),
             lost_reply: Cell::new(false),
             password: Cell::new(false),
@@ -78,6 +82,13 @@ impl AccessibilityTree for Tree {
     }
     fn text(&self, at: &NodeAt) -> Result<String, TreeFault> {
         assert_eq!(*at, node("/draft"));
+        if let Some(left) = self.revoke_after.get() {
+            if left == 0 {
+                self.live.set(false);
+            } else {
+                self.revoke_after.set(Some(left - 1));
+            }
+        }
         Ok(self.text.borrow().clone())
     }
     fn actions(&self, _: &NodeAt) -> Result<Vec<String>, TreeFault> {
@@ -206,5 +217,19 @@ fn fail_closed_on_lost_grant_document_or_acknowledgement() -> Result<(), Failure
         assert_eq!(session.follow_up("shorten it"), Err(Failure::Unverified));
     }
     assert_eq!(tree.calls.get(), 1);
+    Ok(())
+}
+
+#[test]
+fn revoked_while_reading_the_final_preimage_never_writes() -> Result<(), Failure> {
+    let dir = tempfile::tempdir().map_err(|_| Failure::Denied)?;
+    let tree = Tree::new();
+    let mut session = attach(&tree, &dir, &tree.live, true)?;
+    // First read validates the follow-up. The second runs under the edit lease.
+    tree.revoke_after.set(Some(1));
+    assert_eq!(session.follow_up("Make it shorter."), Err(Failure::Denied));
+    assert!(!tree.live.get());
+    assert_eq!(tree.calls.get(), 0);
+    assert_eq!(*tree.text.borrow(), INITIAL);
     Ok(())
 }

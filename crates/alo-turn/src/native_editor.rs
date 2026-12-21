@@ -107,11 +107,23 @@ impl<A: Access> Editor for NativeEditor<'_, A> {
         {
             return Err(Failure::Changed);
         }
-        self.tree.text(&self.document).map_err(|_| Failure::Changed)
+        // Walking the tree and fetching text each cross a process boundary.
+        // Cancellation or revocation during either must invalidate the result.
+        self.access.check(&self.app, &self.document)?;
+        let text = self
+            .tree
+            .text(&self.document)
+            .map_err(|_| Failure::Changed)?;
+        self.access.check(&self.app, &self.document)?;
+        Ok(text)
     }
     fn revise(&mut self, how: Revision, text: &str) -> Result<String, Failure> {
         self.access.check(&self.app, &self.document)?;
-        self.access.generate(how, text)
+        let revised = self.access.generate(how, text)?;
+        if !crate::draft_details::preserves_schedule(text, &revised) {
+            return Err(Failure::InvalidRevision);
+        }
+        Ok(revised)
     }
     fn replace(&mut self, expected: &str, text: &str) -> Result<(), Failure> {
         let _guard = self.access.replacing(&self.document, expected, text)?;

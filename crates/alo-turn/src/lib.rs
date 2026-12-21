@@ -182,6 +182,7 @@ mod choosing_on_the_file_chooser;
 pub mod crossing;
 #[cfg(test)]
 mod down_the_corridor;
+pub mod draft_details;
 pub mod how_an_application_starts;
 mod installing_an_application;
 pub mod kept;
