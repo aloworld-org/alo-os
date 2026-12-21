@@ -99,6 +99,33 @@ impl Tool for DesktopInstaller {
 mod tests {
     use super::*;
     #[test]
+    fn local_failures_are_neither_empty_inventories_nor_successful_changes()
+    -> Result<(), &'static str> {
+        let tool = DesktopInstaller {
+            local: TheRentedTool::at("/usr/bin/false"),
+            socket: PathBuf::new(),
+        };
+        let catalogue = alo_software::Catalogue::decided().map_err(|_| "catalogue")?;
+        let kate = catalogue
+            .every()
+            .iter()
+            .find(|app| app.application().identifier() == "org.kde.kate")
+            .ok_or("missing Kate")?;
+        let app = kate.application();
+        assert!(tool.sources().is_err());
+        assert!(tool.installed().is_err());
+        assert!(tool.open().is_err());
+        assert!(tool.updates(kate.source()).is_err());
+        assert!(tool.update(app).is_err());
+        assert!(tool.remove(app).is_err());
+        assert!(
+            tool.install_a_file(app, Path::new("example.flatpak"))
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[test]
     fn missing_desktop_does_not_fall_back_to_the_local_installer() -> Result<(), &'static str> {
         let local = DesktopInstaller {
             local: TheRentedTool::at("/usr/bin/true"),
