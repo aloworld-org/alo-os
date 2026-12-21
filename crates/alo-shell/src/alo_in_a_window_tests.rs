@@ -285,3 +285,75 @@ fn a_question_allows_a_reply_but_a_proposal_requires_review() {
     task.is_asking("Send the note");
     assert!(!super::needs_reply(&task));
 }
+
+#[test]
+fn review_keys_never_answer_or_transfer_another_tasks_approval() {
+    use crate::the_window_panels_field::AFieldKey;
+    #[derive(Debug)]
+    struct Pending;
+    impl alo_changing::Answering for Pending {
+        fn waiting(&self) -> Option<Vec<alo_changing::Standing>> {
+            Some(vec![serde_json::from_str(r#"{"number":7,"sentence":{"text":"Save Invitation.txt?","came_from":"the-source"}}"#).expect("pending change")])
+        }
+        fn approve(&self, _: u64) -> Option<alo_changing::Answered> {
+            unreachable!()
+        }
+        fn decline(&self, _: u64) -> Option<alo_changing::Answered> {
+            unreachable!()
+        }
+    }
+    let (_display, _peer, notes, other) = two_windows();
+    let (_runtime, mut server, old) = a_task_about(&other, "review-keys");
+    server.alo_may_be_asked(true);
+    let which = server
+        .tasks_mut()
+        .in_application(ATask::asked_for("Save", InferenceSource::ThisMachine));
+    server.alo_works_in(which, notes.clone());
+    let strings =
+        alo_strings::Strings::of(alo_saying::everything_this_machine_can_say().expect("words"));
+    server.an_answer_came_back(
+        which,
+        "Save Invitation.txt?".into(),
+        false,
+        None,
+        Some(&Pending),
+        &strings,
+    );
+    server.an_answer_came_back(old, "Unrelated reply".into(), false, None, None, &strings);
+    assert_eq!(server.the_change_waiting.simple_question_for(old), None);
+    for key in [AFieldKey::Escape, AFieldKey::Send] {
+        assert_eq!(
+            server.the_change_waiting.simple_question_for(which),
+            Some(7)
+        );
+        server.the_keyboard_goes_to_the_window_field(&notes);
+        server.alo_in_a_window.review = Some(crate::application_review::Review {
+            which,
+            number: 7,
+            sentence: "Save Invitation.txt?".into(),
+            panel: smithay::utils::Rectangle::new((0, 0).into(), (324, 100).into()),
+        });
+        let _ = server.a_key_reached_the_window_field(AFieldKey::Letter('y'));
+        assert!(server.alo_in_a_window.review.is_some());
+        let _ = server.a_key_reached_the_window_field(key);
+        assert!(server.alo_in_a_window.review.is_none());
+        assert!(server.whose_window_field_has_the_keyboard().is_none());
+        assert_eq!(
+            server.tasks().is_in_application(which),
+            key == AFieldKey::Escape
+        );
+        assert_eq!(
+            server.the_change_waiting.simple_question_for(which),
+            Some(7)
+        );
+        assert!(
+            server
+                .tasks()
+                .the(which)
+                .expect("task")
+                .answers_given()
+                .each()
+                .is_empty()
+        );
+    }
+}

@@ -64,3 +64,17 @@ fn shift_enter_and_chords_type_nothing() {
         AFieldKey::Nothing
     );
 }
+
+#[test]
+fn leave_reopens_only_a_standalone_composer() {
+    use super::{AnEdgeKey, leave_target};
+    for (direction, key) in [
+        (AFieldKey::Up, AnEdgeKey::Previous),
+        (AFieldKey::Down, AnEdgeKey::Next),
+    ] {
+        assert_eq!(leave_target(Some(1), direction), None);
+        for rows in [None, Some(0), Some(2), Some(13)] {
+            assert_eq!(leave_target(rows, direction), Some(key));
+        }
+    }
+}

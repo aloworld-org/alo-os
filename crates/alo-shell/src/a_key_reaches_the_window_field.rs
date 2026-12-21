@@ -151,19 +151,16 @@ impl Server {
             WhatTheFieldDid::CloseThePanel => {
                 self.the_menu_was_dismissed_on(&surface, ByWhat::TheKeyboard);
             }
-            WhatTheFieldDid::Leave(_)
-                if self
+            WhatTheFieldDid::Leave(direction) => {
+                let rows = self
                     .the_open_panel(&surface)
-                    .is_some_and(|(_, panel)| panel.rows.len() == 1) =>
-            {
-                self.the_menu_was_dismissed_on(&surface, ByWhat::TheKeyboard);
-                self.the_menu_was_opened_on(&surface, ByWhat::TheKeyboard);
-            }
-            WhatTheFieldDid::Leave(AFieldKey::Up) => {
-                let _ = self.a_key_on_a_band(AnEdgeKey::Previous);
-            }
-            WhatTheFieldDid::Leave(_) => {
-                let _ = self.a_key_on_a_band(AnEdgeKey::Next);
+                    .map(|(_, panel)| panel.rows.len());
+                if let Some(key) = leave_target(rows, *direction) {
+                    let _ = self.a_key_on_a_band(key);
+                } else {
+                    self.the_menu_was_dismissed_on(&surface, ByWhat::TheKeyboard);
+                    self.the_menu_was_opened_on(&surface, ByWhat::TheKeyboard);
+                }
             }
             WhatTheFieldDid::Nothing | WhatTheFieldDid::ItChanged => {}
         }
@@ -184,6 +181,15 @@ pub(crate) fn a_key_reaches_the_window_field(
         }
         Ok(None) | Err(InputError::InvalidKey) => Ok(()),
         Err(error) => Err(error),
+    }
+}
+
+/// Only a standalone composer needs to reopen the layout menu on exit.
+fn leave_target(rows: Option<usize>, direction: AFieldKey) -> Option<AnEdgeKey> {
+    match (rows, direction) {
+        (Some(1), _) => None,
+        (_, AFieldKey::Up) => Some(AnEdgeKey::Previous),
+        _ => Some(AnEdgeKey::Next),
     }
 }
 
