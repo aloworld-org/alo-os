@@ -544,3 +544,17 @@ fn v2_reports_execution_once_and_cannot_promote_model_text_to_inventory_evidence
     );
     assert_eq!(rest, format!("{sentence}\nwords\n {fake}\n"));
 }
+
+#[test]
+fn editor_worker_consumes_a_complete_frame_and_stops_at_eof() {
+    let (mut shell, input) = UnixStream::pair().unwrap();
+    shell.write_all(b"shorter\tWe will meet Friday.\n").unwrap();
+    shell.shutdown(std::net::Shutdown::Write).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_alo-agent"))
+        .arg("--editor-line")
+        .stdin(Stdio::from(OwnedFd::from(input)))
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert_eq!(result.stdout, b"We'll meet Friday.\n");
+}

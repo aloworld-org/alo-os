@@ -115,6 +115,36 @@ fn validated<'a>(mode: &str, before: &str, answer: &'a str) -> Option<&'a str> {
 mod tests {
     use super::*;
     #[test]
+    fn editor_revision_boundaries_and_retry_instructions() {
+        assert!(prompt("formal", &"x".repeat(4000)).is_some());
+        assert_eq!(validated("shorter", "Meet now.", "Meet Bob."), None);
+        for (mode, first, retry) in [
+            (
+                "formal",
+                "Rewrite formally.",
+                "Make this more professional.",
+            ),
+            ("shorter", "Shorten this text.", "Use fewer words."),
+        ] {
+            let input = "Please meet Friday.";
+            let mut seen = Vec::new();
+            let result = generate(mode, input, |question| {
+                seen.push(question);
+                Ok(if seen.len() == 1 {
+                    input
+                } else {
+                    "Meet Friday."
+                }
+                .into())
+            });
+            assert_eq!(result.as_deref(), Ok("Meet Friday."));
+            assert!(
+                matches!(seen.as_slice(), [a, b] if a.starts_with(first) && b.starts_with(retry))
+            );
+        }
+    }
+
+    #[test]
     fn editor_turns_have_no_command_or_multiline_fallback() {
         assert!(prompt("run", "draft this").is_none());
         assert!(prompt("draft", "open email").is_none());
