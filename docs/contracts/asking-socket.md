@@ -330,6 +330,13 @@ exited successfully. Its value is `present` for an exact inventory match,
 Presence alone cannot establish provenance or launch. Never infer an
 observation from approval, a legacy refusal, or the sentence.
 
+For installations the agent requests [daemon inventory evidence](daemon-protocol.md)
+on the same connection as the proposal. Missing or unknown inventory after
+installer completion ends the turn with the daemon's refusal. Never ask
+for a new grant to retry this result. A pending approval produces no
+automatic report. An older daemon may reject the envelope. In that case
+the agent ends the turn without retrying in format 1.
+
 A v2 reader must require the next automatic step number across pauses and
 advance it only after accepting a complete frame. Discard duplicate,
 out-of-order and incomplete reports. No report authorizes replay.

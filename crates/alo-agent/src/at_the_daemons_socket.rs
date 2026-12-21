@@ -50,6 +50,10 @@ use crate::the_door::{NotAnswered, TheDoor};
 
 /// The daemon's agent socket, held open for one turn.
 pub struct AtTheDaemonsSocket {
+    /// Local reports for an opted-in shell, in daemon response order.
+    reports: Option<Vec<OutcomeReport>>,
+    /// Ordinal across pauses on the same connection.
+    next: usize,
     /// The connection. **One of these is one turn** — see this module's header.
     stream: UnixStream,
 }
@@ -82,7 +86,11 @@ impl AtTheDaemonsSocket {
         stream
             .set_read_timeout(Some(Self::PATIENCE))
             .map_err(|why| not_reached(&why))?;
-        Ok(Self { stream })
+        Ok(Self {
+            stream,
+            reports: None,
+            next: 0,
+        })
     }
 
     /// **A second handle on the connection**, for the watcher that tells the
@@ -95,15 +103,75 @@ impl AtTheDaemonsSocket {
     }
 }
 
+use alo_protocol::{
+    install_inventory,
+    what_the_agent_says_back::{ActionOutcome, OutcomeReport},
+};
+
+impl AtTheDaemonsSocket {
+    /// Request independent installation checks for a v2 shell.
+    pub fn enable_outcomes(&mut self) {
+        self.reports.get_or_insert_with(Vec::new);
+    }
+
+    /// Deliver each result once, preserving ordinals across approval pauses.
+    pub fn take_outcomes(&mut self) -> Vec<OutcomeReport> {
+        self.reports
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
+    /// Only typed daemon responses produce history. Never expose a failed
+    /// inventory check to the grant-and-retry path.
+    fn observed(
+        &mut self,
+        answer: ToAnAgent,
+        evidence: Option<alo_protocol::what_the_agent_says_back::InventoryObservation>,
+    ) -> Result<ToAnAgent, NotAnswered> {
+        let Some(reports) = self.reports.as_mut() else {
+            return Ok(answer);
+        };
+        let (sentence, outcome) = match (&answer, evidence) {
+            (ToAnAgent::DoneWithoutAsking { said, did }, None) => (
+                said.text(),
+                ActionOutcome::Execution(did.execution_status()),
+            ),
+            (ToAnAgent::DoneWithoutAsking { said, .. } | ToAnAgent::Refused(said), Some(check)) => {
+                (said.text(), ActionOutcome::InstallerCompleted(check))
+            }
+            _ => return Ok(answer),
+        };
+        reports.push(OutcomeReport {
+            step: self.next,
+            sentence: sentence.to_owned(),
+            outcome,
+        });
+        self.next += 1;
+        if let ToAnAgent::Refused(why) = &answer {
+            return Err(NotAnswered::InstallUnverified(why.text().to_owned()));
+        }
+        Ok(answer)
+    }
+}
+
 impl TheDoor for AtTheDaemonsSocket {
     fn asking(&mut self, request: &FromAnAgent) -> Result<ToAnAgent, NotAnswered> {
         // Written by the protocol's own writer. This file composes no JSON, so
         // there is no second account of what a message looks like.
-        let line = request
-            .written()
-            .map_err(|why| NotAnswered::NotTheProtocol {
-                why: format!("this request could not be written: {why}"),
-            })?;
+        let install = self.reports.is_some()
+            && matches!(request, FromAnAgent::Propose{verb,..} if verb == "install_application");
+        let line = if install {
+            install_inventory::request(request).ok_or_else(|| NotAnswered::NotTheProtocol {
+                why: "invalid install proposal".into(),
+            })?
+        } else {
+            request
+                .written()
+                .map_err(|why| NotAnswered::NotTheProtocol {
+                    why: format!("this request could not be written: {why}"),
+                })?
+        };
 
         let mut writing = &self.stream;
         writing
@@ -128,15 +196,26 @@ impl TheDoor for AtTheDaemonsSocket {
                 why: "the daemon closed the connection without answering".to_owned(),
             });
         }
-        ToAnAgent::read(answer.trim_end()).map_err(|why| NotAnswered::NotTheProtocol {
-            // `Debug` and not `Display`, because `alo_protocol::NotUnderstood`
-            // deliberately has no `Display`: *a `Display` is one `to_string()`
-            // from a screen whose author had no reason to think about
-            // language*, and the only road to words is `NotUnderstood::said`.
-            // What goes here is read by whoever is fixing the machine, never
-            // shown to a person, so `Debug` is the honest rendering rather
-            // than a way round the rule.
-            why: format!("{why:?}"),
-        })
+        if install {
+            let (reply, evidence) = answer
+                .strip_suffix('\n')
+                .and_then(install_inventory::read_reply)
+                .ok_or_else(|| NotAnswered::NotTheProtocol {
+                    why: "no complete inventory reply".into(),
+                })?;
+            return self.observed(reply, evidence);
+        }
+        let reply =
+            ToAnAgent::read(answer.trim_end()).map_err(|why| NotAnswered::NotTheProtocol {
+                // `Debug` and not `Display`, because `alo_protocol::NotUnderstood`
+                // deliberately has no `Display`: *a `Display` is one `to_string()`
+                // from a screen whose author had no reason to think about
+                // language*, and the only road to words is `NotUnderstood::said`.
+                // What goes here is read by whoever is fixing the machine, never
+                // shown to a person, so `Debug` is the honest rendering rather
+                // than a way round the rule.
+                why: format!("{why:?}"),
+            })?;
+        self.observed(reply, None)
     }
 }

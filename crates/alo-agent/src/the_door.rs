@@ -37,6 +37,9 @@ pub trait TheDoor {
 /// the agent could not talk to its own machine.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum NotAnswered {
+    /// Installer finished but the requested application was not verified.
+    #[error("{0}")]
+    InstallUnverified(String),
     /// The door could not be reached at all.
     #[error("the machine could not be asked: {why}")]
     NotReached {
