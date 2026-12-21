@@ -80,7 +80,7 @@ fn on_the_band_over(window: Rectangle<i32, Physical>) -> (i32, i32) {
     )
 }
 
-/// **The terminal**: nothing at rest, Minimise and Close in its band, and both
+/// **The terminal**: nothing at rest, Minimise, Layout and Close in its band, and all three
 /// at rest once the person keeps the controls always shown.
 #[test]
 fn the_terminals_band_draws_no_controls_at_rest() {
@@ -113,9 +113,13 @@ fn the_terminals_band_draws_no_controls_at_rest() {
     the_pointer_at(&mut server, FAR_AWAY);
     assert_eq!(drawn(&server), 0, "they stayed after the pointer left");
 
-    server.the_window_controls_are(alo_appearance::WindowControls::Always);
+    server.the_window_controls_are(alo_appearance::WindowControls::default());
     the_pointer_at(&mut server, FAR_AWAY);
-    assert_eq!(drawn(&server), 3, "Always show window controls was ignored");
+    assert_eq!(
+        drawn(&server),
+        3,
+        "the default must show all three controls"
+    );
 }
 
 /// **A press where a hidden control would be reaches no control**: Close is

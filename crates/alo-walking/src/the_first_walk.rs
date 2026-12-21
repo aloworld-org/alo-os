@@ -27,7 +27,7 @@
 //!   `settings_page_accessibility`).
 //!
 //! - **The terminal at rest**: Escape closes Settings; Ctrl+Alt+T opens the
-//!   terminal (`alo_shortcuts`' defaults), and its band must draw no controls
+//!   terminal (`alo_shortcuts`' defaults), and its band must draw three controls
 //!   while the pointer is elsewhere.
 //! - **The terminal maximised**: Alt+F3 opens its Window actions panel on
 //!   Left (`alo_shell`'s `a_chord_places_alos_own_window`), Right moves to
@@ -186,9 +186,7 @@ pub fn the_first_walk() -> Walk {
 const THE_PROVIDERS: &str = "the providers";
 
 /// Then close Settings and open the terminal with the pointer nowhere near
-/// it, and check its band draws **no controls at rest**
-/// (`docs/design/the-window-controls.md`). The walk never moves the pointer,
-/// so a band that shows its controls here is showing them to nobody pointing.
+/// it. A fresh profile shows Minimise, Layout and Close without a hover.
 ///
 /// Read from the line the shell says when a band over one of alo's windows
 /// changes what it draws (`alo_shell`'s `the_bands_drawn_are_said`), since
@@ -200,7 +198,7 @@ fn then_the_terminal_at_rest(walk: Walk) -> Walk {
         .mark()
         .press(Chord::holding(&["ctrl", "alt"], "t"))
         .expect_line(
-            "the terminal's band draws no controls at rest",
+            "the terminal's band draws three controls at rest",
             THE_TERMINAL_AT_REST,
             Since::Mark,
             Duration::from_secs(60),
@@ -220,8 +218,8 @@ fn then_the_terminal_at_rest(walk: Walk) -> Walk {
         .look("the-terminal-maximised", look)
 }
 
-/// What the shell says when the terminal's band draws no controls.
-pub const THE_TERMINAL_AT_REST: &str = "window band over the terminal: 0 controls drawn";
+/// What the shell says when the terminal's band draws three controls.
+pub const THE_TERMINAL_AT_REST: &str = "window band over the terminal: 3 controls drawn";
 
 /// What the shell says when the window panel has maximised the terminal and
 /// it fills the work area of its display — the start of the line, which goes

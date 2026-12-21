@@ -12,9 +12,9 @@ fn the_terminal_drawing(count: usize) -> WhatTheBandsSaid {
     }
 }
 
-/// **The terminal opening at rest says so**, in the words the KVM walk reads.
+/// An approach-only profile starts with hidden controls.
 #[test]
-fn a_terminal_opening_at_rest_says_it_draws_none() {
+fn an_approach_only_terminal_reports_zero_at_rest() {
     assert_eq!(
         WhatTheBandsSaid::default().lines_to(the_terminal_drawing(0)),
         vec!["window band over the terminal: 0 controls drawn".to_owned()]
@@ -90,7 +90,7 @@ fn the_walk_waits_for_the_words_this_says() {
         })
         .expect("the walk declares THE_TERMINAL_AT_REST on one line");
     assert_eq!(
-        WhatTheBandsSaid::default().lines_to(the_terminal_drawing(0)),
+        WhatTheBandsSaid::default().lines_to(the_terminal_drawing(3)),
         vec![declared.to_owned()]
     );
 }
