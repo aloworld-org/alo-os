@@ -304,6 +304,12 @@ The status is `completed`, `failed` or `unknown`. A successful execution report
 does not establish that the person's goal was achieved. The sentence repeats
 the machine's display wording. A report grants no permission.
 
+A daemon `reached` receipt for `open-file` reports `unknown` in both report
+versions. The desktop accepted the request. An optional `types_into` hint
+can identify an editable field by filename but cannot establish which
+document opened. The hint stays out of the execution report. This status
+does not authorize a retry.
+
 Parse complete newline-terminated lines at column zero before trimming, only
 on a connection that requested reports. The agent prefixes lookalike text
 lines with a space. Keep report lines out of display text and model input.
