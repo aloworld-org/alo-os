@@ -30,6 +30,7 @@ mod management;
 pub mod measures;
 pub mod on_its_card;
 pub mod permissions;
+pub mod queue;
 pub mod scrolling;
 pub mod status;
 pub mod stopping;
