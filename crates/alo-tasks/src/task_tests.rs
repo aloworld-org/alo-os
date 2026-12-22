@@ -452,6 +452,31 @@ fn the_agent_keeps_the_turn_until_its_last_answer() {
     assert_eq!(task.answers_given().each().len(), 1);
 }
 
+/// A final decline belongs to this turn. The next request keeps the
+/// decision in history without inheriting its status or a successful change.
+#[test]
+fn a_confirmed_decline_ends_only_the_current_request() {
+    use crate::{TaskAction, words};
+    let mut task = a_task();
+    task.alo_says(Turn::alo_proposing("Move invoice"));
+    task.is_asking("Move invoice");
+    assert_eq!(task.deny(), Answered::Denied);
+    task.answering_change(false);
+    assert_eq!(task.progress_word(), words::DECLINING);
+    task.alo_says(Turn::from_alo("You said no, so nothing was changed."));
+    task.decline_confirmed();
+    assert_eq!(task.progress_word(), words::DENIED);
+    assert!(task.may_close_without_asking());
+
+    task.the_person_says("Where is the invoice?");
+    assert_eq!(task.progress_word(), words::PLANNING);
+    assert_eq!(
+        task.action_history().collect::<Vec<_>>(),
+        [TaskAction::Declined("Move invoice")]
+    );
+    assert!(task.what_it_changed().each().is_empty());
+}
+
 /// A refusal is not an execution, and a Stop always takes precedence.
 #[test]
 fn a_paused_task_can_be_declined_and_stopped() {
