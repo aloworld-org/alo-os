@@ -441,8 +441,6 @@ pub fn installation_recording() -> Walk {
     local_model(walk, "http://127.0.0.1:11438", "qwen2.5:3b")
         .press(esc)
         .wait(secs(2))
-        .press(Chord::with("alt", "f4"))
-        .wait(secs(2))
         .look_as_it_settles("install-ready", look)
         .wait(secs(1))
         .press(Chord::with("meta_l", "a"))
