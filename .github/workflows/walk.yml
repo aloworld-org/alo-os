@@ -188,7 +188,7 @@ jobs:
       # only when the person ticks the box. Without the secret the variable is
       # empty and the walk skips that section and says so.
       - name: Walk it
-        if: github.ref_name != 'codex/fedora-geany-approval'
+        if: github.ref_name != 'codex/queue-fedora'
         env:
           JOURNEY: ${{ inputs.journey }}
           ALO_WALK_PROVIDER_KEY: ${{ (github.event_name == 'push' || inputs.with_the_provider) && secrets.ALO_WALK_PROVIDER_KEY || '' }}
@@ -207,59 +207,25 @@ jobs:
             --out the-walk \
             --scratch walk
 
-      - name: Run the native desktop until a decision is required
-        if: github.ref_name == 'codex/fedora-geany-approval' && inputs.image_from_this_branch && inputs.journey == 'desktop' && !inputs.with_the_provider
+      - name: Exercise the desktop queue and stop both requests without granting
+        if: github.ref_name == 'codex/queue-fedora' && inputs.image_from_this_branch && inputs.journey == 'desktop' && !inputs.with_the_provider
         run: |
           set -eu
-          test ! -e walk/allow-once
-          test -z "$(git ls-remote origin "refs/heads/codex/allow-once-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")"
-          (
-            set +e
-            target/release/alo-walk --disk walk/alo.raw \
-              --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
-              --variables walk/vars.fd --out the-walk --scratch walk
-            echo "$?" > walk/exit-code
-          ) </dev/null > "$RUNNER_TEMP/desktop-walk.log" 2>&1 &
-          until test -s walk/review.png; do
-            if test -s walk/exit-code; then echo "The walk stopped before approval"; exit 1; fi
-            sleep 2
-          done
-
-      - name: Share the actual demo card while the VM waits
-        if: github.ref_name == 'codex/fedora-geany-approval' && inputs.image_from_this_branch && inputs.journey == 'desktop' && !inputs.with_the_provider
-        uses: actions/upload-artifact@v4
-        with:
-          name: demo-card-${{ github.run_attempt }}
-          path: walk/review.png
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Await user decision to open /home/alo/00Demo/Friday.txt in Geany
-        if: github.ref_name == 'codex/fedora-geany-approval' && inputs.image_from_this_branch && inputs.journey == 'desktop' && !inputs.with_the_provider
-        run: |
-          set -eu
-          ref="refs/heads/codex/allow-once-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
-          until test -s walk/exit-code; do
-            if test "$(git ls-remote origin "$ref" | cut -f1)" = "$GITHUB_SHA"; then
-              touch walk/allow-once
-              break
-            fi
-            sleep 4
-          done
-          until test -s walk/exit-code; do sleep 2; done
-          exit "$(cat walk/exit-code)"
-
+          target/release/alo-walk --disk walk/alo.raw \
+            --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
+            --variables walk/vars.fd --out the-walk --scratch walk > "$RUNNER_TEMP/desktop-walk.log" 2>&1
 
       - name: Keep only disposable document evidence
-        if: always() && github.ref_name == 'codex/fedora-geany-approval'
+        if: always() && github.ref_name == 'codex/queue-fedora'
         run: |
           if test -d the-walk; then
             for event in 'alo-agent: refused' 'alo-agent: after' 'alo-agent: answered' 'alo-agent: the turn was held' 'alo application proposal' 'an approval card is in front' 'alo asked to open a file in geany' 'alo-agent: the model' 'could not confirm the requested file' 'alo-desktop: geany'; do
               if grep -Fq "$event" walk/serial.raw.log; then echo "Observed $event"; fi
             done
+            echo "Approval cards: $(grep -Fc 'an approval card is in front' walk/serial.raw.log || true)"
             mv the-walk walk/private
             mkdir the-walk
-            for file in walk/private/frames walk/private/*-{request,before-decision,human-decision,after-open,result,history,on-geany,on-demo-folder,folder-granted,geany-granted}.png; do
+            for file in walk/private/frames walk/private/*-{request,before-decision,queued,first-card,first-stopped,next,second-card,second-stopped,on-geany,on-demo-folder,folder-granted,geany-granted}.png; do
               if test -e "$file"; then mv "$file" the-walk/; fi
             done
           fi

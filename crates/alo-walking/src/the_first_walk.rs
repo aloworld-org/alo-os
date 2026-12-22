@@ -381,7 +381,7 @@ pub fn installation_recording() -> Walk {
         .type_text(" ollama pull qwen2.5:3b && systemd-cat -t inventory-ready echo local-model")
         .mark().press(ret.clone())
         .expect_line_saying("Model downloaded","inventory-ready","local-model",Since::Mark,secs(900))
-        .type_text(" test $HOME = /home/alo && mkdir -p ~/00Demo ~/Archive && echo 'Friday planning meeting at 10 AM' > ~/00Demo/Friday.txt && echo 'Archive only' > ~/Archive/Friday.txt && test -x /usr/bin/geany && systemd-cat -t inventory-ready echo files-ready")
+        .type_text(" test $HOME = /home/alo && mkdir -p ~/00Demo ~/Archive && echo 'Friday planning meeting at 10 AM' > ~/00Demo/Friday.txt && echo 'Monday notes' > ~/00Demo/Monday.txt && echo 'Archive only' > ~/Archive/Friday.txt && test -x /usr/bin/geany && systemd-cat -t inventory-ready echo files-ready")
         .mark().press(ret.clone())
         .expect_line_saying("Two disposable files and native Geany","inventory-ready","files-ready",Since::Mark,secs(60))
         .press(Chord::with("meta_l","i")).look("settings-for-limited-access",look)
@@ -464,28 +464,29 @@ pub fn installation_recording() -> Walk {
             secs(45),
         )
         .look_as_it_settles("before-decision", look)
-        .press(tab)
+        .wait(secs(3))
+        .press(Chord::with("meta_l", "a"))
         .wait(secs(1))
-        .look("human-decision", look)
-        .mark()
+        .type_text("Open /home/alo/00Demo/Monday.txt in Geany")
+        .wait(secs(1))
         .press(ret)
-        .wait(secs(5))
-        .expect_line(
-            "Geany started",
-            &alo_acting::said_on_the_log::a_file_was_opened(
-                "geany",
-                alo_acting::Opened::InTheirWindow,
-            ),
-            Since::Mark,
-            secs(45),
-        )
-        .look_as_it_settles("after-open", look)
-        .wait(secs(6))
-        .press(Chord::with("alt", "tab"))
-        .wait(secs(3))
-        .look_as_it_settles("result", look)
-        .press(Chord::key("f7"))
-        .wait(secs(3))
-        .look_as_it_settles("history", look)
         .wait(secs(4))
+        .look("queued", look)
+        .press(Chord::holding(&["alt", "shift"], "tab"))
+        .wait(secs(2))
+        .look("first-card", look)
+        .mark()
+        .press(Chord::key("f8"))
+        .wait(secs(3))
+        .look("first-stopped", look)
+        .press(Chord::with("alt", "tab"))
+        .wait(secs(2))
+        .look("next", look)
+        .expect_line_saying("Second approval after Stop", A_CARD_IS_UP, TYPING_NOTHING, Since::Mark, secs(180))
+        .wait(secs(4))
+        .look("second-card", look)
+        .press(Chord::key("f8"))
+        .wait(secs(4))
+        .look("second-stopped", look)
+        .wait(secs(2))
 }

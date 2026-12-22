@@ -591,34 +591,22 @@ fn a_bands_pictures_are_named_for_what_is_pressed_and_the_asks_look_may_be_as_it
     assert!(asks.iter().all(|it| *it), "{asks:?}");
 }
 
-/// The supervised run can only reach the action after the card is captured.
+/// The walk submits only the two requests and uses Stop on both cards.
 #[test]
-fn exact_document_requires_a_visible_user_decision() {
+fn the_queue_walk_never_selects_allow() {
     let walk = super::installation_recording();
-    let mut request = false;
-    let mut review = false;
-    let mut confirm = false;
+    let mut presses = Vec::new();
+    let mut started = false;
     for step in walk.steps() {
         match step {
             Step::Type(text) => {
-                assert!(keys::typing(text).is_ok(), "{text:?} cannot be typed");
-                if text == "Open /home/alo/00Demo/Friday.txt in Geany" {
-                    request = true;
-                }
+                assert!(keys::typing(text).is_ok());
+                started |= text.starts_with("Open /home/alo/");
             }
             Step::TypeSecret(_) => panic!("a local walk does not need a provider key"),
-            Step::Look { name, .. } if name == "human-decision" => {
-                assert!(request && !review);
-                review = true;
-            }
-            Step::Press(key) if request && key.the_key() == "ret" => {
-                if confirm {
-                    assert!(review);
-                }
-                confirm = true;
-            }
+            Step::Press(key) if started => presses.push(key.the_key()),
             _ => {}
         }
     }
-    assert!(request && review && confirm);
+    assert_eq!(presses, ["ret","a","ret","tab","f8","tab","f8"]);
 }

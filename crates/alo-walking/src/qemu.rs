@@ -206,31 +206,7 @@ impl Machine for Qemu {
         let png = format!("{:02}-{name}.png", self.kept);
         let file = self.pictures.join(&png);
         if self.screendump(&file, Some("png")).is_ok() {
-            if name == "human-decision" {
-                // A missing response is never permission. Only a separate runner
-                // step may forward an explicit response for this card.
-                let pending = self.scratch.join("pending.png");
-                std::fs::copy(&file, &pending).map_err(|why| MachineError(why.to_string()))?;
-                std::fs::rename(&pending, self.scratch.join("review.png"))
-                    .map_err(|why| MachineError(why.to_string()))?;
-                let start = Instant::now();
-                while !self.scratch.join("allow-once").is_file() {
-                    if start.elapsed() >= Duration::from_secs(235)
-                        || self.scratch.join("deny").exists()
-                    {
-                        return Err(MachineError(
-                            "No user approval. Leaving the request unanswered.".into(),
-                        ));
-                    }
-                    self.wait(Duration::from_millis(250));
-                }
-                std::fs::remove_file(self.scratch.join("allow-once"))
-                    .map_err(|why| MachineError(why.to_string()))?;
-            }
             return Ok(png);
-        }
-        if name == "human-decision" {
-            return Err(MachineError("No review image".into()));
         }
         // A qemu built without PNG writes the PPM it always can.
         let ppm = format!("{:02}-{name}.ppm", self.kept);
