@@ -9,6 +9,7 @@ fn removing_a_waiter_preserves_the_order_of_the_others() {
     let first = queue.submit("one");
     let middle = queue.submit("private draft");
     let last = queue.submit("three");
+    assert!(format!("{queue:?}").contains("waiting: 3"));
     assert!(!format!("{queue:?}").contains("private draft"));
     assert_eq!(queue.cancel(&middle), Cancellation::Removed);
     assert_eq!(queue.cancel(&middle), Cancellation::Absent);
