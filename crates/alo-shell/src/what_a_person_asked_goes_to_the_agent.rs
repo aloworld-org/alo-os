@@ -100,10 +100,8 @@ struct Reports {
 impl Reports {
     /// Apply even when Stop raced the reply or a later read failed.
     fn record(self, task: &mut alo_tasks::ATask) {
-        use alo_protocol::what_the_agent_says_back::{
-            ActionOutcome, InventoryObservation, OutcomeReport,
-        };
-        use alo_tasks::InstallObservation;
+        use crate::an_answer_goes_off_the_frame::install_observation;
+        use alo_protocol::what_the_agent_says_back::{ActionOutcome, OutcomeReport};
         let Some(request) = self.request else { return };
         // A continuation may arrive on a cloned descriptor. The task owns
         // the accepted prefix across all readers of this socket.
@@ -124,11 +122,7 @@ impl Reports {
                     task.automatic_action(request, report.step, report.sentence, outcome);
                 }
                 ActionOutcome::InstallerCompleted(observation) => {
-                    let check = match observation {
-                        InventoryObservation::Present => InstallObservation::Present,
-                        InventoryObservation::Missing => InstallObservation::Missing,
-                        InventoryObservation::Unknown => InstallObservation::Unknown,
-                    };
+                    let check = install_observation(observation);
                     task.automatic_install(request, report.step, report.sentence, check);
                 }
             }
