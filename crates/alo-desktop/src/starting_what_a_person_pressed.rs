@@ -156,15 +156,31 @@ impl HowThisMachineStartsThings {
                 return Opened::CouldNotStart;
             }
         };
+        // A direct command or its bus fallback still goes through the normal
+        // launcher. Only a granted, single-file Geany request gains a socket.
+        let mut road = road;
+        let command = match &mut road {
+            HowItStarts::FromItsCommand(args) => Some(args),
+            HowItStarts::OverTheBus { or_else } => or_else.as_mut(),
+        };
+        if let ("geany", Some(args), Some(runtime)) =
+            (identifier, command, std::env::var_os("XDG_RUNTIME_DIR"))
+            && let Some(program) = args.first().and_then(|name| {
+                alo_launching::the_program(name, self.search.as_deref(), is_runnable)
+            })
+            && let Some(session) = geany_session(args, text, Path::new(&runtime), &program)
+        {
+            *args = session;
+        }
         let started = match road {
             HowItStarts::OverTheBus { or_else } => {
                 zbus::block_on(alo_portals::opened_in(&self.connection, identifier, file))
                     || or_else.is_some_and(|command| {
-                        self.started_from_its_command(identifier, &entry, &command, Some(text))
+                        self.started_from_its_command(identifier, &entry, &command)
                     })
             }
             HowItStarts::FromItsCommand(command) => {
-                self.started_from_its_command(identifier, &entry, &command, Some(text))
+                self.started_from_its_command(identifier, &entry, &command)
             }
         };
         if started {
@@ -222,10 +238,10 @@ impl HowThisMachineStartsThings {
                     "alo-desktop: the bus could not start {identifier}, so it is started from \
                      its own entry's command instead"
                 );
-                self.started_from_its_command(identifier, &entry, &command, None)
+                self.started_from_its_command(identifier, &entry, &command)
             }
             Ok(HowItStarts::FromItsCommand(command)) => {
-                self.started_from_its_command(identifier, &entry, &command, None)
+                self.started_from_its_command(identifier, &entry, &command)
             }
             Err(why) => said(identifier, &why),
         }
@@ -248,7 +264,6 @@ impl HowThisMachineStartsThings {
         identifier: &str,
         entry: &TheEntry,
         command: &[String],
-        granted_file: Option<&str>,
     ) -> bool {
         let Some(mut handed) = self.handed.clone() else {
             return said(identifier, "there is no display to hand it");
@@ -286,14 +301,6 @@ impl HowThisMachineStartsThings {
         let Some(program) = program.to_str().map(str::to_owned) else {
             return said(identifier, "its program's path is not text a unit can hold");
         };
-        if identifier == "geany"
-            && program == "/usr/bin/geany"
-            && let Some(file) = granted_file
-            && let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR")
-            && let Some(args) = geany_session(&command, file, Path::new(&runtime))
-        {
-            command = args;
-        }
         let Some(unit) = alo_launching::the_unit_for(identifier, self.distinct()) else {
             return said(identifier, "its name is too long for a unit");
         };
@@ -379,25 +386,30 @@ fn the_reason(why: &WhyItCannotStart) -> String {
 
 /// Keep the editor's normal session private. Opt in only for a plain native
 /// file invocation. Never send a new file to a pre-existing control socket.
-fn geany_session(command: &[String], file: &str, runtime: &Path) -> Option<Vec<String>> {
-    use std::os::unix::fs::MetadataExt as _;
-    let [program, path] = command else {
+fn geany_session(
+    command: &[String],
+    file: &str,
+    runtime: &Path,
+    executable: &Path,
+) -> Option<Vec<String>> {
+    let [_, path] = command else {
         return None;
     };
-    if path != file || !Path::new(file).is_absolute() || !runtime.is_absolute() {
+    if executable != Path::new("/usr/bin/geany") {
         return None;
     }
-    let dir = runtime.symlink_metadata().ok()?;
-    if !dir.is_dir() || dir.mode() & 0o077 != 0 || dir.uid() != rustix::process::geteuid().as_raw()
-    {
+    if path != file {
         return None;
     }
-    let socket = runtime.join("alo-geany.sock");
-    if socket.symlink_metadata().err()?.kind() != std::io::ErrorKind::NotFound {
+    if !Path::new(file).is_absolute() {
         return None;
     }
+    let socket = alo_acting::opening_a_file::available_geany_socket(
+        runtime,
+        rustix::process::geteuid().as_raw(),
+    )?;
     Some(vec![
-        program.clone(),
+        executable.to_str()?.to_owned(),
         "--no-session".into(),
         "--no-plugins".into(),
         format!("--config={}", runtime.join("alo-geany-profile").to_str()?),
@@ -415,11 +427,22 @@ mod geany_tests {
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
         let file = "/work/Report.txt";
         let args = ["geany".into(), file.into()];
-        let result = geany_session(&args, file, dir.path());
+        let geany = Path::new("/usr/bin/geany");
+        assert!(geany_session(&args, file, dir.path(), Path::new("/tmp/geany")).is_none());
+        assert!(
+            geany_session(
+                &["geany".into(), "report".into()],
+                "report",
+                dir.path(),
+                geany
+            )
+            .is_none()
+        );
+        let result = geany_session(&args, file, dir.path(), geany);
         assert_eq!(
             result,
             Some(vec![
-                "geany".into(),
+                "/usr/bin/geany".into(),
                 "--no-session".into(),
                 "--no-plugins".into(),
                 format!("--config={}/alo-geany-profile", dir.path().display()),
@@ -427,10 +450,79 @@ mod geany_tests {
                 file.into()
             ])
         );
-        assert!(geany_session(&args, "/archive/Report.txt", dir.path()).is_none());
-        assert!(geany_session(&args[..1], file, dir.path()).is_none());
+        assert!(geany_session(&args, "/archive/Report.txt", dir.path(), geany).is_none());
+        assert!(geany_session(&args[..1], file, dir.path(), geany).is_none());
         std::fs::write(dir.path().join("alo-geany.sock"), b"occupied")?;
-        assert!(geany_session(&args, file, dir.path()).is_none());
+        assert!(geany_session(&args, file, dir.path(), geany).is_none());
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+    use zbus::zvariant::OwnedValue;
+
+    /// A recorder on a private session bus. No program is executed.
+    struct Manager(std::sync::mpsc::Sender<String>);
+
+    #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
+    impl Manager {
+        fn start_transient_unit(
+            &self,
+            unit: String,
+            _mode: String,
+            _properties: Vec<(String, OwnedValue)>,
+            _auxiliary: Vec<(String, Vec<(String, OwnedValue)>)>,
+        ) {
+            let _ = self.0.send(unit);
+        }
+    }
+
+    #[test]
+    fn only_a_successful_launch_is_reported_including_a_bus_fallback()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let bus =
+            alo_keyring_fixture::AKeyringOfOurOwn::a_bus_with_no_keyring_on_it("app-commands");
+        let address = bus.address();
+        let (send, events) = std::sync::mpsc::channel();
+        let _manager = zbus::block_on(
+            zbus::connection::Builder::address(address.as_str())?
+                .name("org.freedesktop.systemd1")?
+                .serve_at("/org/freedesktop/systemd1", Manager(send))?
+                .build(),
+        )?;
+        let dir = tempfile::tempdir()?;
+        let entry = dir.path().join("org.example.Demo.desktop");
+        std::fs::write(
+            &entry,
+            "[Desktop Entry]\nType=Application\nName=Demo\nDBusActivatable=true\nExec=/usr/bin/true %F\n",
+        )?;
+        let mut launcher = HowThisMachineStartsThings {
+            connection: zbus::block_on(
+                zbus::connection::Builder::address(address.as_str())?.build(),
+            )?,
+            entries: vec![dir.path().to_owned()],
+            handed: Some(Vec::new()),
+            search: None,
+            starts: AtomicU64::new(0),
+        };
+        let id = "org.example.Demo";
+        let path = dir.path().join("notes");
+        std::fs::write(&path, "hello")?;
+        assert!(launcher.started(id, WhoAskedToStart::ThePerson));
+        assert_eq!(
+            launcher.started_with_a_file(id, &path),
+            alo_acting::Opened::InTheirWindow
+        );
+        assert_eq!(events.try_iter().count(), 2);
+        launcher.handed = None;
+        assert!(!launcher.started(id, WhoAskedToStart::ThePerson));
+        assert_eq!(
+            launcher.started_with_a_file(id, &path),
+            alo_acting::Opened::CouldNotStart
+        );
+        assert!(events.try_recv().is_err());
         Ok(())
     }
 }

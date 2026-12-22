@@ -199,6 +199,32 @@ impl Opened {
     }
 }
 
+/// The desktop and daemon both require an unused endpoint in the user's
+/// private runtime directory. A stale symlink is also an occupied endpoint.
+#[cfg(target_os = "linux")]
+#[must_use]
+pub fn available_geany_socket(runtime: &std::path::Path, user: u32) -> Option<std::path::PathBuf> {
+    use std::os::unix::fs::MetadataExt as _;
+    if !runtime.is_absolute() {
+        return None;
+    }
+    let dir = runtime.symlink_metadata().ok()?;
+    if !dir.is_dir() {
+        return None;
+    }
+    if dir.mode() & 0o077 != 0 {
+        return None;
+    }
+    if dir.uid() != user {
+        return None;
+    }
+    let socket = runtime.join("alo-geany.sock");
+    match socket.symlink_metadata().err()?.kind() {
+        std::io::ErrorKind::NotFound => Some(socket),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 #[expect(
     clippy::unwrap_used,
@@ -206,6 +232,32 @@ impl Opened {
 )]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn only_a_private_unused_directory_is_suitable() -> std::io::Result<()> {
+        use super::available_geany_socket as endpoint;
+        use std::fs;
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        use std::os::unix::fs::MetadataExt as _;
+        let uid = fs::metadata(root)?.uid();
+        fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+        let socket = root.join("alo-geany.sock");
+        assert_eq!(endpoint(root, uid), Some(socket.clone()));
+        assert!(endpoint(root, uid.wrapping_add(1)).is_none());
+        assert!(endpoint(Path::new("."), uid).is_none());
+        let link = root.join("other");
+        std::os::unix::fs::symlink(root, &link)?;
+        assert!(endpoint(&link, uid).is_none());
+        fs::set_permissions(root, fs::Permissions::from_mode(0o710))?;
+        assert!(endpoint(root, uid).is_none());
+        fs::set_permissions(root, fs::Permissions::from_mode(0o700))?;
+        std::os::unix::fs::symlink("missing", socket)?;
+        assert!(endpoint(root, uid).is_none());
+        Ok(())
+    }
 
     /// The application every test here opens a file in.
     fn vscodium() -> Application {

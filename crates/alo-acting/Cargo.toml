@@ -15,3 +15,6 @@ workspace = true
 # and the arguments are that crate's; nothing here invents one.
 alo-applications = { path = "../alo-applications" }
 thiserror = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
