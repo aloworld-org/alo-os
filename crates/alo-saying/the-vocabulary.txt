@@ -2368,6 +2368,7 @@ tasks.speaker.alo	alo
 tasks.speaker.you	You
 tasks.status.complete	Complete
 tasks.status.not-confirmed	Stop requested · not confirmed
+tasks.status.queued	Queued
 tasks.status.stopped	Stopped
 tasks.status.stopping	Stopping…
 tasks.status.waiting	Waiting for your permission
