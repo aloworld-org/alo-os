@@ -299,6 +299,10 @@ impl Server {
                 return Ok(false);
             }
             self.the_overflow_closes();
+            if button == 0x110 && self.press_canvas_view(at, std::time::Instant::now()) {
+                self.a_press_landed_on_the_furniture();
+                return Ok(false);
+            }
             // **A press on a task window gives it the keyboard, and goes no
             // further.** A task window is the shell's, drawn over the
             // applications, so a press on it was never a press on whatever

@@ -472,6 +472,28 @@ where
     frame
         .clear(behind_everything, &[damage])
         .map_err(submission)?;
+    if let Some(desktop) = native.desktop {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "dot contrast is bounded to 0 through 48"
+        )]
+        let opacity = ((1.75 - crate::scene::drawn_at(camera)).clamp(0., 1.) * 48.).round() as u8;
+        if opacity > 0 {
+            let surface = desktop.surface;
+            let sign = if surface.green() > 127 { -1. } else { 1. };
+            let channel = |v: u8| (f32::from(v) + sign * f32::from(opacity)).clamp(0., 255.) / 255.;
+            let color = Color32F::new(
+                channel(surface.red()),
+                channel(surface.green()),
+                channel(surface.blue()),
+                1.,
+            );
+            frame
+                .draw_solid(damage, &crate::canvas_views::dots(damage, camera), color)
+                .map_err(submission)?;
+        }
+    }
     // **The three kinds of window, bottom to top, in the order the person put
     // them in** — the owner's decision of 2026-10-31: *the window you go to
     // comes in front* (`crate::which_window_is_in_front`). Until then they

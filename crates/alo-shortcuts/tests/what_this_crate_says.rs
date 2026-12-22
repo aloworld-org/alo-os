@@ -102,6 +102,9 @@ fn auf_deutsch() -> Strings {
                 words::RETURN_THE_CANVAS_TO_LIFE_SIZE,
                 "Arbeitsfläche auf 100 % zurücksetzen",
             ),
+            (words::CANVAS_OVERVIEW, "Übersicht (35 %)"),
+            (words::CANVAS_WORKSPACE, "Arbeitsbereich (100 %)"),
+            (words::CANVAS_FOCUS, "Fokus (175 %)"),
             (
                 words::FIT_THE_WINDOW_IN_FRONT,
                 "Ausgewähltes Fenster einpassen",
@@ -291,6 +294,12 @@ fn the_whole_panel_is_read_in_the_language_the_person_reads() {
                 "Ausgewähltes Fenster einpassen".to_owned(),
                 "Super+2".to_owned(),
             ),
+            ("Übersicht (35 %)".to_owned(), "Super+Umschalt+1".to_owned()),
+            (
+                "Arbeitsbereich (100 %)".to_owned(),
+                "Super+Umschalt+2".to_owned()
+            ),
+            ("Fokus (175 %)".to_owned(), "Super+Umschalt+3".to_owned()),
             (
                 "Fenster auf die nächste Fläche verschieben".to_owned(),
                 "Super+Umschalt+.".to_owned(),

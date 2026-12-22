@@ -43,7 +43,7 @@ const NOTHING: Modifiers = Modifiers::none();
 /// puts every one of them back through [`Chord::checked`]: the shipped list is
 /// held to the rules a person's own bindings are held to, or the rules are
 /// advice.
-const SHIPPED: [(Action, Chord); 27] = [
+const SHIPPED: [(Action, Chord); 30] = [
     (Action::TheAgent, Chord::shipped(SUPER, Key::A)),
     (Action::Launcher, Chord::shipped(SUPER, Key::Space)),
     (Action::Settings, Chord::shipped(SUPER, Key::I)),
@@ -128,6 +128,18 @@ const SHIPPED: [(Action, Chord); 27] = [
     (
         Action::FitTheWindowInFront,
         Chord::shipped(SUPER, Key::Digit2),
+    ),
+    (
+        Action::CanvasOverview,
+        Chord::shipped(SUPER_SHIFT, Key::Digit1),
+    ),
+    (
+        Action::CanvasWorkspace,
+        Chord::shipped(SUPER_SHIFT, Key::Digit2),
+    ),
+    (
+        Action::CanvasFocus,
+        Chord::shipped(SUPER_SHIFT, Key::Digit3),
     ),
     // **Shift beside the key that moves between Places**, so the window goes
     // where the person would have gone. `docs/features.md` promises that the

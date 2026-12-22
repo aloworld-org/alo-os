@@ -2533,6 +2533,12 @@ impl LoopInput for TheDesktopLane<'_> {
             (size.w, size.h),
             terminal,
         )?;
+        server.draw_canvas_views(
+            &named,
+            &mut pictures.desktop,
+            self.labels,
+            u32::from(this_displays_scale),
+        );
         // **The password sheet, while polkit is asking** (ADR 0150). A sheet
         // that cannot be drawn on this display cancels its question rather
         // than hold every key with nothing on the screen.
@@ -2935,7 +2941,7 @@ impl LoopInput for TheDesktopLane<'_> {
             // **No record here**: it is a window on the canvas since ADR 0145's
             // fourth stage, and a window is on the display the loop holds, as
             // Settings and the task windows are.
-            let its_pictures = crate::nested_desktop::frame_pictures(
+            let mut its_pictures = crate::nested_desktop::frame_pictures(
                 frame,
                 None,
                 None,
@@ -2943,6 +2949,12 @@ impl LoopInput for TheDesktopLane<'_> {
                 (size.w, size.h),
                 its_terminal,
             )?;
+            server.draw_canvas_views(
+                &named,
+                &mut its_pictures.desktop,
+                self.labels,
+                u32::from(its_scale),
+            );
             // **On this display too**, for the reason the first display's
             // own note gives.
             if let Some(why) = &its_pictures.record_refused {
