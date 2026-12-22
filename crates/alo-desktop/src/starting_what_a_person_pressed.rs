@@ -457,3 +457,72 @@ mod geany_tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod launch_tests {
+    use super::*;
+    use zbus::zvariant::OwnedValue;
+
+    /// A recorder on a private session bus. No program is executed.
+    struct Manager(std::sync::mpsc::Sender<String>);
+
+    #[zbus::interface(name = "org.freedesktop.systemd1.Manager")]
+    impl Manager {
+        fn start_transient_unit(
+            &self,
+            unit: String,
+            _mode: String,
+            _properties: Vec<(String, OwnedValue)>,
+            _auxiliary: Vec<(String, Vec<(String, OwnedValue)>)>,
+        ) {
+            let _ = self.0.send(unit);
+        }
+    }
+
+    #[test]
+    fn only_a_successful_launch_is_reported_including_a_bus_fallback()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let bus =
+            alo_keyring_fixture::AKeyringOfOurOwn::a_bus_with_no_keyring_on_it("app-commands");
+        let address = bus.address();
+        let (send, events) = std::sync::mpsc::channel();
+        let _manager = zbus::block_on(
+            zbus::connection::Builder::address(address.as_str())?
+                .name("org.freedesktop.systemd1")?
+                .serve_at("/org/freedesktop/systemd1", Manager(send))?
+                .build(),
+        )?;
+        let dir = tempfile::tempdir()?;
+        let entry = dir.path().join("org.example.Demo.desktop");
+        std::fs::write(
+            &entry,
+            "[Desktop Entry]\nType=Application\nName=Demo\nDBusActivatable=true\nExec=/usr/bin/true %F\n",
+        )?;
+        let mut launcher = HowThisMachineStartsThings {
+            connection: zbus::block_on(
+                zbus::connection::Builder::address(address.as_str())?.build(),
+            )?,
+            entries: vec![dir.path().to_owned()],
+            handed: Some(Vec::new()),
+            search: None,
+            starts: AtomicU64::new(0),
+        };
+        let id = "org.example.Demo";
+        let path = dir.path().join("notes");
+        std::fs::write(&path, "hello")?;
+        assert!(launcher.started(id, WhoAskedToStart::ThePerson));
+        assert_eq!(
+            launcher.started_with_a_file(id, &path),
+            alo_acting::Opened::InTheirWindow
+        );
+        assert_eq!(events.try_iter().count(), 2);
+        launcher.handed = None;
+        assert!(!launcher.started(id, WhoAskedToStart::ThePerson));
+        assert_eq!(
+            launcher.started_with_a_file(id, &path),
+            alo_acting::Opened::CouldNotStart
+        );
+        assert!(events.try_recv().is_err());
+        Ok(())
+    }
+}

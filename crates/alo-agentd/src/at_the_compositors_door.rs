@@ -278,12 +278,9 @@ impl TheDoorTheCompositorServes for AtTheCompositorsDoor {
             )
         });
         let opened = self.opening_a_file(asked)?;
-        let confirmed = match (opened, pending) {
-            (alo_acting::Opened::InTheirWindow, Some(check)) => {
-                check.confirmed(asked.file(), std::path::Path::new("/usr/bin/geany"))
-            }
-            _ => false,
-        };
+        let confirmed = pending.is_some_and(|check| {
+            check.confirmed(opened, asked.file(), std::path::Path::new("/usr/bin/geany"))
+        });
         Ok((opened, confirmed))
     }
 

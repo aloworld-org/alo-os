@@ -36,7 +36,10 @@ impl Pending {
     }
 
     /// Require both editor evidence and stable file identity.
-    pub(crate) fn confirmed(self, file: &Path, editor: &Path) -> bool {
+    pub(crate) fn confirmed(self, opened: alo_acting::Opened, file: &Path, editor: &Path) -> bool {
+        if opened != alo_acting::Opened::InTheirWindow {
+            return false;
+        }
         let until = Instant::now().checked_add(Duration::from_secs(12));
         while until.is_some_and(|end| !end.saturating_duration_since(Instant::now()).is_zero()) {
             if let Some(stream) = connect(&self.socket) {
@@ -171,6 +174,9 @@ mod tests {
             assert!(Pending::before("geany", runtime, runtime).is_none());
             let check = Pending::before("geany", &path, runtime)
                 .ok_or_else(|| std::io::Error::other("no pin"))?;
+            let private = Pending::before("geany", &path, runtime)
+                .ok_or_else(|| std::io::Error::other("no pin"))?;
+            assert!(!private.confirmed(alo_acting::Opened::InAlosCopy, &path, &exe));
             let server = UnixListener::bind(&check.socket)?;
             assert!(Pending::before("geany", &path, runtime).is_none());
             let other = runtime.join("another");
@@ -212,7 +218,7 @@ mod tests {
                 assert_eq!(query, "doclist\n");
                 client.write_all(bytes.as_bytes())
             });
-            let yes = check.confirmed(target, editor);
+            let yes = check.confirmed(alo_acting::Opened::InTheirWindow, target, editor);
             responder
                 .join()
                 .map_err(|_| std::io::Error::other("responder"))??;
