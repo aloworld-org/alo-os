@@ -225,6 +225,15 @@ jobs:
             sleep 2
           done
 
+      - name: Share the actual demo card while the VM waits
+        if: github.ref_name == 'codex/fedora-geany-approval' && inputs.image_from_this_branch && inputs.journey == 'desktop' && !inputs.with_the_provider
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-card-${{ github.run_attempt }}
+          path: walk/review.png
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Await user decision to open /home/alo/00Demo/Friday.txt in Geany
         if: github.ref_name == 'codex/fedora-geany-approval' && inputs.image_from_this_branch && inputs.journey == 'desktop' && !inputs.with_the_provider
         run: |
