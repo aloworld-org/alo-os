@@ -184,27 +184,42 @@ jobs:
           sudo podman rmi localhost/alo-os:walk > /dev/null || true
           cp /usr/share/OVMF/OVMF_VARS_4M.fd walk/vars.fd
 
-      # The provider's key is typed on every walk after a merge, and by hand
-      # only when the person ticks the box. Without the secret the variable is
-      # empty and the walk skips that section and says so.
-      - name: Walk it
-        env:
-          JOURNEY: ${{ inputs.journey }}
-          ALO_WALK_PROVIDER_KEY: ${{ (github.event_name == 'push' || inputs.with_the_provider) && secrets.ALO_WALK_PROVIDER_KEY || '' }}
-          # A word of its own, because the walk redacts every variable it reads
-          # from what it keeps: `yes` would be cut out of every log line.
-          ALO_WALK_EVERY_APPLICATION: ${{ inputs.every_application && 'alo-walk-every-application' || '' }}
+      - name: Run the native desktop until a decision is required
         run: |
-          options=()
-          if [[ "$JOURNEY" == first-task || "$JOURNEY" == installed-release ]]; then
-            options+=(--first-task)
-          fi
-          target/release/alo-walk "${options[@]}" \
-            --disk walk/alo.raw \
-            --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
-            --variables walk/vars.fd \
-            --out the-walk \
-            --scratch walk
+          set -eu
+          (
+            set +e
+            target/release/alo-walk --disk walk/alo.raw \
+              --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
+              --variables walk/vars.fd --out the-walk --scratch walk
+            echo "$?" > walk/exit-code
+          ) </dev/null > "$RUNNER_TEMP/desktop-walk.log" 2>&1 &
+          until test -s walk/review.png; do
+            if test -s walk/exit-code; then echo "The walk stopped before approval"; exit 1; fi
+            sleep 2
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-card
+          path: walk/review.png
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Wait for the user to approve this single document
+        run: |
+          set -eu
+          hash=$(sha256sum walk/review.png | cut -c1-16)
+          ref="refs/heads/codex/allow-once-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$hash"
+          until test -s walk/exit-code; do
+            if test "$(git ls-remote origin "$ref" | cut -f1)" = "$GITHUB_SHA"; then
+              touch walk/allow-once
+              break
+            fi
+            sleep 4
+          done
+          until test -s walk/exit-code; do sleep 2; done
+          exit "$(cat walk/exit-code)"
 
       - name: Remove disposable disks and raw walk log
         if: always()
@@ -214,6 +229,17 @@ jobs:
         if: always()
         with:
           name: the-walk
-          path: the-walk
+          path: |
+            the-walk/**/frames/*.png
+            the-walk/*-request.png
+            the-walk/*-before-decision.png
+            the-walk/*-human-decision.png
+            the-walk/*-after-open.png
+            the-walk/*-result.png
+            the-walk/*-history.png
+            the-walk/*-on-geany.png
+            the-walk/*-on-demo-folder.png
+            the-walk/*-folder-granted.png
+            the-walk/*-geany-granted.png
           retention-days: 7
           if-no-files-found: warn

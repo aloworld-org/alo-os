@@ -248,6 +248,11 @@ const FIELDS_AT_MOST: usize = 8;
 /// answer the walk’s greeting. **It is added before the provider with a key**, so that one
 /// is what answers the sections after it.
 pub(super) fn then_a_provider_that_needs_no_key(walk: Walk) -> Walk {
+    local_model(walk, "http://127.0.0.1:11434", "llama3.2")
+}
+
+/// Configure the provider visible in Settings for this disposable machine.
+fn local_model(walk: Walk, address: &str, model: &str) -> Walk {
     let look = Settling::UNDER_KVM;
     let (tab, down) = (Chord::key("tab"), Chord::key("down"));
     walk.press(Chord::key("esc"))
@@ -263,12 +268,12 @@ pub(super) fn then_a_provider_that_needs_no_key(walk: Walk) -> Walk {
         .press(Chord::key("ret"))
         .type_text("On this computer")
         .press_until_the_keyboard_is_on(&tab, said::ADDRESS, FIELDS_AT_MOST)
-        .type_text("http://127.0.0.1:11434")
+        .type_text(address)
         // Past the key, left empty, to the switch.
         .press_until_the_keyboard_is_on(&tab, said::NEEDS_NO_KEY, FIELDS_AT_MOST)
         .press(Chord::key("spc"))
         .press_until_the_keyboard_is_on(&tab, said::MODEL, FIELDS_AT_MOST)
-        .type_text("llama3.2")
+        .type_text(model)
         .look("the-keyless-provider-form", look)
         .mark()
         .press(Chord::key("ret"))
@@ -358,3 +363,131 @@ fn then_alo_is_asked(walk: Walk) -> Walk {
 #[cfg(test)]
 #[path = "the_first_walk_tests.rs"]
 mod tests;
+
+/// Only for the disposable branch walk. No provider credentials.
+#[must_use]
+pub fn installation_recording() -> Walk {
+    use crate::asking_for_an_application_at_each_ask::{DOWN_TO_RUNNING_CODE, TYPING_NOTHING};
+    use crate::writing_in_vscodium_at_each_ask::ASK_EACH_TIME;
+    use alo_acting::said_on_the_log::{A_CARD_IS_UP, APPLICATION_PROPOSAL, application_proposal};
+    let look = Settling::UNDER_KVM;
+    let terminal = Chord::holding(&["ctrl", "alt"], "t");
+    let ret = Chord::key("ret");
+    let secs = Duration::from_secs;
+    let walk=first_start("exact-document")
+        .press(terminal.clone()).look("model-terminal",look)
+        .type_text(" export OLLAMA_HOST=127.0.0.1:11438 OLLAMA_CONTEXT_LENGTH=16384 OLLAMA_NUM_PARALLEL=1; ollama serve > ~/runtime.log 2>&1 &")
+        .press(ret.clone()).wait(secs(4))
+        .type_text(" ollama pull qwen2.5:3b && systemd-cat -t inventory-ready echo local-model")
+        .mark().press(ret.clone())
+        .expect_line_saying("Model downloaded","inventory-ready","local-model",Since::Mark,secs(900))
+        .type_text(" mkdir -p ~/00Demo ~/Archive && echo 'Friday planning meeting at 10 AM' > ~/00Demo/Friday.txt && echo 'Archive only' > ~/Archive/Friday.txt && test -x /usr/bin/geany && systemd-cat -t inventory-ready echo files-ready")
+        .mark().press(ret.clone())
+        .expect_line_saying("Two disposable files and native Geany","inventory-ready","files-ready",Since::Mark,secs(60))
+        .press(Chord::with("meta_l","i")).look("settings-for-limited-access",look)
+        .press(Chord::key("home"))
+        .press_times(&Chord::key("down"),DOWN_TO_RUNNING_CODE)
+        .press(Chord::key("tab"))
+        .press_times(&Chord::key("down"),ASK_EACH_TIME)
+        .press(ret.clone()).look("ask-each-time",look)
+        .press(Chord::key("esc")).wait(secs(2));
+
+    let down = Chord::key("down");
+    let settings = Chord::with("meta_l", "i");
+    let home = Chord::key("home");
+    let tab = Chord::key("tab");
+    let esc = Chord::key("esc");
+    // Use the ordinary Settings pickers for a one-hour app and folder grant.
+    let walk = walk
+        .press(settings.clone())
+        .wait(secs(2))
+        .press(home.clone())
+        .press(down.clone())
+        .press(tab.clone())
+        .press(home.clone())
+        .press(down.clone())
+        .press(ret.clone())
+        .wait(secs(2))
+        .press(home.clone())
+        .look("choose-geany", look)
+        .look_as_it_settles("on-geany", look)
+        .press(ret.clone())
+        .wait(secs(1))
+        .press(home.clone())
+        .press(ret.clone())
+        .look("geany-granted", look)
+        .press(esc.clone())
+        .press(settings)
+        .wait(secs(2))
+        .press(home.clone())
+        .press(down.clone())
+        .press(tab.clone())
+        .press(home.clone())
+        .press(down.clone())
+        .press(ret.clone())
+        .wait(secs(2))
+        .press(home.clone())
+        .press_times(&down, 2)
+        .look("on-demo-folder", look)
+        .press(ret.clone())
+        .wait(secs(1))
+        .press(home.clone())
+        .press(ret.clone())
+        .wait(secs(1))
+        .press(home)
+        .press(ret.clone())
+        .look("folder-granted", look)
+        .press(esc.clone());
+    local_model(walk, "http://127.0.0.1:11438", "qwen2.5:3b")
+        .press(esc)
+        .wait(secs(2))
+        .press(Chord::with("alt", "f4"))
+        .wait(secs(2))
+        .look_as_it_settles("install-ready", look)
+        .wait(secs(1))
+        .press(Chord::with("meta_l", "a"))
+        .type_text("Open /home/walker/00Demo/Friday.txt in Geany")
+        .look("request", look)
+        .wait(secs(2))
+        .mark()
+        .press(ret.clone())
+        .expect_line_saying(
+            "Exact Geany proposal",
+            APPLICATION_PROPOSAL,
+            &application_proposal("open_file_in_application", "geany"),
+            Since::Mark,
+            secs(180),
+        )
+        .expect_line_saying(
+            "Approval card visible",
+            A_CARD_IS_UP,
+            TYPING_NOTHING,
+            Since::Mark,
+            secs(45),
+        )
+        .look_as_it_settles("before-decision", look)
+        .press(tab)
+        .wait(secs(1))
+        .look("human-decision", look)
+        .mark()
+        .press(ret)
+        .wait(secs(5))
+        .expect_line(
+            "Geany started",
+            &alo_acting::said_on_the_log::a_file_was_opened(
+                "geany",
+                alo_acting::Opened::InTheirWindow,
+            ),
+            Since::Mark,
+            secs(45),
+        )
+        .look_as_it_settles("after-open", look)
+        .wait(secs(6))
+        .press(Chord::with("alt", "tab"))
+        .wait(secs(3))
+        .look_as_it_settles("result", look)
+        .press(Chord::key("f7"))
+        .wait(secs(3))
+        .look_as_it_settles("history", look)
+        .wait(secs(4))
+}

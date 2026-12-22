@@ -590,3 +590,35 @@ fn a_bands_pictures_are_named_for_what_is_pressed_and_the_asks_look_may_be_as_it
     assert!(!asks.is_empty(), "the walk never asks for a task window");
     assert!(asks.iter().all(|it| *it), "{asks:?}");
 }
+
+/// The supervised run can only reach the action after the card is captured.
+#[test]
+fn exact_document_requires_a_visible_user_decision() {
+    let walk = super::installation_recording();
+    let mut request = false;
+    let mut review = false;
+    let mut confirm = false;
+    for step in walk.steps() {
+        match step {
+            Step::Type(text) => {
+                assert!(keys::typing(text).is_ok(), "{text:?} cannot be typed");
+                if text == "Open /home/walker/00Demo/Friday.txt in Geany" {
+                    request = true;
+                }
+            }
+            Step::TypeSecret(_) => panic!("a local walk does not need a provider key"),
+            Step::Look { name, .. } if name == "human-decision" => {
+                assert!(request && !review);
+                review = true;
+            }
+            Step::Press(key) if request && key.the_key() == "ret" => {
+                if confirm {
+                    assert!(review);
+                }
+                confirm = true;
+            }
+            _ => {}
+        }
+    }
+    assert!(request && review && confirm);
+}

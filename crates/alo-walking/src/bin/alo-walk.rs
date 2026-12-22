@@ -19,7 +19,7 @@ use std::process::ExitCode;
 
 use alo_walking::qemu::Qemu;
 use alo_walking::redacting;
-use alo_walking::{Booting, Pace, the_first_walk, walk};
+use alo_walking::{Booting, Pace, walk};
 
 /// What the command line named.
 struct Asked {
@@ -56,7 +56,7 @@ fn main() -> ExitCode {
         }
         alo_walking::first_task::journey()
     } else {
-        the_first_walk()
+        alo_walking::installation_recording()
     };
     let mut machine = match Qemu::boot(&asked.booting, &asked.out, &asked.scratch) {
         Ok(machine) => machine,
@@ -149,7 +149,7 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
             serial: scratch.join("serial.raw.log"),
             qmp_port: 4444,
             kvm,
-            memory: 6144,
+            memory: 8192,
             processors: 4,
         },
         out: absolute(needed(out, "--out")?),

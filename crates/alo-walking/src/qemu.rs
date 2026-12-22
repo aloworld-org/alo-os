@@ -149,11 +149,88 @@ impl Machine for Qemu {
     }
 
     fn keep_picture(&mut self, name: &str) -> Result<String, MachineError> {
+        if name == "choose-geany" {
+            let bytes = self.log()?;
+            let pos = String::from_utf8_lossy(&bytes)
+                .lines()
+                .rev()
+                .find_map(|line| {
+                    line.split_once("alo-walk-geany-index=")?
+                        .1
+                        .split_once('.')?
+                        .0
+                        .parse::<usize>()
+                        .ok()
+                })
+                .filter(|n| *n < 100)
+                .ok_or_else(|| MachineError("No Geany row".into()))?;
+            for _ in 0..pos {
+                for stroke in strokes::of(&crate::Chord::key("down"), crate::Pace::UNDER_KVM) {
+                    self.stroke(&stroke)?;
+                    self.wait(stroke.then);
+                }
+            }
+        }
+        if name == "install-ready" {
+            let folder = self.pictures.join("frames");
+            std::thread::spawn(move || {
+                let Ok(stream) = TcpStream::connect(("127.0.0.1", 4446)) else {
+                    return;
+                };
+                let Ok(reader) = stream.try_clone() else {
+                    return;
+                };
+                let Ok(mut camera) = Qmp::open(BufReader::new(reader), stream) else {
+                    return;
+                };
+                if std::fs::create_dir_all(&folder).is_err() {
+                    return;
+                }
+                let start = Instant::now();
+                let mut last = Vec::new();
+                let temp = folder.join("current.png");
+                while start.elapsed() < Duration::from_secs(1400) {
+                    let ms = start.elapsed().as_millis();
+                    if camera.execute(&json!({"execute":"screendump","arguments":{"filename":temp,"format":"png"}})).is_err(){break;}
+                    if let Ok(frame) = std::fs::read(&temp)
+                        && frame != last
+                    {
+                        let _ = std::fs::rename(&temp, folder.join(format!("{ms:08}.png")));
+                        last = frame;
+                    }
+                    std::thread::sleep(Duration::from_millis(220));
+                }
+            });
+        }
         self.kept += 1;
         let png = format!("{:02}-{name}.png", self.kept);
         let file = self.pictures.join(&png);
         if self.screendump(&file, Some("png")).is_ok() {
+            if name == "human-decision" {
+                // A missing response is never permission. Only a separate runner
+                // step may forward an explicit response for this card.
+                let pending = self.scratch.join("pending.png");
+                std::fs::copy(&file, &pending).map_err(|why| MachineError(why.to_string()))?;
+                std::fs::rename(&pending, self.scratch.join("review.png"))
+                    .map_err(|why| MachineError(why.to_string()))?;
+                let start = Instant::now();
+                while !self.scratch.join("allow-once").is_file() {
+                    if start.elapsed() >= Duration::from_secs(235)
+                        || self.scratch.join("deny").exists()
+                    {
+                        return Err(MachineError(
+                            "No user approval. Leaving the request unanswered.".into(),
+                        ));
+                    }
+                    self.wait(Duration::from_millis(250));
+                }
+                std::fs::remove_file(self.scratch.join("allow-once"))
+                    .map_err(|why| MachineError(why.to_string()))?;
+            }
             return Ok(png);
+        }
+        if name == "human-decision" {
+            return Err(MachineError("No review image".into()));
         }
         // A qemu built without PNG writes the PPM it always can.
         let ppm = format!("{:02}-{name}.ppm", self.kept);

@@ -516,7 +516,7 @@ COPY --from=built /alo-os/target/${THE_TARGET}/release/alo-their-folders /usr/li
 # settings say German is given `Dokumente` in a throwaway home. A file being
 # there is not the same as it being read, which this repository has learnt
 # about a converter, a decoder and a language sheet.
-RUN dnf install --assumeyes --setopt=install_weak_deps=False xdg-user-dirs \
+RUN dnf install --assumeyes --setopt=install_weak_deps=False geany xdg-user-dirs \
  && dnf clean all \
  && systemctl --global mask xdg-user-dirs.service \
  && test -L /etc/systemd/user/xdg-user-dirs.service \

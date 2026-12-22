@@ -262,6 +262,15 @@ impl GrantedSection {
             };
             (application.identifier().to_owned(), called)
         }));
+        // Disposable VM observation only. Do not select or grant an app here.
+        if let Some(position) = self
+            .applications
+            .listed()
+            .iter()
+            .position(|row| row.identifier() == "geany")
+        {
+            eprintln!("alo-walk-geany-index={position}.");
+        }
     }
 
     /// Whether a person can give alo an application from here.
