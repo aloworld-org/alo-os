@@ -82,7 +82,7 @@ fn the_daemon_answers(daemon: &mut BufReader<UnixStream>, line: &str) {
 
 /// What the agent writes the shell, up to and not including its pause, or to
 /// the end.
-fn what_the_agent_says(output: &mut BufReader<std::process::ChildStdout>) -> (String, bool) {
+fn what_the_agent_says(output: &mut BufReader<UnixStream>) -> (String, bool) {
     let mut said = String::new();
     loop {
         let mut line = String::new();
@@ -106,7 +106,7 @@ struct ATurn {
     /// The daemon's end of the agent's door.
     daemon: BufReader<UnixStream>,
     /// What the agent writes the shell.
-    output: BufReader<std::process::ChildStdout>,
+    output: BufReader<UnixStream>,
     /// The agent.
     agent: std::process::Child,
 }
@@ -148,11 +148,17 @@ fn start_request(
     let socket = folder.path().join("agentd.sock");
     let listening = UnixListener::bind(&socket).unwrap();
     let (shell, agents_input) = UnixStream::pair().unwrap();
+    // The production agent half-closes its output to display the card
+    // while keeping its input and its daemon turn alive.
+    let (output, agents_output) = UnixStream::pair().unwrap();
+    output
+        .set_read_timeout(Some(Duration::from_secs(30)))
+        .unwrap();
     let mut agent = Command::new(env!("CARGO_BIN_EXE_alo-agent"))
         .arg("--at")
         .arg(&socket)
         .stdin(Stdio::from(OwnedFd::from(agents_input)))
-        .stdout(Stdio::piped())
+        .stdout(Stdio::from(OwnedFd::from(agents_output)))
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
@@ -199,7 +205,7 @@ fn start_request(
     daemon
         .set_read_timeout(Some(Duration::from_secs(30)))
         .unwrap();
-    let output = BufReader::new(agent.stdout.take().unwrap());
+    let output = BufReader::new(output);
     ATurn {
         _folder: folder,
         shell,
@@ -731,4 +737,48 @@ fn editor_worker_consumes_a_complete_frame_and_stops_at_eof() {
         .unwrap();
     assert!(result.status.success());
     assert_eq!(result.stdout, b"We'll meet Friday.\n");
+}
+
+#[test]
+fn limited_install_holds_one_proposal_until_the_shell_finishes() {
+    use alo_protocol::{
+        install_inventory,
+        what_the_agent_says_back::{OUTCOME_PREFIX, WITH_OUTCOME_REPORTS},
+    };
+    let mut turn = start_request(
+        true,
+        false,
+        Some(WITH_OUTCOME_REPORTS),
+        "Install org.example.Editor from Flathub.",
+    );
+    assert!(
+        matches!(the_next_request(&mut turn.daemon),FromAnAgent::Ask{question,..} if question.contains("Translate the request"))
+    );
+    the_daemon_answers(
+        &mut turn.daemon,
+        &the_model_said(r#"["install_application","org.example.Editor","flathub"]"#),
+    );
+    let mut line = String::new();
+    turn.daemon.read_line(&mut line).unwrap();
+    let expected = r#"{"format":1,"asks":{"propose":{"verb":"install_application","given":[{"named":"application","is":"org.example.Editor"},{"named":"source","is":"flathub"}]}}}"#;
+    assert_eq!(
+        install_inventory::read_request(&line),
+        Some(FromAnAgent::read(expected).unwrap())
+    );
+    let pending=ToAnAgent::read(r#"{"format":1,"tells":{"proposed":{"number":4,"sentence":{"text":"Install Editor","came_from":"the-source"},"lapses_in":30}}}"#).unwrap();
+    the_daemon_answers(
+        &mut turn.daemon,
+        &install_inventory::reply(pending, None).unwrap(),
+    );
+    let (said, paused) = what_the_agent_says(&mut turn.output);
+    assert!(!paused);
+    assert!(said.contains("Install Editor"));
+    assert!(!said.contains(OUTCOME_PREFIX));
+    assert!(turn.agent.try_wait().unwrap().is_none());
+    // The shell releases its socket only after the daemon answers or
+    // the card is dismissed. Neither case calls for another proposal.
+    drop(turn.shell);
+    assert!(turn.agent.wait().unwrap().success());
+    let mut extra = String::new();
+    assert_eq!(turn.daemon.read_line(&mut extra).unwrap(), 0);
 }
