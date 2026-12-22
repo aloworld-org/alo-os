@@ -173,6 +173,11 @@ pub struct WhatCameBack {
 }
 
 impl WhatCameBack {
+    /// Stop may have been pressed after the worker posted its reply.
+    pub(crate) fn stop_requested(&self, local: Option<&alo_tasks::Stopping>) -> bool {
+        self.stopped || matches!(local, Some(alo_tasks::Stopping::Asked))
+    }
+
     /// Route evidence before handling a Stop, a new approval or a final reply.
     pub(crate) fn record_reports(
         &mut self,

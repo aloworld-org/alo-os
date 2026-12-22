@@ -2060,10 +2060,8 @@ impl LoopInput for TheDesktopLane<'_> {
                     // **Stopped, now that the agent has gone** (ADR 0139):
                     // nothing it said is put in the window, because what the
                     // person asked for was the Stop.
-                    if came.stopped
-                        || server.tasks().the(which).is_some_and(|task| {
-                            matches!(task.stopping(), alo_tasks::Stopping::Asked)
-                        })
+                    if came
+                        .stop_requested(server.tasks().the(which).map(alo_tasks::ATask::stopping))
                     {
                         if came.the_turn_goes_on
                             && let Some(turn) = came.the_turn
@@ -2108,9 +2106,11 @@ impl LoopInput for TheDesktopLane<'_> {
                             .map(|door| door as &dyn alo_changing::Answering),
                         self.strings,
                     );
-                    if !server.the_change_waiting.is_asking() {
-                        self.queue.finish(came.who);
-                    } else if goes_on {
+                    if self.queue.after_reply(
+                        came.who,
+                        server.the_change_waiting.is_asking(),
+                        goes_on,
+                    ) {
                         server
                             .the_change_waiting
                             .and_its_turn_goes_on_after_the_answer();
@@ -2141,8 +2141,10 @@ impl LoopInput for TheDesktopLane<'_> {
         if let Some(next) = self.queue.next() {
             if let crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(which) =
                 next.who
-                && (server.tasks().the(which).is_none()
-                    || next.window != server.the_window_a_task_is_about(which))
+                && next.stale(
+                    server.tasks().the(which),
+                    server.the_window_a_task_is_about(which),
+                )
             {
                 self.queue.finish(next.who);
                 server.it_really_stopped(which);
