@@ -265,7 +265,18 @@ fn run() -> Result<ExitCode, String> {
         // change waiting is inside it: exiting here ended the turn with the
         // question in it, and the person's shell then found nothing to put on
         // the card. `alo_agent::holding_the_turn` has the whole account.
-        if !asked.answer_follows {
+        // A single install has no dependent step. Hold its turn until
+        // the shell receives the daemon result, without another inference
+        // that could resubmit a declined or unverified installation.
+        if !asked.answer_follows
+            || alo_agent::driving::single_install_target(
+                &asked.earlier,
+                asked.window.as_ref(),
+                &asked.request,
+                &verbs,
+            )
+            .is_some()
+        {
             let _ = std::io::Write::flush(&mut std::io::stdout());
             let held =
                 alo_agent::held_until_answered(std::io::stdout(), std::io::stdin(), *stands_for);
