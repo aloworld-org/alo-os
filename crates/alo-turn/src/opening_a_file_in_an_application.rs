@@ -333,3 +333,21 @@ fn said_about(strings: &Strings, why: Word, application: &str, file: &str) -> Sa
         &Filling::of("application", application.to_owned()).and("path", file.to_owned()),
     )
 }
+
+#[cfg(test)]
+mod evidence_tests {
+    use super::*;
+    #[test]
+    fn opening_in_a_window_does_not_itself_prove_a_document() {
+        for confirmed in [false, true] {
+            let opened = AFileOpened {
+                application: "geany".into(),
+                file: PathBuf::from("/work/notes"),
+                opened: Opened::InTheirWindow,
+                confirmed,
+                types_into: None,
+            };
+            assert_eq!(opened.confirmed(), confirmed);
+        }
+    }
+}

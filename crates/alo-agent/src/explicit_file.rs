@@ -55,7 +55,17 @@ mod tests {
     #[test]
     fn only_the_requested_file_can_be_proposed() {
         assert_eq!(target("Open /work/a.txt in Geany."), Some("/work/a.txt"));
+        let limit = format!("/{}", "x".repeat(1023));
+        assert_eq!(
+            target(&format!("Open {limit} in Geany")),
+            Some(limit.as_str())
+        );
+        assert!(target(&format!("Open {limit}x in Geany")).is_none());
         for other in [
+            "Open /work/a.txt in Other",
+            "Open /work/a.txt on Geany",
+            "Open /work/a.txt in Geany extra",
+            "Open /work/a? in Geany",
             "Open a.txt in Geany",
             "Open /work/../a in Geany",
             "Open /a in Geany and save",

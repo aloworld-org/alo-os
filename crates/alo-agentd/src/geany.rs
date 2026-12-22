@@ -18,24 +18,15 @@ pub(crate) struct Pending {
 
 impl Pending {
     /// Capture the approved target before dispatch.
-    pub(crate) fn before(asked: &alo_acting::ToOpenAFile) -> Option<Self> {
-        if asked.application().identifier() != "geany" {
+    pub(crate) fn before(application: &str, file: &Path, runtime: &Path) -> Option<Self> {
+        if application != "geany" {
             return None;
         }
-        let runtime = PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?);
-        let dir = runtime.symlink_metadata().ok()?;
-        if !runtime.is_absolute()
-            || !dir.is_dir()
-            || dir.mode() & 0o077 != 0
-            || dir.uid() != rustix::process::geteuid().as_raw()
-        {
-            return None;
-        }
-        let socket = runtime.join("alo-geany.sock");
-        if socket.symlink_metadata().err()?.kind() != std::io::ErrorKind::NotFound {
-            return None;
-        }
-        let pinned = pin(asked.file())?;
+        let socket = alo_acting::opening_a_file::available_geany_socket(
+            runtime,
+            rustix::process::geteuid().as_raw(),
+        )?;
+        let pinned = pin(file)?;
         let before = pinned.metadata().ok()?;
         before.is_file().then_some(Self {
             socket,
@@ -45,11 +36,11 @@ impl Pending {
     }
 
     /// Require both editor evidence and stable file identity.
-    pub(crate) fn confirmed(self, file: &Path) -> bool {
-        let until = Instant::now() + Duration::from_secs(12);
-        while Instant::now() < until {
+    pub(crate) fn confirmed(self, file: &Path, editor: &Path) -> bool {
+        let until = Instant::now().checked_add(Duration::from_secs(12));
+        while until.is_some_and(|end| !end.saturating_duration_since(Instant::now()).is_zero()) {
             if let Some(stream) = connect(&self.socket) {
-                return peer_is_geany(&stream)
+                return peer_is_geany(&stream, editor)
                     && exact(stream, file)
                     && self.pinned.metadata().is_ok_and(|m| same(&self.before, &m))
                     && pin(file)
@@ -67,7 +58,7 @@ fn pin(file: &Path) -> Option<File> {
     use rustix::fs::{Mode, OFlags, open};
     open(
         file,
-        OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        OFlags::PATH.union(OFlags::NOFOLLOW).union(OFlags::CLOEXEC),
         Mode::empty(),
     )
     .ok()
@@ -87,7 +78,7 @@ fn connect(path: &Path) -> Option<UnixStream> {
     let fd = socket_with(
         AddressFamily::UNIX,
         SocketType::STREAM,
-        SocketFlags::NONBLOCK | SocketFlags::CLOEXEC,
+        SocketFlags::NONBLOCK.union(SocketFlags::CLOEXEC),
         None,
     )
     .ok()?;
@@ -98,33 +89,40 @@ fn connect(path: &Path) -> Option<UnixStream> {
 }
 
 /// Only query a same-user system Geany process.
-fn peer_is_geany(stream: &UnixStream) -> bool {
+fn peer_is_geany(stream: &UnixStream, editor: &Path) -> bool {
     let Ok(peer) = rustix::net::sockopt::socket_peercred(stream) else {
         return false;
     };
     peer.uid == rustix::process::geteuid()
         && fs::read_link(format!("/proc/{}/exe", peer.pid.as_raw_nonzero()))
-            .is_ok_and(|p| p == Path::new("/usr/bin/geany"))
+            .is_ok_and(|p| p == editor)
 }
 
 /// Geany's doclist response ends with LF, ETX and EOF. Require the
 /// complete single-document response. Never send it the expected path.
 fn exact(mut stream: UnixStream, file: &Path) -> bool {
     let mut expected = file.as_os_str().as_encoded_bytes().to_vec();
-    if expected.iter().any(u8::is_ascii_control) || !file.is_absolute() {
+    if expected.iter().any(u8::is_ascii_control) {
+        return false;
+    }
+    if !file.is_absolute() {
         return false;
     }
     expected.extend_from_slice(b"\n\x03");
     // Geany accepts several commands per connection. End our request
     // stream so the editor can close after its single response.
     let wait = Duration::from_secs(8);
-    if stream.set_write_timeout(Some(wait)).is_err()
-        || stream.write_all(b"doclist\n").is_err()
-        || stream.shutdown(std::net::Shutdown::Write).is_err()
+    if stream
+        .set_write_timeout(Some(wait))
+        .and_then(|()| stream.write_all(b"doclist\n"))
+        .and_then(|()| stream.shutdown(std::net::Shutdown::Write))
+        .is_err()
     {
         return false;
     }
-    let until = Instant::now() + wait;
+    let Some(until) = Instant::now().checked_add(wait) else {
+        return false;
+    };
     let mut buffer = [0; 512];
     let mut rest = expected.as_slice();
     loop {
@@ -153,6 +151,87 @@ fn exact(mut stream: UnixStream, file: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_matching_editor_and_unchanged_document_can_confirm() -> std::io::Result<()> {
+        use std::os::unix::{fs::PermissionsExt as _, net::UnixListener};
+        let exe = std::env::current_exe()?;
+        for case in [
+            "match",
+            "changed",
+            "other-path",
+            "wrong-reply",
+            "wrong-peer",
+        ] {
+            let dir = tempfile::tempdir()?;
+            let runtime = dir.path();
+            fs::set_permissions(runtime, fs::Permissions::from_mode(0o700))?;
+            let path = runtime.join("notes");
+            fs::write(&path, "original")?;
+            assert!(Pending::before("other", &path, runtime).is_none());
+            assert!(Pending::before("geany", runtime, runtime).is_none());
+            let check = Pending::before("geany", &path, runtime)
+                .ok_or_else(|| std::io::Error::other("no pin"))?;
+            let server = UnixListener::bind(&check.socket)?;
+            assert!(Pending::before("geany", &path, runtime).is_none());
+            let other = runtime.join("another");
+            fs::write(&other, "original")?;
+            if case == "changed" {
+                fs::write(&path, "changed")?;
+                fs::rename(&other, &path)?;
+            }
+            let target = if case == "other-path" { &other } else { &path };
+            let reply = if case == "wrong-reply" {
+                &other
+            } else {
+                target
+            };
+            let bytes = format!("{}\n\x03", reply.display());
+            let editor = if case == "wrong-peer" {
+                Path::new("/usr/bin/geany")
+            } else {
+                &exe
+            };
+            let responder = std::thread::spawn(move || -> std::io::Result<()> {
+                server.set_nonblocking(true)?;
+                let (mut client, _) = (0..200)
+                    .find_map(|_| {
+                        let accepted = server.accept().ok();
+                        if accepted.is_none() {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        accepted
+                    })
+                    .ok_or_else(|| std::io::Error::other("no query"))?;
+                client.set_read_timeout(Some(Duration::from_secs(1)))?;
+                let mut query = String::new();
+                client.read_to_string(&mut query)?;
+                if case == "wrong-peer" {
+                    assert!(query.is_empty());
+                    return Ok(());
+                }
+                assert_eq!(query, "doclist\n");
+                client.write_all(bytes.as_bytes())
+            });
+            let yes = check.confirmed(target, editor);
+            responder
+                .join()
+                .map_err(|_| std::io::Error::other("responder"))??;
+            assert_eq!(yes, case == "match", "{case}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn relative_or_control_paths_are_not_queried() -> std::io::Result<()> {
+        for path in ["notes", "/work/notes\n"] {
+            let (client, mut app) = UnixStream::pair()?;
+            app.shutdown(std::net::Shutdown::Write)?;
+            assert!(!exact(client, Path::new(path)));
+            assert_eq!(app.read(&mut [0; 1])?, 0);
+        }
+        Ok(())
+    }
+
     #[test]
     fn replacement_and_symlink_are_not_the_pinned_document() -> std::io::Result<()> {
         let dir = tempfile::tempdir()?;
@@ -201,7 +280,7 @@ mod tests {
             ("", false),
         ] {
             let (client, mut app) = UnixStream::pair()?;
-            assert!(!peer_is_geany(&client));
+            assert!(!peer_is_geany(&client, Path::new("/usr/bin/geany")));
             app.write_all(reply.as_bytes())?;
             app.shutdown(std::net::Shutdown::Write)?;
             assert_eq!(exact(client, Path::new("/work/notes.txt")), expected);

@@ -102,6 +102,7 @@ name = "alo-acting"
 version = "0.0.1"
 dependencies = [
  "alo-applications",
+ "tempfile",
  "thiserror 2.0.20",
 ]
 
