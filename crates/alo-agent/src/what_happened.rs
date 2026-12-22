@@ -292,20 +292,27 @@ mod tests {
             [true, false, false, false, true]
         );
         assert_eq!(done_without_asking_in(&steps), vec![said.text(); 5]);
-        let press = Done::of_a_press("app", "button", "Save", true);
-        let step = AStep::of(
-            "{}",
-            &ToAnAgent::done_without_asking(press, &said).written()?,
-        );
-        let actions = automatic_actions_in(&[step]).collect::<Vec<_>>();
-        assert!(matches!(
-            actions.as_slice(),
-            [AutomaticAction {
-                status: alo_protocol::ExecutionStatus::Unknown,
-                succeeded: false,
-                ..
-            }]
-        ));
+        for action in [
+            Done::of_a_press("app", "button", "Save", true),
+            Done::of_a_file_opened(
+                "open-file",
+                "app",
+                Some(("private.txt".into(), "private window".into())),
+            ),
+        ] {
+            let step = AStep::of(
+                "{}",
+                &ToAnAgent::done_without_asking(action, &said).written()?,
+            );
+            assert_eq!(
+                automatic_actions_in(&[step]).collect::<Vec<_>>(),
+                [AutomaticAction {
+                    sentence: said.text().to_owned(),
+                    status: alo_protocol::ExecutionStatus::Unknown,
+                    succeeded: false,
+                }]
+            );
+        }
         Ok(())
     }
 }

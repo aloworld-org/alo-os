@@ -523,6 +523,9 @@ impl Done {
     #[must_use]
     pub fn execution_status(&self) -> ExecutionStatus {
         match self {
+            // The compositor acknowledged dispatch. Even a unique typing
+            // target is matched by basename, so it cannot attest the file.
+            Self::Reached { act, .. } if act == "open-file" => ExecutionStatus::Unknown,
             Self::RanACommand {
                 returned,
                 took_too_long,
@@ -1132,6 +1135,23 @@ mod tests {
     use super::*;
     use alo_files::{Listing, Search};
     use std::path::PathBuf;
+
+    /// The desktop can acknowledge a launch before the editor opens a file.
+    /// A typing hint can also match a different document with the same name.
+    #[test]
+    fn file_open_receipts_do_not_confirm_document_identity() {
+        for target in [
+            None,
+            Some(("notes.txt".into(), "notes.txt — Editor".into())),
+        ] {
+            let receipt = Done::of_a_file_opened("open-file", "org.example.Editor", target);
+            assert_eq!(receipt.execution_status(), ExecutionStatus::Unknown);
+        }
+        assert_eq!(
+            Done::of_an_application_act("open", "org.example.Editor").execution_status(),
+            ExecutionStatus::Completed
+        );
+    }
 
     #[test]
     fn execution_status_requires_evidence_for_application_changes() {
