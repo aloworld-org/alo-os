@@ -151,10 +151,24 @@ fn the_frame_loop_turns_a_request_into_a_task_and_draws_it() {
     // the road. Both halves are asserted, because either alone is a different
     // machine — one that asks and never hears, or one that listens for an
     // answer to a question it never sent.
+    let (_, after_dock) = shipped
+        .split_once("server.take_what_was_asked_of_alo()")
+        .expect("the Dock is drained");
+    let (dock, _) = after_dock
+        .split_once("server.take_the_follow_ups()")
+        .expect("the follow-up path is separate");
+    assert!(dock.contains("self.queue.submit(") && dock.contains("WhoAsked::ATaskWindow(which)"));
+    let (_, dispatch) = after_dock
+        .split_once("self.queue.next()")
+        .expect("the desktop drains the agent queue");
+    let (_, sent) = dispatch
+        .split_once("self.asking.ask_about(")
+        .expect("production sends the queued request to the agent");
+    assert!(sent.contains("next.who,") && sent.contains("&next.words,"));
+    assert!(sent.contains("&the_folders_to_send(server)"));
     assert!(
-        shipped.contains("self.asking.ask("),
-        "production never sends what a person asked to their agent, so Enter opens a window \
-         with nothing behind it"
+        !shipped.contains("self.asking.ask("),
+        "a request bypasses the queue"
     );
     assert!(
         shipped.contains("self.asking.whatever_came_back()"),

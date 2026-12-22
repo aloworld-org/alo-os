@@ -139,3 +139,34 @@ fn a_stop_that_could_not_be_delivered_says_so_and_can_be_pressed_again() {
     );
     assert_eq!(server.take_the_stops().len(), 1);
 }
+
+/// Nothing on the socket can mean either a completed task or an answer
+/// still travelling back. Only the latter still owns a queue slot.
+#[test]
+fn no_socket_does_not_confirm_a_stop_while_the_queue_owns_the_turn() {
+    use crate::desktop_queue::DesktopQueue;
+    use crate::what_a_person_asked_goes_to_the_agent::{TheAgentsDoor, WhoAsked};
+    use alo_instructing::TheConversationSoFar;
+    use alo_tasks::TheStatus;
+
+    for (submitted, dispatched, expected) in [
+        (false, false, TheStatus::Stopped),
+        (true, false, TheStatus::Stopped),
+        (true, true, TheStatus::Stopping),
+    ] {
+        let (_runtime, mut server, which) = a_working_task();
+        let mut queue = DesktopQueue::default();
+        let who = WhoAsked::ATaskWindow(which);
+        if submitted {
+            queue.submit(who, "one".into(), TheConversationSoFar::nothing(), None);
+        }
+        if dispatched {
+            assert_eq!(queue.next().map(|request| request.who), Some(who));
+        }
+        assert!(server.the_person_stops_a_task(which));
+        server.deliver_stops(&mut queue, &TheAgentsDoor::default());
+        assert_eq!(happening(&server, which), expected.word());
+        assert!(queue.next().is_none());
+        assert!(server.take_the_stops().is_empty());
+    }
+}
