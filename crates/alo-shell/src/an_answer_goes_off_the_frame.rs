@@ -224,15 +224,20 @@ impl crate::Server {
             // A missing app or an unreadable inventory refuses the next
             // action even though the installer ran. Pass the original refusal
             // to the conversation and retain both facts in local history.
+            let execution = outcome_of(did.answered.as_ref());
             if let Some(check) = did.inventory {
                 task.approved_install_returned(did.decision, install_observation(check));
             } else {
-                task.action_returned(did.decision, outcome_of(did.answered.as_ref()));
+                task.action_returned(did.decision, execution);
             }
             let outcome =
                 crate::what_an_answer_did::what_an_answer_did(did.answered.as_ref(), strings);
             task.alo_says(alo_tasks::Turn::from_alo(outcome.clone()));
-            if did.answered.is_none()
+            // A receipt alone cannot establish that the request succeeded.
+            // A continuing agent still owns the turn and can seek evidence.
+            if matches!(did.answered, Some(Answered::Declined)) {
+                task.decline_confirmed();
+            } else if execution != alo_tasks::ActionOutcome::Completed
                 || matches!(
                     did.inventory,
                     Some(
@@ -243,12 +248,8 @@ impl crate::Server {
             {
                 task.interrupted(outcome);
             }
-            // **And alo is still working** while its turn goes on: the next
-            // change or its last words are on their way.
             if goes_on {
                 task.and_alo_goes_on();
-            } else if matches!(did.answered, Some(Answered::Declined)) {
-                task.decline_confirmed();
             }
         }
         if !goes_on {
