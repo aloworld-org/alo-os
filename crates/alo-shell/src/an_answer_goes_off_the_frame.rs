@@ -247,6 +247,8 @@ impl crate::Server {
             // change or its last words are on their way.
             if goes_on {
                 task.and_alo_goes_on();
+            } else if matches!(did.answered, Some(Answered::Declined)) {
+                task.decline_confirmed();
             }
         }
         if !goes_on {

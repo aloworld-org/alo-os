@@ -572,6 +572,8 @@ impl ATask {
                     crate::TheStatus::AloIsWorking
                 } else if self.controls.progress == crate::management::Progress::Interrupted {
                     crate::TheStatus::Interrupted
+                } else if self.controls.progress == crate::management::Progress::Declined {
+                    crate::TheStatus::Declined
                 } else {
                     crate::TheStatus::Complete
                 }
@@ -594,7 +596,10 @@ impl ATask {
     pub fn may_close_without_asking(&self) -> bool {
         matches!(
             self.its_status(),
-            crate::TheStatus::Complete | crate::TheStatus::Stopped | crate::TheStatus::Interrupted
+            crate::TheStatus::Complete
+                | crate::TheStatus::Declined
+                | crate::TheStatus::Stopped
+                | crate::TheStatus::Interrupted
         )
     }
 
