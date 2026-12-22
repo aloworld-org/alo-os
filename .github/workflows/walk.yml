@@ -184,9 +184,35 @@ jobs:
           sudo podman rmi localhost/alo-os:walk > /dev/null || true
           cp /usr/share/OVMF/OVMF_VARS_4M.fd walk/vars.fd
 
+      # The provider's key is typed on every walk after a merge, and by hand
+      # only when the person ticks the box. Without the secret the variable is
+      # empty and the walk skips that section and says so.
+      - name: Walk it
+        if: github.ref_name != 'codex/fedora-geany-approval'
+        env:
+          JOURNEY: ${{ inputs.journey }}
+          ALO_WALK_PROVIDER_KEY: ${{ (github.event_name == 'push' || inputs.with_the_provider) && secrets.ALO_WALK_PROVIDER_KEY || '' }}
+          # A word of its own, because the walk redacts every variable it reads
+          # from what it keeps: `yes` would be cut out of every log line.
+          ALO_WALK_EVERY_APPLICATION: ${{ inputs.every_application && 'alo-walk-every-application' || '' }}
+        run: |
+          options=()
+          if [[ "$JOURNEY" == first-task || "$JOURNEY" == installed-release ]]; then
+            options+=(--first-task)
+          fi
+          target/release/alo-walk "${options[@]}" \
+            --disk walk/alo.raw \
+            --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
+            --variables walk/vars.fd \
+            --out the-walk \
+            --scratch walk
+
       - name: Run the native desktop until a decision is required
+        if: github.ref_name == 'codex/fedora-geany-approval' && inputs.image_from_this_branch && inputs.journey == 'desktop' && !inputs.with_the_provider
         run: |
           set -eu
+          test ! -e walk/allow-once
+          test -z "$(git ls-remote origin "refs/heads/codex/allow-once-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT")"
           (
             set +e
             target/release/alo-walk --disk walk/alo.raw \
@@ -199,18 +225,11 @@ jobs:
             sleep 2
           done
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: review-card
-          path: walk/review.png
-          retention-days: 1
-          if-no-files-found: error
-
-      - name: Wait for the user to approve this single document
+      - name: Await user decision to open /home/walker/00Demo/Friday.txt in Geany
+        if: github.ref_name == 'codex/fedora-geany-approval' && inputs.image_from_this_branch && inputs.journey == 'desktop' && !inputs.with_the_provider
         run: |
           set -eu
-          hash=$(sha256sum walk/review.png | cut -c1-16)
-          ref="refs/heads/codex/allow-once-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$hash"
+          ref="refs/heads/codex/allow-once-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           until test -s walk/exit-code; do
             if test "$(git ls-remote origin "$ref" | cut -f1)" = "$GITHUB_SHA"; then
               touch walk/allow-once
@@ -221,6 +240,18 @@ jobs:
           until test -s walk/exit-code; do sleep 2; done
           exit "$(cat walk/exit-code)"
 
+
+      - name: Keep only disposable document evidence
+        if: always() && github.ref_name == 'codex/fedora-geany-approval'
+        run: |
+          if test -d the-walk; then
+            mv the-walk walk/private
+            mkdir the-walk
+            for file in walk/private/frames walk/private/*-{request,before-decision,human-decision,after-open,result,history,on-geany,on-demo-folder,folder-granted,geany-granted}.png; do
+              if test -e "$file"; then mv "$file" the-walk/; fi
+            done
+          fi
+
       - name: Remove disposable disks and raw walk log
         if: always()
         run: sudo rm -f walk/alo.raw walk/serial.raw.log target/tmp/alo-installing-vm/first-task.raw
@@ -229,17 +260,6 @@ jobs:
         if: always()
         with:
           name: the-walk
-          path: |
-            the-walk/**/frames/*.png
-            the-walk/*-request.png
-            the-walk/*-before-decision.png
-            the-walk/*-human-decision.png
-            the-walk/*-after-open.png
-            the-walk/*-result.png
-            the-walk/*-history.png
-            the-walk/*-on-geany.png
-            the-walk/*-on-demo-folder.png
-            the-walk/*-folder-granted.png
-            the-walk/*-geany-granted.png
+          path: the-walk
           retention-days: 7
           if-no-files-found: warn
