@@ -75,6 +75,36 @@ impl crate::Server {
         true
     }
 
+    /// Deliver Stop once per press. A missing socket alone cannot confirm
+    /// completion while an agent or daemon reply is still in transit.
+    pub(crate) fn deliver_stops(
+        &mut self,
+        queue: &mut crate::desktop_queue::DesktopQueue,
+        door: &crate::what_a_person_asked_goes_to_the_agent::TheAgentsDoor,
+    ) {
+        use crate::stopping_what_was_asked::TheStop;
+        use crate::what_a_person_asked_goes_to_the_agent::WhoAsked;
+        use alo_tasks::queue::Cancellation;
+
+        for stop in self.take_the_stops() {
+            let who = WhoAsked::ATaskWindow(stop.which);
+            let cancellation = queue.stop(who);
+            if cancellation == Cancellation::Removed {
+                self.it_really_stopped(stop.which);
+            } else if let Some(turn) = stop.held_turn {
+                door.stop_a_held_turn(who, turn);
+            } else {
+                match door.stop(who) {
+                    TheStop::NothingWasRunning if cancellation == Cancellation::Absent => {
+                        self.it_really_stopped(stop.which);
+                    }
+                    TheStop::NothingWasRunning | TheStop::Sent => {}
+                    TheStop::CouldNotBeSent => self.its_stop_could_not_be_delivered(stop.which),
+                }
+            }
+        }
+    }
+
     /// Take the Stops waiting to be carried to the agent.
     ///
     /// **Taken rather than read**, so one press stops once.

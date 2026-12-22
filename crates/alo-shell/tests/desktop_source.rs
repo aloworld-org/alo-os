@@ -57,6 +57,7 @@ fn the_desktop_files() -> Vec<(String, Vec<(usize, String)>)> {
             // here as surely as a dock button that revoked a grant.
             "desktop_membership.rs",
             "desktop_paint.rs",
+            "desktop_queue.rs",
             "desktop_raster.rs",
             "desktop_seat.rs",
             "desktop_swipes.rs",

@@ -1966,42 +1966,7 @@ impl LoopInput for TheDesktopLane<'_> {
                 window,
             );
         }
-        // **And a Stop the person pressed travels the road its request took**
-        // (ADR 0139): on the request's own connection while it is being read,
-        // or on the connection a card kept. Nothing running to stop means the
-        // work had already ended, which is what the window then says.
-        for stop in server.take_the_stops() {
-            let who =
-                crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(stop.which);
-            use alo_tasks::queue::Cancellation;
-            let cancellation = self.queue.stop(who);
-            match cancellation {
-                Cancellation::Removed => {
-                    server.it_really_stopped(stop.which);
-                    continue;
-                }
-                Cancellation::Stopping | Cancellation::Absent | Cancellation::SignalWorker => {}
-            }
-            match stop.held_turn {
-                Some(turn) => self.asking.stop_a_held_turn(who, turn),
-                None => {
-                    match self.asking.stop(who) {
-                        crate::stopping_what_was_asked::TheStop::NothingWasRunning => {
-                            // A worker reply or daemon decision may already be in transit.
-                            if cancellation == Cancellation::Absent {
-                                server.it_really_stopped(stop.which);
-                            }
-                        }
-                        crate::stopping_what_was_asked::TheStop::Sent => {}
-                        // **Never *stopped* for a Stop that did not arrive**: the
-                        // task says *Stop requested · not confirmed*.
-                        crate::stopping_what_was_asked::TheStop::CouldNotBeSent => {
-                            server.its_stop_could_not_be_delivered(stop.which);
-                        }
-                    }
-                }
-            }
-        }
+        server.deliver_stops(&mut self.queue, &self.asking);
         // **What a person pressed Install on becomes an installation, here,
         // once a frame — and before the frame**, for the reason the ask above
         // is: starting one needs the desktop mutably (for its indicator) and
