@@ -782,3 +782,40 @@ fn limited_install_holds_one_proposal_until_the_shell_finishes() {
     let mut extra = String::new();
     assert_eq!(turn.daemon.read_line(&mut extra).unwrap(), 0);
 }
+
+/// A single approved open needs no second model turn, even if unconfirmed.
+#[test]
+fn explicit_open_holds_only_the_requested_file_until_answered() {
+    use alo_protocol::what_the_agent_says_back::{OUTCOME_PREFIX, WITH_OUTCOME_REPORTS};
+    let mut turn = start_request(
+        true,
+        false,
+        Some(WITH_OUTCOME_REPORTS),
+        "Open /work/notes.txt in Geany",
+    );
+    assert!(
+        matches!(the_next_request(&mut turn.daemon), FromAnAgent::Ask {question,..} if question.contains("Open /work/notes.txt in Geany"))
+    );
+    the_daemon_answers(
+        &mut turn.daemon,
+        &the_model_said(r#"["open_file_in_application","geany","/work/notes.txt"]"#),
+    );
+    let expected = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"geany"},{"named":"path","is":"/work/notes.txt"}]}}}"#;
+    assert_eq!(
+        the_next_request(&mut turn.daemon),
+        FromAnAgent::read(expected).unwrap()
+    );
+    the_daemon_answers(
+        &mut turn.daemon,
+        r#"{"format":1,"tells":{"proposed":{"number":4,"sentence":{"text":"Open notes","came_from":"the-source"},"lapses_in":30}}}"#,
+    );
+    let (said, paused) = what_the_agent_says(&mut turn.output);
+    assert!(!paused);
+    assert!(said.contains("Open notes"));
+    assert!(!said.contains(OUTCOME_PREFIX));
+    assert!(turn.agent.try_wait().unwrap().is_none());
+    drop(turn.shell);
+    assert!(turn.agent.wait().unwrap().success());
+    let mut extra = String::new();
+    assert_eq!(turn.daemon.read_line(&mut extra).unwrap(), 0);
+}

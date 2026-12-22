@@ -68,12 +68,20 @@ pub struct AFileOpened {
     file: PathBuf,
     /// Where it opened: alo's own copy, or the person's own window.
     opened: Opened,
+    /// An independent application response matched the requested file.
+    confirmed: bool,
     /// Where text typed into it goes — the name the typing verb takes and the
     /// window's title — where the window could be read once it was in front.
     types_into: Option<(String, String)>,
 }
 
 impl AFileOpened {
+    /// Whether a read-only application query confirmed this exact path.
+    #[must_use]
+    pub const fn confirmed(&self) -> bool {
+        self.confirmed
+    }
+
     /// **Where text typed into it goes**: the name `accessible.type_text`
     /// takes for it and its window's title, read once its window was in
     /// front. [`None`] where it could not be read in time; nothing is guessed.
@@ -186,10 +194,11 @@ pub(crate) fn opening_a_file_in_an_application(
 
     // Step 4. Ask the door, and say what happened in the person's own words.
     let answered = match machine.at_the_compositors_door() {
-        Some(door) => door.opening_a_file(&asked),
+        Some(door) => door.open_with_evidence(&asked),
         None => Err(NotAtTheDoor::NoCompositor),
     };
-    let why = match answered {
+    let confirmed = matches!(answered, Ok((_, true)));
+    let why = match answered.map(|(opened, _)| opened) {
         Ok(opened @ (Opened::InAlosCopy | Opened::InTheirWindow)) => {
             if let Some(door) = machine.at_the_compositors_door() {
                 in_front_or_not_yet_there(door, asked.application());
@@ -222,6 +231,7 @@ pub(crate) fn opening_a_file_in_an_application(
                     application: identifier,
                     file,
                     opened,
+                    confirmed,
                     types_into,
                 }),
             );

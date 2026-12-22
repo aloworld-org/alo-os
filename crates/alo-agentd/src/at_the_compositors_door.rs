@@ -266,6 +266,17 @@ impl TheDoorTheCompositorServes for AtTheCompositorsDoor {
         })
     }
 
+    fn open_with_evidence(
+        &mut self,
+        asked: &alo_acting::ToOpenAFile,
+    ) -> Result<(alo_acting::Opened, bool), NotAtTheDoor> {
+        let pending = crate::geany::Pending::before(asked);
+        let opened = self.opening_a_file(asked)?;
+        let confirmed = opened == alo_acting::Opened::InTheirWindow
+            && pending.is_some_and(|p| p.confirmed(asked.file()));
+        Ok((opened, confirmed))
+    }
+
     fn opening_a_file(
         &mut self,
         asked: &alo_acting::ToOpenAFile,

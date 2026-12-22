@@ -526,6 +526,9 @@ impl Done {
             // The compositor acknowledged dispatch. Even a unique typing
             // target is matched by basename, so it cannot attest the file.
             Self::Reached { act, .. } if act == "open-file" => ExecutionStatus::Unknown,
+            Self::Reached {
+                act, application, ..
+            } if act == crate::VERIFIED_FILE && application != "geany" => ExecutionStatus::Unknown,
             Self::RanACommand {
                 returned,
                 took_too_long,
@@ -1140,6 +1143,14 @@ mod tests {
     /// A typing hint can also match a different document with the same name.
     #[test]
     fn file_open_receipts_do_not_confirm_document_identity() {
+        assert_eq!(
+            Done::of_a_file_opened(crate::VERIFIED_FILE, "other", None).execution_status(),
+            ExecutionStatus::Unknown
+        );
+        assert_eq!(
+            Done::of_a_file_opened(crate::VERIFIED_FILE, "geany", None).execution_status(),
+            ExecutionStatus::Completed
+        );
         for target in [
             None,
             Some(("notes.txt".into(), "notes.txt — Editor".into())),

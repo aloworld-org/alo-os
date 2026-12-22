@@ -160,11 +160,11 @@ impl HowThisMachineStartsThings {
             HowItStarts::OverTheBus { or_else } => {
                 zbus::block_on(alo_portals::opened_in(&self.connection, identifier, file))
                     || or_else.is_some_and(|command| {
-                        self.started_from_its_command(identifier, &entry, &command)
+                        self.started_from_its_command(identifier, &entry, &command, Some(text))
                     })
             }
             HowItStarts::FromItsCommand(command) => {
-                self.started_from_its_command(identifier, &entry, &command)
+                self.started_from_its_command(identifier, &entry, &command, Some(text))
             }
         };
         if started {
@@ -222,10 +222,10 @@ impl HowThisMachineStartsThings {
                     "alo-desktop: the bus could not start {identifier}, so it is started from \
                      its own entry's command instead"
                 );
-                self.started_from_its_command(identifier, &entry, &command)
+                self.started_from_its_command(identifier, &entry, &command, None)
             }
             Ok(HowItStarts::FromItsCommand(command)) => {
-                self.started_from_its_command(identifier, &entry, &command)
+                self.started_from_its_command(identifier, &entry, &command, None)
             }
             Err(why) => said(identifier, &why),
         }
@@ -248,6 +248,7 @@ impl HowThisMachineStartsThings {
         identifier: &str,
         entry: &TheEntry,
         command: &[String],
+        granted_file: Option<&str>,
     ) -> bool {
         let Some(mut handed) = self.handed.clone() else {
             return said(identifier, "there is no display to hand it");
@@ -285,6 +286,14 @@ impl HowThisMachineStartsThings {
         let Some(program) = program.to_str().map(str::to_owned) else {
             return said(identifier, "its program's path is not text a unit can hold");
         };
+        if identifier == "geany"
+            && program == "/usr/bin/geany"
+            && let Some(file) = granted_file
+            && let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR")
+            && let Some(args) = geany_session(&command, file, Path::new(&runtime))
+        {
+            command = args;
+        }
         let Some(unit) = alo_launching::the_unit_for(identifier, self.distinct()) else {
             return said(identifier, "its name is too long for a unit");
         };
@@ -365,5 +374,63 @@ fn the_reason(why: &WhyItCannotStart) -> String {
         WhyItCannotStart::ItsCommandIsMalformed(what) => {
             format!("its Exec line is not one the specification allows: {what:?}")
         }
+    }
+}
+
+/// Keep the editor's normal session private. Opt in only for a plain native
+/// file invocation. Never send a new file to a pre-existing control socket.
+fn geany_session(command: &[String], file: &str, runtime: &Path) -> Option<Vec<String>> {
+    use std::os::unix::fs::MetadataExt as _;
+    let [program, path] = command else {
+        return None;
+    };
+    if path != file || !Path::new(file).is_absolute() || !runtime.is_absolute() {
+        return None;
+    }
+    let dir = runtime.symlink_metadata().ok()?;
+    if !dir.is_dir() || dir.mode() & 0o077 != 0 || dir.uid() != rustix::process::geteuid().as_raw()
+    {
+        return None;
+    }
+    let socket = runtime.join("alo-geany.sock");
+    if socket.symlink_metadata().err()?.kind() != std::io::ErrorKind::NotFound {
+        return None;
+    }
+    Some(vec![
+        program.clone(),
+        "--no-session".into(),
+        "--no-plugins".into(),
+        format!("--config={}", runtime.join("alo-geany-profile").to_str()?),
+        format!("--socket-file={}", socket.to_str()?),
+        path.clone(),
+    ])
+}
+
+#[cfg(test)]
+mod geany_tests {
+    use super::*;
+    #[test]
+    fn only_a_fresh_single_document_session_gets_a_socket() -> std::io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
+        let file = "/work/Report.txt";
+        let args = ["geany".into(), file.into()];
+        let result = geany_session(&args, file, dir.path());
+        assert_eq!(
+            result,
+            Some(vec![
+                "geany".into(),
+                "--no-session".into(),
+                "--no-plugins".into(),
+                format!("--config={}/alo-geany-profile", dir.path().display()),
+                format!("--socket-file={}/alo-geany.sock", dir.path().display()),
+                file.into()
+            ])
+        );
+        assert!(geany_session(&args, "/archive/Report.txt", dir.path()).is_none());
+        assert!(geany_session(&args[..1], file, dir.path()).is_none());
+        std::fs::write(dir.path().join("alo-geany.sock"), b"occupied")?;
+        assert!(geany_session(&args, file, dir.path()).is_none());
+        Ok(())
     }
 }

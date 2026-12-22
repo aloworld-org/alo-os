@@ -289,6 +289,16 @@ fn driving_from(
     {
         return install_once(request, id, door);
     }
+    if steps.is_empty()
+        && let Some(path) = single_file_target(earlier, window, request, verbs)
+    {
+        return one_action(
+            crate::explicit_file::question(request),
+            |text| crate::explicit_file::proposal(path, text),
+            "I could not confirm the requested file and editor. No file was requested.",
+            door,
+        );
+    }
     let toggle = window.and_then(|w| crate::toggle::Toggle::requested(w, request, verbs));
     let draft = window.and_then(|w| crate::draft::Draft::requested(w, request, verbs));
     let calculation =
@@ -652,11 +662,44 @@ fn could_not_be_asked(why: NotAnswered, after: Vec<AStep>) -> WhatHappened {
 /// Make one model decision, then one normally authorized install at most.
 /// No second inference can invent success or repeat an uncertain effect.
 fn install_once(request: &str, id: &str, door: &mut dyn TheDoor) -> WhatHappened {
+    one_action(
+        crate::explicit_install::question(request),
+        |text| crate::explicit_install::proposal(id, text),
+        "I could not confirm the requested app and source. No installation was requested.",
+        door,
+    )
+}
+
+/// A fresh, explicit file request has no dependent actions.
+#[must_use]
+pub fn single_file_target<'a>(
+    earlier: &TheConversationSoFar,
+    window: Option<&TheWindowOffered>,
+    request: &'a str,
+    verbs: &Verbs,
+) -> Option<&'a str> {
+    match (
+        window,
+        earlier.is_empty(),
+        verbs.of("open_file_in_application"),
+    ) {
+        (None, true, Some(_)) => crate::explicit_file::target(request),
+        _ => None,
+    }
+}
+
+/// Validate the entire model plan before handing it to the daemon once.
+fn one_action(
+    question: String,
+    validate: impl FnOnce(&str) -> Option<FromAnAgent>,
+    refusal: &str,
+    door: &mut dyn TheDoor,
+) -> WhatHappened {
     let proposed = match door.asking(&FromAnAgent::Ask {
-        question: crate::explicit_install::question(request),
+        question,
         answered: Answered::InWords,
     }) {
-        Ok(ToAnAgent::Answered { text, .. }) => crate::explicit_install::proposal(id, &text),
+        Ok(ToAnAgent::Answered { text, .. }) => validate(&text),
         Ok(ToAnAgent::Refused(why)) => {
             return WhatHappened::ItWasRefused {
                 said: why.text().into(),
@@ -668,9 +711,7 @@ fn install_once(request: &str, id: &str, door: &mut dyn TheDoor) -> WhatHappened
     };
     let Some(next) = proposed else {
         return WhatHappened::ItWasRefused {
-            said:
-                "I could not confirm the requested app and source. No installation was requested."
-                    .into(),
+            said: refusal.into(),
             after: vec![],
         };
     };

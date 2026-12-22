@@ -244,6 +244,8 @@ pub mod editor_access;
 #[cfg(target_os = "linux")]
 pub mod editor_review;
 #[cfg(target_os = "linux")]
+mod geany;
+#[cfg(target_os = "linux")]
 pub mod hearing;
 #[cfg(target_os = "linux")]
 pub mod holding;

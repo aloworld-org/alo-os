@@ -66,6 +66,9 @@ pub(crate) fn what_an_answer_did(answered: Option<&Answered>, strings: &Strings)
             .to_owned();
     }
     let word = match answered {
+        Some(Answered::It(done)) if matches!(done.as_ref(), alo_changing::Done::Reached { act, application, .. } if act == alo_protocol::VERIFIED_FILE && application == "geany") => {
+            crate::the_cards_words::VERIFIED_DOCUMENT
+        }
         Some(Answered::It(done))
             if done.execution_status() == alo_protocol::ExecutionStatus::Unknown =>
         {
@@ -138,6 +141,22 @@ mod tests {
         let mut vocabulary = Vocabulary::empty();
         crate::the_cards_words::declare_the_cards_words(&mut vocabulary).unwrap();
         Strings::of(vocabulary)
+    }
+
+    #[test]
+    fn verified_document_needs_the_daemons_exact_readback() {
+        for (act, app, verified) in [
+            ("open-file", "geany", false),
+            (alo_protocol::VERIFIED_FILE, "geany", true),
+            (alo_protocol::VERIFIED_FILE, "other", false),
+        ] {
+            let answer = Answered::It(Box::new(Done::of_a_file_opened(act, app, None)));
+            let message = what_an_answer_did(Some(&answer), &in_english());
+            assert_eq!(
+                message == "Verified. Geany reported the exact file you requested.",
+                verified
+            );
+        }
     }
 
     /// **Each of the four is told apart**, and none of them reads as another —
