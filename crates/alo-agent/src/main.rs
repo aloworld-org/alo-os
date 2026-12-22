@@ -269,6 +269,13 @@ fn run() -> Result<ExitCode, String> {
         // the shell receives the daemon result, without another inference
         // that could resubmit a declined or unverified installation.
         if !asked.answer_follows
+            || alo_agent::driving::single_file_target(
+                &asked.earlier,
+                asked.window.as_ref(),
+                &asked.request,
+                &verbs,
+            )
+            .is_some()
             || alo_agent::driving::single_install_target(
                 &asked.earlier,
                 asked.window.as_ref(),

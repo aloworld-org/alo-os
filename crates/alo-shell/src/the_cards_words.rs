@@ -137,6 +137,13 @@ pub const IT_STOPPED_WITHOUT_FINISHING: Word = Word::saying(
      was or was not changed, and it is not an apology.",
 );
 
+/// A scoped document query matched the approved path.
+pub const VERIFIED_DOCUMENT: Word = Word::saying(
+    "the-card.verified-document",
+    "Verified. Geany reported the exact file you requested.",
+)
+.noting("Only shown after a matching single-document reply from Geany.");
+
 /// An application action returned without confirmation of its effect.
 pub const APP_UNCONFIRMED: Word = Word::saying(
     "the-card.app-unconfirmed",
@@ -152,11 +159,12 @@ pub const APP_UNCONFIRMED_NO_UNDO: Word = Word::saying(
 .noting("The result is uncertain and there is no saved copy to restore.");
 
 /// Every string this file declares, in the order a translator meets them.
-pub const THE_CARDS_WORDS: [Word; 11] = [
+pub const THE_CARDS_WORDS: [Word; 12] = [
     ALO_IS_ASKING_TO,
     ALLOW_ONCE,
     DENY,
     ALLOWS_THIS_ONE_ACTION,
+    VERIFIED_DOCUMENT,
     APP_UNCONFIRMED,
     APP_UNCONFIRMED_NO_UNDO,
     IT_WAS_DONE,

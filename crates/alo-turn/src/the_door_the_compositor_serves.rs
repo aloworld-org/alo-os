@@ -78,6 +78,14 @@ pub trait TheDoorTheCompositorServes {
         Err(NotAtTheDoor::NoCompositor)
     }
 
+    /// Dispatch once and report whether an independent app query confirmed
+    /// the exact granted file. Old desktops give no evidence.
+    /// # Errors
+    /// Propagates the original dispatch error without retrying.
+    fn open_with_evidence(&mut self, asked: &ToOpenAFile) -> Result<(Opened, bool), NotAtTheDoor> {
+        self.opening_a_file(asked).map(|opened| (opened, false))
+    }
+
     /// Put `alo-chooses-file` to the compositor — answer the file chooser
     /// that is up with this file (`choose_on_the_file_chooser`, 2026-11-17) —
     /// and wait for its answer: whom it was chosen for, no sheet, or a file

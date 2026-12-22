@@ -108,7 +108,11 @@ pub(crate) fn as_a_client_sees_it(did: &WhatAVerbDid, now: SystemTime) -> Done {
         // is the compositor door's own word for it; the file and where it
         // opened are in the record.
         WhatAVerbDid::AFileWasOpened(opened) => Done::of_a_file_opened(
-            alo_acting::OPEN_FILE,
+            if opened.confirmed() {
+                alo_protocol::VERIFIED_FILE
+            } else {
+                alo_acting::OPEN_FILE
+            },
             opened.application(),
             opened
                 .types_into()

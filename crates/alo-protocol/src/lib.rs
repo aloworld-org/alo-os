@@ -136,6 +136,8 @@ mod answered;
 mod argument;
 mod asked;
 mod done;
+/// A Geany document inventory matched the exact granted file after dispatch.
+pub const VERIFIED_FILE: &str = "open-file-verified";
 pub mod editor_copy;
 mod frame;
 mod github_sign_in;

@@ -1128,6 +1128,17 @@ and where it opened are in the record, not on this line. **And
 file chooser for `application`, the one whose sheet was up
 (`choose_on_the_file_chooser`); the file is in the record, not on this line.
 
+**Exact document evidence.** A plain `open-file` acknowledges dispatch. Even a
+typing target can match a different file with the same name. The daemon sends
+`{"did":{"reached":{"act":"open-file-verified","application":"geany"}}}`
+only after a granted launch in a fresh native Geany session. It checks the
+same-user system editor's read-only document list against the absolute path and
+checks the file's device, inode and change time across dispatch. This confirms
+the open document at query time. It does not attest buffer contents or saving.
+No path is added to the receipt. An existing session, unsupported editor, timeout,
+ambiguous reply or changed file leaves the outcome unverified. Never repeat an
+open to obtain evidence.
+
 **And for `open-file`, added additively on 2026-11-15, `types_into`**: where
 text typed into the file just opened goes, once its window was in front and
 could be read — `{"name":"hello.txt","window":"hello.txt - VSCodium"}`, the
