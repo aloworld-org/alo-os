@@ -7,8 +7,8 @@
 //! the task kept saying *Waiting for your permission*. A person who cannot see
 //! whether their approval worked has not been given a choice, only a button.
 //!
-//! So every answer ends in one line from alo, and the line says which of five
-//! things happened. A refusal is the daemon's own words, unchanged, because a
+//! Every answer ends in one line describing what the daemon confirmed.
+//! A refusal is the daemon's own words, unchanged, because a
 //! reason re-worded here would be one nobody gave.
 
 use alo_changing::Answered;
@@ -66,6 +66,16 @@ pub(crate) fn what_an_answer_did(answered: Option<&Answered>, strings: &Strings)
             .to_owned();
     }
     let word = match answered {
+        Some(Answered::It(done))
+            if done.execution_status() == alo_protocol::ExecutionStatus::Unknown =>
+        {
+            crate::the_cards_words::APP_UNCONFIRMED
+        }
+        Some(Answered::ItCannotBeUndone(done))
+            if done.execution_status() == alo_protocol::ExecutionStatus::Unknown =>
+        {
+            crate::the_cards_words::APP_UNCONFIRMED_NO_UNDO
+        }
         Some(Answered::Refused { told }) => return told.clone(),
         Some(Answered::It(_)) => IT_WAS_DONE,
         // **Since 2026-10-28.** The daemon ran the change and could not keep a

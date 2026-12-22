@@ -1411,3 +1411,50 @@ fn approved_install_history_uses_the_numbered_socket_reply() {
         }
     }
 }
+
+/// A returned application action can still lack confirmation. The header,
+/// reply and recorded outcome must agree when this ends the turn.
+#[test]
+fn terminal_approval_needs_a_confirmed_result() {
+    use alo_tasks::{ActionOutcome, words};
+    let unconfirmed = || Box::new(Done::of_a_press("app", "button", "Save", true));
+    for (answer, expected, message) in [
+        (
+            Answered::It(unconfirmed()),
+            ActionOutcome::Unknown,
+            "The app did not confirm the change.",
+        ),
+        (
+            Answered::ItCannotBeUndone(unconfirmed()),
+            ActionOutcome::Unknown,
+            "The app did not confirm the change. If it took effect, alo cannot undo it.",
+        ),
+        (
+            Answered::Refused {
+                told: "Permission expired".into(),
+            },
+            ActionOutcome::Failed,
+            "Permission expired",
+        ),
+    ] {
+        let (_runtime, mut server) = a_session();
+        let which = a_task_holding_the_keyboard(&mut server);
+        let task = server.tasks_mut().the_mut(which).expect("open");
+        task.is_asking("Save");
+        task.allow_once();
+        task.answering_change(true);
+        let did = crate::an_answer_goes_off_the_frame::WhatAnAnswerDid {
+            decision: 0,
+            which,
+            answered: Some(answer),
+            inventory: None,
+            goes_on: None,
+        };
+        server.an_answer_came_back_from_the_daemon(&did, false, &in_english());
+        let task = server.tasks().the(which).expect("open");
+        assert_eq!(task.answers_given().outcome(0), Some(expected));
+        assert_eq!(the_status(&server, which), words::INTERRUPTED);
+        assert_eq!(the_last_thing_said(&server, which), message);
+        assert!(task.what_it_changed().each().is_empty());
+    }
+}
