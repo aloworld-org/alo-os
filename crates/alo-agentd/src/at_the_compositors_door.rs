@@ -270,10 +270,17 @@ impl TheDoorTheCompositorServes for AtTheCompositorsDoor {
         &mut self,
         asked: &alo_acting::ToOpenAFile,
     ) -> Result<(alo_acting::Opened, bool), NotAtTheDoor> {
-        let pending = crate::geany::Pending::before(asked);
+        let pending = std::env::var_os("XDG_RUNTIME_DIR").and_then(|runtime| {
+            crate::geany::Pending::before(
+                asked.application().identifier(),
+                asked.file(),
+                std::path::Path::new(&runtime),
+            )
+        });
         let opened = self.opening_a_file(asked)?;
-        let confirmed = opened == alo_acting::Opened::InTheirWindow
-            && pending.is_some_and(|p| p.confirmed(asked.file()));
+        let confirmed = pending.is_some_and(|check| {
+            check.confirmed(opened, asked.file(), std::path::Path::new("/usr/bin/geany"))
+        });
         Ok((opened, confirmed))
     }
 
