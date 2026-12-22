@@ -225,7 +225,7 @@ jobs:
             sleep 2
           done
 
-      - name: Await user decision to open /home/walker/00Demo/Friday.txt in Geany
+      - name: Await user decision to open /home/alo/00Demo/Friday.txt in Geany
         if: github.ref_name == 'codex/fedora-geany-approval' && inputs.image_from_this_branch && inputs.journey == 'desktop' && !inputs.with_the_provider
         run: |
           set -eu
@@ -245,6 +245,9 @@ jobs:
         if: always() && github.ref_name == 'codex/fedora-geany-approval'
         run: |
           if test -d the-walk; then
+            for event in 'alo-agent: refused' 'alo-agent: after' 'alo-agent: answered' 'alo-agent: the turn was held' 'alo application proposal' 'an approval card is in front' 'alo asked to open a file in geany' 'alo-agent: the model' 'could not confirm the requested file' 'alo-desktop: geany'; do
+              if grep -Fq "$event" walk/serial.raw.log; then echo "Observed $event"; fi
+            done
             mv the-walk walk/private
             mkdir the-walk
             for file in walk/private/frames walk/private/*-{request,before-decision,human-decision,after-open,result,history,on-geany,on-demo-folder,folder-granted,geany-granted}.png; do

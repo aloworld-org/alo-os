@@ -602,7 +602,7 @@ fn exact_document_requires_a_visible_user_decision() {
         match step {
             Step::Type(text) => {
                 assert!(keys::typing(text).is_ok(), "{text:?} cannot be typed");
-                if text == "Open /home/walker/00Demo/Friday.txt in Geany" {
+                if text == "Open /home/alo/00Demo/Friday.txt in Geany" {
                     request = true;
                 }
             }
