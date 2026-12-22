@@ -12,6 +12,8 @@ pub enum TheStatus {
     AloIsWorking,
     /// *Waiting for your permission*.
     WaitingForYou,
+    /// The person declined the final proposal and the daemon acknowledged it.
+    Declined,
     /// *Complete*.
     Complete,
     /// An agent request ended without an answer.
@@ -28,10 +30,11 @@ pub enum TheStatus {
 
 impl TheStatus {
     /// Every status, in the order a task can pass through them.
-    pub const EVERY: [Self; 8] = [
+    pub const EVERY: [Self; 9] = [
         Self::AloIsWorking,
         Self::WaitingForYou,
         Self::Complete,
+        Self::Declined,
         Self::Interrupted,
         Self::OnHold,
         Self::Stopping,
@@ -47,6 +50,7 @@ impl TheStatus {
             Self::WaitingForYou => crate::words::WAITING_FOR_YOUR_PERMISSION,
             Self::Interrupted => crate::words::INTERRUPTED,
             Self::OnHold => crate::words::ON_HOLD,
+            Self::Declined => crate::words::DENIED,
             Self::Complete => crate::words::COMPLETE,
             Self::Stopping => crate::words::STOPPING,
             Self::Stopped => crate::words::STOPPED,

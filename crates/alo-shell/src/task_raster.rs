@@ -252,6 +252,7 @@ const fn the_status_pill(status: alo_tasks::TheStatus, palette: &TaskPalette) ->
             )),
         ),
         alo_tasks::TheStatus::OnHold
+        | alo_tasks::TheStatus::Declined
         | alo_tasks::TheStatus::Interrupted
         | alo_tasks::TheStatus::Stopping
         | alo_tasks::TheStatus::Stopped

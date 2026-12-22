@@ -11,6 +11,8 @@ pub(crate) enum Progress {
     Answering(bool),
     /// The agent has the daemon's result and still owns the turn.
     FollowingUp,
+    /// The daemon confirmed a refusal that ended this turn.
+    Declined,
     /// The agent could not finish this request.
     Interrupted,
 }
@@ -30,6 +32,11 @@ impl ATask {
     /// Record the interval between a card being answered and the daemon responding.
     pub fn answering_change(&mut self, allowed: bool) {
         self.controls.progress = Progress::Answering(allowed);
+    }
+
+    /// A confirmed decline ends this turn without a success mark.
+    pub fn decline_confirmed(&mut self) {
+        self.controls.progress = Progress::Declined;
     }
 
     /// The machine failed to finish the request. Keep the reason in activity.
@@ -102,6 +109,7 @@ impl ATask {
             Progress::Answering(true) => words::EXECUTING,
             Progress::Answering(false) => words::DECLINING,
             Progress::FollowingUp => words::FOLLOWING_UP,
+            Progress::Declined => words::DENIED,
             Progress::Interrupted => words::INTERRUPTED,
             Progress::Conversation if self.conversation().is_alos_turn() => words::PLANNING,
             Progress::Conversation => self.what_is_happening(),

@@ -739,6 +739,16 @@ fn the_person_is_told_what_their_answer_did() {
         }
 
         assert_eq!(the_last_thing_said(&server, which), told);
+        if keys == [TAB, ESCAPE] {
+            assert_eq!(the_status(&server, which), alo_tasks::words::DENIED);
+            let task = server.tasks().the(which).expect("open");
+            assert!(task.may_close_without_asking());
+            assert_eq!(
+                task.action_history().collect::<Vec<_>>(),
+                [alo_tasks::TaskAction::Declined("Rename march.pdf")]
+            );
+            assert!(server.take_the_follow_ups().is_empty());
+        }
         assert!(
             !still_waiting(&server, which),
             "the task still waits after it was answered with {keys:?}"
@@ -1125,13 +1135,12 @@ fn an_approved_change_that_needs_the_screen_is_answered_with_what_it_did() {
 }
 
 /// **While alo's turn goes on after an answer, the window says alo is
-/// working**, not that the task is complete; an answer that ends the turn
-/// leaves it complete.
+/// working**. A decline ending the turn leaves it declined.
 #[test]
 fn an_answer_alo_goes_on_from_leaves_the_task_working() {
     for (goes_on, status) in [
         (true, alo_tasks::words::ALO_IS_WORKING),
-        (false, alo_tasks::words::COMPLETE),
+        (false, alo_tasks::words::DENIED),
     ] {
         let (_runtime, mut server) = a_session();
         let which = a_task_holding_the_keyboard(&mut server);
@@ -1145,7 +1154,7 @@ fn an_answer_alo_goes_on_from_leaves_the_task_working() {
             &in_english(),
         );
         press(&mut server, TAB, &daemon);
-        press(&mut server, ENTER, &daemon);
+        press(&mut server, ESCAPE, &daemon);
         let did = crate::an_answer_goes_off_the_frame::WhatAnAnswerDid {
             decision: 0,
             which,
