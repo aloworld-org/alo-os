@@ -16,6 +16,17 @@ pub(crate) struct Request {
     pub window: Option<TheWindowOffered>,
 }
 
+impl Request {
+    /// A closed task or changed window invalidates the original target.
+    pub fn stale(
+        &self,
+        task: Option<&alo_tasks::ATask>,
+        current: Option<TheWindowOffered>,
+    ) -> bool {
+        task.is_none() || self.window != current
+    }
+}
+
 /// Only the desktop thread changes ownership. Worker threads post replies.
 #[derive(Default, Debug)]
 pub(crate) struct DesktopQueue {
@@ -51,6 +62,16 @@ impl DesktopQueue {
         self.waiting.retain(|(_, id)| *id != ticket);
         self.active = Some((request.who, ticket));
         Some(request)
+    }
+
+    /// Keep a card's slot even for a legacy worker that will not continue.
+    /// Return whether the card must pass the answer back on the same socket.
+    pub fn after_reply(&mut self, who: WhoAsked, asking: bool, continues: bool) -> bool {
+        if asking {
+            return continues;
+        }
+        self.finish(who);
+        false
     }
 
     /// Terminal agent response or daemon reply without a continuation.
@@ -110,5 +131,41 @@ mod tests {
         assert_eq!(queue.next().map(|r| r.words), Some("later".into()));
         queue.finish(first);
         assert!(queue.next().is_none());
+    }
+
+    /// A receipt-only card also holds the turn until the daemon replies.
+    #[test]
+    fn both_card_protocols_hold_the_slot_until_the_terminal_reply() {
+        let first = WhoAsked::ATaskWindow(WhichTask::numbered(0));
+        let other = WhoAsked::ATaskWindow(WhichTask::numbered(1));
+        for continues in [false, true] {
+            let mut queue = DesktopQueue::default();
+            for who in [first, other] {
+                queue.submit(who, "one".into(), TheConversationSoFar::nothing(), None);
+            }
+            assert_eq!(queue.next().map(|r| r.who), Some(first));
+            assert_eq!(queue.after_reply(first, true, continues), continues);
+            assert!(queue.next().is_none());
+            assert!(!queue.after_reply(first, false, continues));
+            assert_eq!(queue.next().map(|r| r.who), Some(other));
+        }
+    }
+
+    /// The window can disappear while a different task waits for approval.
+    #[test]
+    fn a_delayed_request_needs_the_original_window_and_task() {
+        let task = alo_tasks::ATask::asked_for("one", alo_models::InferenceSource::ThisMachine);
+        let window = TheWindowOffered::of("Friday", "Geany");
+        assert!(window.is_some());
+        let request = Request {
+            who: WhoAsked::ATaskWindow(WhichTask::numbered(1)),
+            words: "one".into(),
+            earlier: TheConversationSoFar::nothing(),
+            window: window.clone(),
+        };
+        assert!(!request.stale(Some(&task), window.clone()));
+        assert!(request.stale(None, window));
+        assert!(request.stale(Some(&task), None));
+        assert!(request.stale(Some(&task), TheWindowOffered::of("Monday", "Geany")));
     }
 }

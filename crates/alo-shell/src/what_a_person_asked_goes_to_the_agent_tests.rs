@@ -859,3 +859,15 @@ fn desktop_queue_waits_for_the_stopped_approval_socket() {
     assert_eq!(queue.next().unwrap().who, second);
     let _ = std::fs::remove_dir_all(at.parent().unwrap());
 }
+
+/// Either the worker or the window may see Stop first.
+#[test]
+fn a_stop_beats_a_reply_already_in_transit() {
+    use alo_tasks::Stopping;
+    let mut reply = WhatCameBack::stopped(WhoAsked::ATaskWindow(WhichTask::numbered(1)));
+    assert!(reply.stop_requested(None));
+    reply.stopped = false;
+    assert!(!reply.stop_requested(None));
+    assert!(!reply.stop_requested(Some(&Stopping::NobodyAsked)));
+    assert!(reply.stop_requested(Some(&Stopping::Asked)));
+}
