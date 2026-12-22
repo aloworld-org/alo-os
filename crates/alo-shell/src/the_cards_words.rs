@@ -137,12 +137,28 @@ pub const IT_STOPPED_WITHOUT_FINISHING: Word = Word::saying(
      was or was not changed, and it is not an apology.",
 );
 
+/// An application action returned without confirmation of its effect.
+pub const APP_UNCONFIRMED: Word = Word::saying(
+    "the-card.app-unconfirmed",
+    "The app did not confirm the change.",
+)
+.noting("An action may have taken effect. Do not imply success or failure.");
+
+/// Preserve the undo warning even when the app gave no confirmation.
+pub const APP_UNCONFIRMED_NO_UNDO: Word = Word::saying(
+    "the-card.app-unconfirmed-no-undo",
+    "The app did not confirm the change. If it took effect, alo cannot undo it.",
+)
+.noting("The result is uncertain and there is no saved copy to restore.");
+
 /// Every string this file declares, in the order a translator meets them.
-pub const THE_CARDS_WORDS: [Word; 9] = [
+pub const THE_CARDS_WORDS: [Word; 11] = [
     ALO_IS_ASKING_TO,
     ALLOW_ONCE,
     DENY,
     ALLOWS_THIS_ONE_ACTION,
+    APP_UNCONFIRMED,
+    APP_UNCONFIRMED_NO_UNDO,
     IT_WAS_DONE,
     IT_WAS_DONE_AND_CANNOT_BE_UNDONE,
     YOU_SAID_NO,
