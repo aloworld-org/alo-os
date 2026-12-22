@@ -336,6 +336,7 @@ impl TheAgentsDoor {
         );
         let may_reach: Vec<std::path::PathBuf> = may_reach.folders.clone();
         let posting = self.posting.clone();
+        self.running.reserve(who);
         let running = self.running.clone();
         // A thread that cannot be started is reported the same way a socket
         // that cannot be reached is: as something wrong with the machine,
@@ -349,6 +350,7 @@ impl TheAgentsDoor {
                 drop(posting.send(came_back.into_what_came_back(who, stopped)));
             });
         if let Err(why) = started {
+            self.running.ended(who);
             drop(self.posting.send(WhatCameBack {
                 who,
                 said: format!("this machine could not ask: {why}"),
@@ -368,16 +370,20 @@ impl TheAgentsDoor {
     /// reaches a request being answered.
     pub(crate) fn hear_the_rest(&self, who: WhoAsked, talking: UnixStream) {
         let posting = self.posting.clone();
+        self.running.reserve(who);
         let running = self.running.clone();
         let started = std::thread::Builder::new()
             .name("alo-asking-on".to_owned())
             .spawn(move || {
-                running.began(who, &talking);
-                let came_back = what_the_agent_said(talking, who);
+                let came_back = match running.began(who, &talking) {
+                    Ok(()) => what_the_agent_said(talking, who),
+                    Err(why) => Said::TheMachine(why.to_string(), Reports::default()),
+                };
                 let stopped = running.ended(who);
                 drop(posting.send(came_back.into_what_came_back(who, stopped)));
             });
         if let Err(why) = started {
+            self.running.ended(who);
             drop(self.posting.send(WhatCameBack {
                 who,
                 said: format!("this machine could not hear the rest: {why}"),
@@ -492,7 +498,9 @@ fn ask_and_wait(
     };
     // **Known as running from the moment it connects**, so a Stop pressed
     // while it is being written or answered reaches it (ADR 0139).
-    running.began(who, &talking);
+    if let Err(why) = running.began(who, &talking) {
+        return machine(&why);
+    }
     if let Err(why) = talking.set_read_timeout(Some(PATIENCE)) {
         return machine(&why);
     }

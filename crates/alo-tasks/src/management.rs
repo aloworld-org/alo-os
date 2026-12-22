@@ -20,6 +20,8 @@ pub(crate) enum Progress {
 /// Controls belonging to one task, independent of keyboard focus.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Controls {
+    /// Waiting for an earlier desktop request to release the agent.
+    pub(crate) queued: bool,
     /// Block new approvals and outgoing replies, without claiming to suspend a process.
     pub(crate) paused: bool,
     /// Show local history outside the conversation sent to the model.
@@ -29,6 +31,11 @@ pub(crate) struct Controls {
 }
 
 impl ATask {
+    /// Distinguish a waiting request from a dispatched request.
+    pub fn queued_for_agent(&mut self, waiting: bool) {
+        self.controls.queued = waiting;
+    }
+
     /// Record the interval between a card being answered and the daemon responding.
     pub fn answering_change(&mut self, allowed: bool) {
         self.controls.progress = Progress::Answering(allowed);

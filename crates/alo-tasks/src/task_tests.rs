@@ -638,3 +638,18 @@ fn approved_install_evidence_follows_the_decision_even_after_stop() {
         crate::HowItStands::Stopped { changes_kept: 3 }
     );
 }
+
+/// Waiting for another request is distinct from working or requiring consent.
+#[test]
+fn queued_tasks_can_stop_before_dispatch() {
+    let mut task = a_task();
+    task.queued_for_agent(true);
+    assert_eq!(task.its_status(), crate::TheStatus::Queued);
+    assert_eq!(task.progress_word(), crate::words::QUEUED);
+    assert_eq!(task.the_one_button(), crate::TheOneButton::Stop);
+    task.queued_for_agent(false);
+    assert_eq!(task.its_status(), crate::TheStatus::AloIsWorking);
+    task.queued_for_agent(true);
+    task.stop();
+    assert_eq!(task.its_status(), crate::TheStatus::Stopping);
+}

@@ -94,10 +94,12 @@ impl crate::Server {
         };
         if (&the_turn)
             .write_all(format!("{line}\n").as_bytes())
-            .is_ok()
+            .is_err()
         {
-            self.turns_to_hear_again.push((which, the_turn));
+            // Let the reader report the failed connection and release its slot.
+            drop(the_turn.shutdown(std::net::Shutdown::Both));
         }
+        self.turns_to_hear_again.push((which, the_turn));
     }
 }
 

@@ -60,6 +60,10 @@ pub const ALO_IS_WORKING: Word = Word::saying("tasks.status.working", "alo is wo
      two similar costs the distinction they exist for.",
 );
 
+/// Waiting behind a different task before any request has been sent.
+pub const QUEUED: Word = Word::saying("tasks.status.queued", "Queued")
+    .noting("Waiting for another agent task to finish.");
+
 /// Alo has stopped and is waiting for the person.
 pub const WAITING_FOR_YOUR_PERMISSION: Word =
     Word::saying("tasks.status.waiting", "Waiting for your permission").noting(
@@ -203,7 +207,7 @@ pub const CONFIRMED_ACTIONS: Word = Word::saying(
 
 /// Every word this crate can say: the task window's, then its card's and
 /// square's in the right-hand panel (`crate::card_words`).
-pub const EVERY_WORD: [Word; 46] = [
+pub const EVERY_WORD: [Word; 47] = [
     AUTOMATIC,
     REPORTED_SUCCESS,
     ACTION_FAILED,
@@ -222,6 +226,7 @@ pub const EVERY_WORD: [Word; 46] = [
     DENIED,
     A_TASK,
     ALO_IS_WORKING,
+    QUEUED,
     WAITING_FOR_YOUR_PERMISSION,
     STOPPED,
     STOPPING,

@@ -44,7 +44,9 @@ fn the_design_of(status: TheStatus) -> ([u8; 3], Option<(u32, [u8; 3])>) {
             rgb(Role::AccentSoft),
             Some((m::ALOS_STATUS_MARK_IS, rgb(Role::AccentDefault))),
         ),
-        TheStatus::WaitingForYou => (cool, Some((m::A_STATUS_ICON_IS, rgb(Role::TextPrimary)))),
+        TheStatus::Queued | TheStatus::WaitingForYou => {
+            (cool, Some((m::A_STATUS_ICON_IS, rgb(Role::TextPrimary))))
+        }
         TheStatus::Complete => (cool, Some((m::A_STATUS_ICON_IS, rgb(Role::StatusPositive)))),
         TheStatus::OnHold
         | TheStatus::Declined

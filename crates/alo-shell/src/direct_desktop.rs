@@ -948,6 +948,7 @@ impl crate::DirectSession {
                             // *nothing is listening* and the desktop keeps
                             // drawing, which is what a session before sign-in
                             // looks like.
+                            queue: crate::desktop_queue::DesktopQueue::default(),
                             asking:
                                 crate::what_a_person_asked_goes_to_the_agent::TheAgentsDoor::default(
                                 ),
@@ -1043,6 +1044,8 @@ struct TheDesktopLane<'a> {
     >,
     /// What the crates that decide each of these say is on the display now.
     desktop: &'a mut dyn TheDesktop,
+    /// Live requests, including the turn held by an approval card.
+    queue: crate::desktop_queue::DesktopQueue,
     /// Where what a person typed goes, and where its answer comes back.
     ///
     /// **Owned by the loop rather than by the `Server`**, because it holds
@@ -1474,11 +1477,11 @@ impl LoopInput for TheDesktopLane<'_> {
         for request in
             crate::what_alo_asks_about_a_command::the_requests_in(&server.what_the_shell_said())
         {
-            self.asking.ask(
+            self.queue.submit(
                 crate::what_a_person_asked_goes_to_the_agent::WhoAsked::TheTerminal,
-                &request,
-                &the_folders_to_send(server),
-                the_persons_folders_to_send(server).as_ref(),
+                request,
+                alo_instructing::TheConversationSoFar::nothing(),
+                None,
             );
         }
         server.meet_what_was_pressed_on_an_edge();
@@ -1911,13 +1914,14 @@ impl LoopInput for TheDesktopLane<'_> {
             } else if let Some(task) = self.desktop.a_task_for(&asked.request) {
                 let which = server.tasks_mut().in_application(task);
                 server.alo_works_in(which, asked.surface);
-                self.asking.ask_about(
+                if let Some(task) = server.tasks_mut().the_mut(which) {
+                    task.queued_for_agent(true);
+                }
+                self.queue.submit(
                     crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(which),
-                    &asked.request,
-                    &alo_instructing::TheConversationSoFar::nothing(),
-                    Some(&asked.window),
-                    &the_folders_to_send(server),
-                    the_persons_folders_to_send(server).as_ref(),
+                    asked.request,
+                    alo_instructing::TheConversationSoFar::nothing(),
+                    Some(asked.window),
                 );
             }
         }
@@ -1928,16 +1932,14 @@ impl LoopInput for TheDesktopLane<'_> {
                 // way any window they open does. The Bar let go of it when they
                 // pressed Enter.
                 server.this_task_took_the_keyboard(which);
-                // **And the request goes to the agent**, which until ADR 0109
-                // nothing did: a person pressed Enter, a window opened, and
-                // that was the end of the road. `ask` hands it to a thread and
-                // returns at once — a frame loop that waited here would stop
-                // every window on the machine drawing until a model answered.
-                self.asking.ask(
+                if let Some(task) = server.tasks_mut().the_mut(which) {
+                    task.queued_for_agent(true);
+                }
+                self.queue.submit(
                     crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(which),
-                    &request,
-                    &the_folders_to_send(server),
-                    the_persons_folders_to_send(server).as_ref(),
+                    request,
+                    alo_instructing::TheConversationSoFar::nothing(),
+                    None,
                 );
             }
         }
@@ -1952,15 +1954,16 @@ impl LoopInput for TheDesktopLane<'_> {
                 continue;
             }
             let window = server.the_window_a_task_is_about(follow_up.which);
-            self.asking.ask_about(
+            if let Some(task) = server.tasks_mut().the_mut(follow_up.which) {
+                task.queued_for_agent(true);
+            }
+            self.queue.submit(
                 crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(
                     follow_up.which,
                 ),
-                &follow_up.said,
-                &follow_up.earlier,
-                window.as_ref(),
-                &the_folders_to_send(server),
-                the_persons_folders_to_send(server).as_ref(),
+                follow_up.said,
+                follow_up.earlier,
+                window,
             );
         }
         // **And a Stop the person pressed travels the road its request took**
@@ -1970,12 +1973,24 @@ impl LoopInput for TheDesktopLane<'_> {
         for stop in server.take_the_stops() {
             let who =
                 crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(stop.which);
+            use alo_tasks::queue::Cancellation;
+            let cancellation = self.queue.stop(who);
+            match cancellation {
+                Cancellation::Removed => {
+                    server.it_really_stopped(stop.which);
+                    continue;
+                }
+                Cancellation::Stopping | Cancellation::Absent | Cancellation::SignalWorker => {}
+            }
             match stop.held_turn {
                 Some(turn) => self.asking.stop_a_held_turn(who, turn),
                 None => {
                     match self.asking.stop(who) {
                         crate::stopping_what_was_asked::TheStop::NothingWasRunning => {
-                            server.it_really_stopped(stop.which);
+                            // A worker reply or daemon decision may already be in transit.
+                            if cancellation == Cancellation::Absent {
+                                server.it_really_stopped(stop.which);
+                            }
                         }
                         crate::stopping_what_was_asked::TheStop::Sent => {}
                         // **Never *stopped* for a Stop that did not arrive**: the
@@ -2050,14 +2065,24 @@ impl LoopInput for TheDesktopLane<'_> {
         // agent said, so the person reads what their answer did first.
         for mut did in server.the_answers.whatever_they_did() {
             let goes_on = did.goes_on.take();
+            let who =
+                crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(did.which);
+            let stopping = server
+                .tasks()
+                .the(did.which)
+                .is_some_and(|task| matches!(task.stopping(), alo_tasks::Stopping::Asked));
             server.an_answer_came_back_from_the_daemon(&did, goes_on.is_some(), self.strings);
-            // **And what the agent says next is heard on its turn**, arriving
-            // below like any answer — another change on its own card, or words.
             if let Some(the_turn) = goes_on {
-                self.asking.hear_the_rest(
-                    crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(did.which),
-                    the_turn,
-                );
+                if stopping {
+                    self.asking.stop_a_held_turn(who, the_turn);
+                } else {
+                    self.asking.hear_the_rest(who, the_turn);
+                }
+            } else {
+                self.queue.finish(who);
+                if stopping {
+                    server.it_really_stopped(did.which);
+                }
             }
         }
         // **And whatever has come back since the last frame**, which is why
@@ -2070,7 +2095,18 @@ impl LoopInput for TheDesktopLane<'_> {
                     // **Stopped, now that the agent has gone** (ADR 0139):
                     // nothing it said is put in the window, because what the
                     // person asked for was the Stop.
-                    if came.stopped {
+                    if came.stopped
+                        || server.tasks().the(which).is_some_and(|task| {
+                            matches!(task.stopping(), alo_tasks::Stopping::Asked)
+                        })
+                    {
+                        if came.the_turn_goes_on
+                            && let Some(turn) = came.the_turn
+                        {
+                            self.asking.stop_a_held_turn(came.who, turn);
+                            continue;
+                        }
+                        self.queue.finish(came.who);
                         server.it_really_stopped(which);
                         continue;
                     }
@@ -2107,19 +2143,12 @@ impl LoopInput for TheDesktopLane<'_> {
                             .map(|door| door as &dyn alo_changing::Answering),
                         self.strings,
                     );
-                    if goes_on {
+                    if !server.the_change_waiting.is_asking() {
+                        self.queue.finish(came.who);
+                    } else if goes_on {
                         server
                             .the_change_waiting
                             .and_its_turn_goes_on_after_the_answer();
-                    }
-                    // A Stop pressed as this answer was already on its way:
-                    // the agent has gone, so the work has stopped.
-                    if server
-                        .tasks()
-                        .the(which)
-                        .is_some_and(|task| matches!(task.stopping(), alo_tasks::Stopping::Asked))
-                    {
-                        server.it_really_stopped(which);
                     }
                 }
                 // **An explanation of a command, into the terminal that asked.**
@@ -2132,6 +2161,7 @@ impl LoopInput for TheDesktopLane<'_> {
                 // shape of an explanation is worse than silence here, because
                 // the person is deciding whether to press Enter.
                 crate::what_a_person_asked_goes_to_the_agent::WhoAsked::TheTerminal => {
+                    self.queue.finish(came.who);
                     if !came.the_machines_fault
                         && let Some(what) =
                             crate::what_alo_asks_about_a_command::what_came_back(&came.said)
@@ -2139,6 +2169,33 @@ impl LoopInput for TheDesktopLane<'_> {
                         server.alo_explains(what);
                     }
                 }
+            }
+        }
+        // A held approval still owns the slot. Sample grants only when the
+        // next task actually starts. Never redirect a stale window request.
+        if let Some(next) = self.queue.next() {
+            if let crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(which) =
+                next.who
+                && (server.tasks().the(which).is_none()
+                    || next.window != server.the_window_a_task_is_about(which))
+            {
+                self.queue.finish(next.who);
+                server.it_really_stopped(which);
+            } else {
+                if let crate::what_a_person_asked_goes_to_the_agent::WhoAsked::ATaskWindow(which) =
+                    next.who
+                    && let Some(task) = server.tasks_mut().the_mut(which)
+                {
+                    task.queued_for_agent(false);
+                }
+                self.asking.ask_about(
+                    next.who,
+                    &next.words,
+                    &next.earlier,
+                    next.window.as_ref(),
+                    &the_folders_to_send(server),
+                    the_persons_folders_to_send(server).as_ref(),
+                );
             }
         }
         let mut frame = self.desktop.now();
