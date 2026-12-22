@@ -281,6 +281,7 @@ mod desktop_list;
 mod desktop_look;
 mod desktop_membership;
 mod desktop_paint;
+mod desktop_queue;
 mod desktop_raster;
 mod desktop_seat;
 mod desktop_swipes;

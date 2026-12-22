@@ -10,6 +10,8 @@
 pub enum TheStatus {
     /// *alo is working*.
     AloIsWorking,
+    /// Waiting for an earlier turn to finish.
+    Queued,
     /// *Waiting for your permission*.
     WaitingForYou,
     /// The person declined the final proposal and the daemon acknowledged it.
@@ -30,8 +32,9 @@ pub enum TheStatus {
 
 impl TheStatus {
     /// Every status, in the order a task can pass through them.
-    pub const EVERY: [Self; 9] = [
+    pub const EVERY: [Self; 10] = [
         Self::AloIsWorking,
+        Self::Queued,
         Self::WaitingForYou,
         Self::Complete,
         Self::Declined,
@@ -47,6 +50,7 @@ impl TheStatus {
     pub const fn word(self) -> alo_strings::Word {
         match self {
             Self::AloIsWorking => crate::words::ALO_IS_WORKING,
+            Self::Queued => crate::words::QUEUED,
             Self::WaitingForYou => crate::words::WAITING_FOR_YOUR_PERMISSION,
             Self::Interrupted => crate::words::INTERRUPTED,
             Self::OnHold => crate::words::ON_HOLD,

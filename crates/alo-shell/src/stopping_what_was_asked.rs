@@ -52,7 +52,7 @@ struct Running {
     /// Who asked.
     who: WhoAsked,
     /// A second handle on its connection.
-    connection: UnixStream,
+    connection: Option<UnixStream>,
     /// Whether the person stopped it.
     stopped: bool,
 }
@@ -62,18 +62,33 @@ struct Running {
 pub(crate) struct TheRequestsRunning(Arc<Mutex<Vec<Running>>>);
 
 impl TheRequestsRunning {
-    /// A request from `who` is out on `connection`.
-    pub(crate) fn began(&self, who: WhoAsked, connection: &UnixStream) {
-        if let Ok(connection) = connection.try_clone() {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(Running {
-                    who,
-                    connection,
-                    stopped: false,
-                });
+    /// Reserve before spawning so a Stop can beat the socket connection.
+    pub(crate) fn reserve(&self, who: WhoAsked) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(Running {
+                who,
+                connection: None,
+                stopped: false,
+            });
+    }
+
+    /// Install a cancellable handle before sending any words. A Stop that
+    /// already arrived prevents the write altogether.
+    pub(crate) fn began(&self, who: WhoAsked, connection: &UnixStream) -> std::io::Result<()> {
+        let mut running = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(one) = running
+            .iter_mut()
+            .find(|one| one.who == who && one.connection.is_none())
+        else {
+            return Err(std::io::ErrorKind::NotConnected.into());
+        };
+        if one.stopped {
+            return Err(std::io::ErrorKind::Interrupted.into());
         }
+        one.connection = Some(connection.try_clone()?);
+        Ok(())
     }
 
     /// The request from `who` has been read to its end: forget it, and say
@@ -94,7 +109,11 @@ impl TheRequestsRunning {
             return TheStop::NothingWasRunning;
         };
         one.stopped = true;
-        if one.connection.shutdown(std::net::Shutdown::Write).is_ok() {
+        if one
+            .connection
+            .as_ref()
+            .is_none_or(|socket| socket.shutdown(std::net::Shutdown::Write).is_ok())
+        {
             TheStop::Sent
         } else {
             TheStop::CouldNotBeSent
@@ -134,6 +153,22 @@ mod tests {
     use super::*;
     use crate::the_tasks_a_person_opened::WhichTask;
 
+    /// A cancellation in the spawn interval forbids the first write.
+    #[test]
+    fn stop_before_connect_prevents_dispatch() {
+        let running = TheRequestsRunning::default();
+        let who = WhoAsked::ATaskWindow(WhichTask::numbered(3));
+        let (shell, _agent) = UnixStream::pair().unwrap();
+        assert!(running.began(who, &shell).is_err());
+        running.reserve(who);
+        assert_eq!(running.stop(who), TheStop::Sent);
+        assert_eq!(
+            running.began(who, &shell).unwrap_err().kind(),
+            std::io::ErrorKind::Interrupted
+        );
+        assert!(running.ended(who));
+    }
+
     /// **A Stop shuts the sending side the agent reads**, and the request is
     /// remembered as stopped when it ends.
     #[test]
@@ -141,7 +176,8 @@ mod tests {
         let running = TheRequestsRunning::default();
         let who = WhoAsked::ATaskWindow(WhichTask::numbered(0));
         let (shell, mut agent) = UnixStream::pair().unwrap();
-        running.began(who, &shell);
+        running.reserve(who);
+        running.began(who, &shell).unwrap();
         assert_eq!(running.stop(who), TheStop::Sent);
         assert_eq!(
             agent.read(&mut [0_u8; 1]).unwrap(),
@@ -160,7 +196,8 @@ mod tests {
         let who = WhoAsked::ATaskWindow(WhichTask::numbered(1));
         assert_eq!(running.stop(who), TheStop::NothingWasRunning);
         let (shell, _agent) = UnixStream::pair().unwrap();
-        running.began(who, &shell);
+        running.reserve(who);
+        running.began(who, &shell).unwrap();
         assert!(!running.ended(who));
     }
 

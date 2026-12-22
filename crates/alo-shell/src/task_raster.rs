@@ -233,7 +233,7 @@ const fn the_status_pill(status: alo_tasks::TheStatus, palette: &TaskPalette) ->
             palette.alo,
             Some((AStatusIcon::AlosMark, m::ALOS_STATUS_MARK_IS, palette.alo)),
         ),
-        alo_tasks::TheStatus::WaitingForYou => (
+        alo_tasks::TheStatus::Queued | alo_tasks::TheStatus::WaitingForYou => (
             palette.cool,
             palette.ink,
             Some((

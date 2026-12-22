@@ -517,6 +517,7 @@ impl ATask {
 
     /// The work ended, having changed this.
     pub fn it_stopped(&mut self, changed: crate::changed::WhatChanged) {
+        self.controls.queued = false;
         self.stopping = Stopping::stopped(changed);
     }
 
@@ -568,6 +569,8 @@ impl ATask {
                     crate::TheStatus::OnHold
                 } else if self.is_waiting_for_the_person() {
                     crate::TheStatus::WaitingForYou
+                } else if self.controls.queued {
+                    crate::TheStatus::Queued
                 } else if self.busy() {
                     crate::TheStatus::AloIsWorking
                 } else if self.controls.progress == crate::management::Progress::Interrupted {

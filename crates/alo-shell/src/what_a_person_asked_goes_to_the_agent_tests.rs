@@ -803,3 +803,59 @@ fn a_v2_refusal_interrupts_the_task_without_losing_earlier_evidence() {
     assert!(!hear(who, &never_read_as_the_end(&text)).the_machines_fault);
     assert!(!hear(WhoAsked::TheTerminal, &text).the_machines_fault);
 }
+
+/// The agent keeps a paused request until Stop closes the sending side.
+/// The queued request can take its place only after the peer goes away.
+#[test]
+fn desktop_queue_waits_for_the_stopped_approval_socket() {
+    use crate::desktop_queue::DesktopQueue;
+    use alo_instructing::TheConversationSoFar;
+    let at = a_socket("queue-stop");
+    let listener = UnixListener::bind(&at).unwrap();
+    let door = TheAgentsDoor::at(&at);
+    let mut queue = DesktopQueue::default();
+    let first = WhoAsked::ATaskWindow(WhichTask::numbered(5));
+    let second = WhoAsked::ATaskWindow(WhichTask::numbered(6));
+    for owner in [first, second] {
+        queue.submit(
+            owner,
+            "Open hello.txt".to_owned(),
+            TheConversationSoFar::nothing(),
+            None,
+        );
+    }
+    let next = queue.next().unwrap();
+    door.ask_about(
+        next.who,
+        &next.words,
+        &next.earlier,
+        next.window.as_ref(),
+        &WhatTheAgentMayReach::default(),
+        None,
+    );
+    let (mut peer, _) = listener.accept().unwrap();
+    peer.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+    let mut reader = BufReader::new(&peer);
+    for _ in 0..7 {
+        assert!(reader.read_line(&mut String::new()).unwrap() > 0);
+    }
+    peer.write_all(b"Open hello.txt\nalo-waiting-for-the-answer\n")
+        .unwrap();
+    let paused = one_answer(&door);
+    assert!(paused.the_turn_goes_on);
+    assert!(queue.next().is_none());
+    assert_eq!(
+        queue.stop(first),
+        alo_tasks::queue::Cancellation::SignalWorker
+    );
+    door.stop_a_held_turn(first, paused.the_turn.unwrap());
+    assert_eq!(peer.read(&mut [0_u8; 1]).unwrap(), 0);
+    assert!(door.whatever_came_back().is_empty());
+    assert!(queue.next().is_none());
+    drop(peer);
+    let stopped = one_answer(&door);
+    assert!(stopped.stopped);
+    queue.finish(stopped.who);
+    assert_eq!(queue.next().unwrap().who, second);
+    let _ = std::fs::remove_dir_all(at.parent().unwrap());
+}
