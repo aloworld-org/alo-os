@@ -3,20 +3,121 @@
 //! and the final display independently, without clearing the person's work.
 use alo_capability::{Given, Verbs};
 use alo_instructing::{
-    AStep, TheWindowOffered,
+    AStep, AnEarlierTurn, TheConversationSoFar, TheWindowOffered,
     working_in_an_application::{ACTIVATE_CONTROL, READ_WINDOW},
 };
 use alo_protocol::{Argument, Done, FromAnAgent, ToAnAgent};
+
+/// An exact integer percentage, reduced to two factors so the calculator can
+/// show the same result within the existing key budget.
+struct Percentage {
+    /// Canonical wording for the answer and follow-up validation.
+    label: String,
+    /// Reduced operands and independently computed result.
+    factors: (u16, u16),
+    /// Computed from the original question.
+    value: u16,
+}
+
+impl Percentage {
+    /// Keep unrelated requests on the ordinary path.
+    fn parse(text: &str) -> Option<Self> {
+        let body = text
+            .strip_prefix("what is ")
+            .or_else(|| text.strip_prefix("calculate "))?;
+        let (p, n) = body.split_once("% of ")?;
+        let percent = p.parse::<u16>().ok()?;
+        let amount = n.parse::<u16>().ok()?;
+        if percent.to_string() != p || amount.to_string() != n {
+            return None;
+        }
+        let product = u32::from(percent) * u32::from(amount);
+        if !product.is_multiple_of(100) {
+            return None;
+        }
+        let divisor = (1..=100_u16)
+            .rev()
+            .find(|d| 100_u16.is_multiple_of(*d) && percent.is_multiple_of(*d))?;
+        Some(Self {
+            label: format!("{p}% of {n}"),
+            factors: (amount / (100 / divisor), percent / divisor),
+            value: u16::try_from(product / 100).ok()?,
+        })
+    }
+
+    /// The preceding answer must agree with a fresh calculation. An approval,
+    /// an unrelated turn or a fabricated number cannot seed a button press.
+    fn previous(earlier: &TheConversationSoFar) -> Option<u16> {
+        let [
+            ..,
+            AnEarlierTurn::ThePersonSaid(q),
+            AnEarlierTurn::AloAnswered(answer),
+        ] = earlier.turns()
+        else {
+            return None;
+        };
+        let p = Self::parse(&normalized(q))?;
+        // Localized action reports can precede the answer. Only the final
+        // line is the equation. It must match the recomputed question, and
+        // the calculator display is checked separately before any press.
+        let line = answer.lines().last()?;
+        (line == format!("{}={}", p.label, p.value)
+            || line == format!("{} is {}.", p.label, p.value))
+        .then_some(p.value)
+    }
+}
+
+/// Normalize only the outer punctuation of a complete instruction.
+fn normalized(text: &str) -> String {
+    text.trim()
+        .trim_end_matches(['.', '?'])
+        .to_ascii_lowercase()
+}
 
 /// Only the expression and expected evidence, never authority to press.
 pub(crate) struct Calculation {
     /// Key names, ending in equals.
     keys: String,
+    /// Original question expressed as arithmetic, even if the keys were reduced.
+    expression: String,
     /// Expected display before each key and after equals.
     displays: Vec<String>,
 }
 
 impl Calculation {
+    /// Recognize a bounded percentage question or its immediate doubling.
+    pub(crate) fn contextual(
+        earlier: &TheConversationSoFar,
+        request: &str,
+    ) -> Result<Option<Self>, &'static str> {
+        let text = normalized(request);
+        if let Some(p) = Percentage::parse(&text) {
+            let (a, b) = p.factors;
+            let mut plan = Self::expression(&format!("{a}*{b}"))
+                .ok_or("That percentage exceeds the calculator key budget.")?;
+            plan.expression = p.label;
+            return Ok(Some(plan));
+        }
+        if matches!(
+            text.as_str(),
+            "double that result"
+                | "double that"
+                | "what is twice that amount"
+                | "what is twice that result"
+        ) {
+            let n = Percentage::previous(earlier).ok_or("Which number should I double?")?;
+            let result = n
+                .checked_mul(2)
+                .ok_or("That result is too large for this calculation.")?;
+            return Ok(Some(Self {
+                keys: "*2=".into(),
+                expression: format!("{n}*2"),
+                displays: vec![n.to_string(), n.to_string(), "2".into(), result.to_string()],
+            }));
+        }
+        Ok(None)
+    }
+
     /// Accept a whole instruction only. Other requests use the regular agent.
     pub(crate) fn requested(
         window: &TheWindowOffered,
@@ -31,6 +132,11 @@ impl Calculation {
         let text = request.trim().trim_end_matches('.').to_ascii_lowercase();
         let body = text.strip_prefix("calculate ")?;
         let expr = body.strip_suffix(" in this window").unwrap_or(body);
+        Self::expression(expr)
+    }
+
+    /// Plan a checked integer expression.
+    fn expression(expr: &str) -> Option<Self> {
         let at = expr.find(['+', '-', '*'])?;
         let (left, rest) = expr.split_at(at);
         let (op, right) = rest.split_at(1);
@@ -58,14 +164,18 @@ impl Calculation {
             }
         }
         displays.push(result.to_string());
-        Some(Self { keys, displays })
+        Some(Self {
+            keys,
+            displays,
+            expression: format!("{a}{op}{b}"),
+        })
     }
 
     /// The result is shown only after a matching final read.
     pub(crate) fn equation(&self) -> String {
         format!(
-            "{}{}",
-            self.keys,
+            "{}={}",
+            self.expression,
             self.displays.last().cloned().unwrap_or_default()
         )
     }

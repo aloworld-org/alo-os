@@ -425,6 +425,21 @@ fn display(value: &str) -> ToAnAgent {
 
 /// Run against a controlled sequence of independent window observations.
 fn calculate(task: &str, keys: &str, values: &[&str]) -> (WhatHappened, ADoorThatAnswers) {
+    calculate_after(
+        task,
+        keys,
+        values,
+        &alo_instructing::TheConversationSoFar::nothing(),
+    )
+}
+
+/// Follow-ups go through the same checks as fresh requests.
+fn calculate_after(
+    task: &str,
+    keys: &str,
+    values: &[&str],
+    earlier: &alo_instructing::TheConversationSoFar,
+) -> (WhatHappened, ADoorThatAnswers) {
     let mut replies = vec![Ok(display(values.first().unwrap()))];
     for (ch, value) in keys.chars().zip(values.iter().skip(1)) {
         let name = ch.to_string();
@@ -440,7 +455,7 @@ fn calculate(task: &str, keys: &str, values: &[&str]) -> (WhatHappened, ADoorTha
     }
     let mut door = answering(replies);
     let result = alo_agent::driving_about(
-        &alo_instructing::TheConversationSoFar::nothing(),
+        earlier,
         alo_instructing::TheWindowOffered::of("galculator", "galculator").as_ref(),
         task,
         &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
@@ -925,4 +940,89 @@ fn a_switch_needs_a_full_target_before_discovery_or_press() {
         "{result:?}"
     );
     assert_eq!(door.asked.len(), 1);
+}
+
+#[test]
+fn calculator_percentage_and_double_require_matching_displays() {
+    use alo_instructing::{
+        AnEarlierTurn::{AloAnswered, ThePersonSaid},
+        TheConversationSoFar,
+    };
+    let question = "What is 15% of 240?";
+    let (answer, door) = calculate(question, "12*3=", &["0", "1", "12", "12", "3", "36"]);
+    assert!(
+        matches!(answer,WhatHappened::ItWasAnsweredInWords{ref said,..} if said=="15% of 240=36")
+    );
+    assert_eq!(door.asked.len(), 11);
+    let history = |reply: &str| {
+        TheConversationSoFar::of(vec![
+            ThePersonSaid(question.into()),
+            AloAnswered(reply.into()),
+        ])
+    };
+    let earlier = history("Pressed 1\nPressed 2\nPressed *\nPressed 3\nPressed =\n15% of 240=36");
+    for follow in ["Double that result.", "What is twice that amount?"] {
+        let (answer, door) = calculate_after(follow, "*2=", &["36", "36", "2", "72"], &earlier);
+        assert!(
+            matches!(answer,WhatHappened::ItWasAnsweredInWords{ref said,..} if said=="36*2=72")
+        );
+        assert_eq!(door.asked.len(), 7);
+        for values in [&["35"][..], &["36", "36", "2", "48"]] {
+            let (answer, door) = calculate_after(follow, "*2=", values, &earlier);
+            assert!(matches!(
+                answer,
+                WhatHappened::TheMachineCouldNotBeAsked { .. }
+            ));
+            assert_eq!(door.asked.len(), values.len() * 2 - 1);
+        }
+        let (answer, door) = calculate_after(follow, "", &["48"], &history("15% of 240=48"));
+        assert!(matches!(answer, WhatHappened::ItWasRefused { .. }));
+        assert!(door.asked.is_empty());
+    }
+}
+
+#[test]
+fn calculator_percentage_reduction_is_exact_for_other_operands() {
+    let (answer, _) = calculate(
+        "Calculate 25% of 84",
+        "21*1=",
+        &["0", "2", "21", "21", "1", "21"],
+    );
+    assert!(
+        matches!(answer,WhatHappened::ItWasAnsweredInWords{ref said,..} if said=="25% of 84=21")
+    );
+}
+
+/// The original failure was a question beside an editor. Arithmetic there
+/// must neither guess nor request an unrelated file or application.
+#[test]
+fn arithmetic_in_a_different_window_needs_no_application_access() {
+    use alo_instructing::{
+        AnEarlierTurn::{AloAnswered, ThePersonSaid},
+        TheConversationSoFar,
+    };
+    let mut door = answering(vec![]);
+    let q = "What is 15% of 240?";
+    let first = TheConversationSoFar::nothing();
+    let next = TheConversationSoFar::of(vec![
+        ThePersonSaid(q.into()),
+        AloAnswered("15% of 240 is 36.".into()),
+    ]);
+    for (prior, request, expected) in [
+        (&first, q, "15% of 240=36"),
+        (&next, "Double that result.", "36*2=72"),
+    ] {
+        let result = alo_agent::driving_about(
+            prior,
+            alo_instructing::TheWindowOffered::of("Friday", "org.alo.TestNotes").as_ref(),
+            request,
+            &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+            &WhatItMayReach::not_said(),
+            &mut door,
+            HowFar::THE_ORDINARY,
+            Instructions::SHOWN_TO_A_TURN,
+        );
+        assert!(matches!(result,WhatHappened::ItWasAnsweredInWords{ref said,..} if said==expected));
+    }
+    assert!(door.asked.is_empty());
 }
