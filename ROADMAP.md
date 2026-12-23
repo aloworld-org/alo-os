@@ -5,22 +5,63 @@ repository-owned Rust development loop (`tools/dev-loop`).
 
 ## The launch list
 
-**This is the one list that matters now.** On 2026-10-12 the owner removed the
-version tiers ([ADR
-0105](docs/decisions/0105-there-are-no-versions-until-there-is-a-launch.md)) and
-said what we are building toward: *a working OS that the users can use, we want
-to launch.* Everything below this section is the older ordering, kept because
-it holds real state and not because it is the plan.
+P0 items block public launch. P1 items improve the launch experience. P2
+items can follow launch. Numbers identify workstreams, not execution order.
+Use the earlier six user journeys below as baseline requirements. Record
+evidence against a named build and distinguish component tests, VM tests
+and physical hardware results. A merged change alone cannot certify a journey.
 
-**Six things stand between today and a machine somebody outside this team can
-use.** Nothing else is on the critical path. Everything in `docs/features.md`
-that is not here is real work for after the launch.
+| ID | Priority | Workstream | What to verify |
+| --- | --- | --- | --- |
+| 1 | P0 | System stability and architecture | Resolve accessibility timeouts and VSCodium failures. Exercise crash recovery, concurrency and cancellation. Require five consecutive green desktop Walk runs. |
+| 2 | P0 | Installation and first boot | On supported test hardware verify Windows and data preservation, encryption, key and password recovery, boot, networking and interrupted setup. |
+| 3 | P0 | First-time user experience | Test account setup, language, privacy, local model choice, skippable onboarding and the first task with new users. |
+| 4 | P1 | Desktop, canvas and dock | Exercise three zoom levels, gestures, keyboard, fixed dock, attachments, layout restoration, multiple displays, scaling and themes. |
+| 5 | P0 | Universal application window controllers | Test integrated headers, mascot, Stop, snapping and compact controls across supported Wayland and XWayland windows, dialogs and fullscreen. |
+| 6 | P0 | Ask alo side panel | Keep the app visible through follow-ups, attachments, clarification, inline approval, progress, Stop, verification and undo. Test resizing, scrolling and workspace handoff. |
+| 7 | P0 | Universal application integration | Discover capabilities across installation sources via native APIs, D-Bus, accessibility, scoped CLI and plugins. Validate targets, refresh after updates and explain limitations. |
+| 8 | P0 | Install applications from anywhere | Design a separate user-authorized path for general Flathub, Flatpak bundles, AppImage and compatible Linux binaries. Check provenance, compatibility, sandboxing, registration, updates and removal. Preserve bootc and existing controls. Isolated RPM, Debian, containers and web apps are P1. Windows compatibility is P2. |
+| 9 | P1 | alo Store | Test search, publisher and permission information, installation progress, updates, removal and evidence-backed compatibility labels including external apps. |
+| 10 | P0 | Live AI agent and inference | Exercise the production daemon, local model startup, latency, streaming, planning, tool selection, offline use and unavailable models. Prevent silent provider switching. |
+| 11 | P0 | Trust, memory and verified execution | Test the queue, approval, revocation, Stop, scoped memory, private history, deletion, restart recovery without replay, independent evidence and undo. |
+| 12 | P0 | Launch application certification | Verify advertised workflows for Firefox, Dolphin, LibreOffice, Kate, Calculator, Thunderbird, Papers, GIMP, VSCodium and Obsidian. Include installation, controls, denial, recovery and removal. |
+| 13 | P0 | Essential OS functionality | Test daily use without AI including connectivity, peripherals, power, displays, input, accessibility, files, media, settings, session controls and backup restoration. |
+| 14 | P0 | Security, privacy and system updates | Review daemon privileges, isolation, data retention, network traffic, prompt injection, licensing and vulnerability handling. Validate update integrity, interruption and rollback. Require independent security review. |
+| 15 | P0 | Testing, distribution and go-to-market | Maintain incremental builds, fresh Fedora VM and hardware tests, visual regressions and stability benchmarks. Prepare onboarding, documentation, support, legal review, pilot feedback and a release decision. |
+| 16 | P0 | Multi-application orchestration | Complete one goal across multiple real applications with scoped handoffs, independent verification, approvals, cancellation and safe recovery. |
 
-*The sixth was added on 2026-10-13, by the owner, in these words: "The agent
-should be able to work end to end on the next release and also we should be
-able to install applications and work with them."* The first half of that
-sentence is the fifth item below and was already here. The second half was not
-on the list at all, and the measurement that found it is in the item itself.
+### P0 acceptance for multi-application orchestration
+
+Start with a user-selected document. Read a permitted value in one app,
+calculate a result in another and save a summary in an editor. Check the
+saved file independently against the requested result. Use synthetic data.
+
+1. Break the goal into dependent steps. Discover available capabilities and
+   bind each step to the intended application, window and document.
+2. Keep one task and progress view across windows on the canvas. Transfer
+   only authorized data. Pause for missing grants or consequential changes.
+3. Check each handoff and the final goal. Replan safely when an app fails.
+   Distinguish approval, execution and verification in task history.
+4. Test refusal, revocation, changed targets, duplicate replies, Stop and
+   restart mid-task. Retain minimal state, reconcile without replay, offer
+   safe partial rollback and disclose any remaining effects.
+5. Demonstrate the full journey on a fresh Fedora VM with the live agent
+   and production daemon. Preserve test evidence and list unsupported steps.
+
+### Launch review targets
+
+Require zero known critical bugs or security findings, unauthorized actions,
+duplicate effects and false success reports in acceptance tests. Target at
+least 95% of predefined application journeys passing, 100% success on the
+supported installation and update/rollback matrix, 24 hours of stability
+and at least 90% independent onboarding in a 10–20 person pilot. Document
+failures and untested cases separately. Public release requires an explicit
+human decision.
+
+### Earlier six launch journeys and historical evidence
+
+The following six journeys record the original scope from October 2026.
+Their implementation notes describe the state at the time of writing.
 
 - **It installs from a release page onto a PC**, without erasing what was there.
   *Three releases exist and `alo-installer` is thirty-eight source files. What
