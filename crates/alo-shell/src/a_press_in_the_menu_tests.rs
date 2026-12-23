@@ -70,3 +70,14 @@ fn a_press_on_window_actions_is_left_to_the_band() {
         ThePress::OnWindowActions
     );
 }
+
+/// Clicking the first pixel of the input must never toggle a conversation.
+#[test]
+fn the_mascot_ends_where_the_input_begins() {
+    for left in [0, 137, 912] {
+        assert!(on_help_mascot(left, left));
+        assert!(on_help_mascot(left + 47, left));
+        assert!(!on_help_mascot(left + 48, left));
+        assert!(!on_help_mascot(left + 49, left));
+    }
+}
