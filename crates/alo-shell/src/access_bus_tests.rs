@@ -107,7 +107,7 @@ fn a_sheet_coming_up_is_heard_on_the_bus() {
     let served = ReadAloudBus::serving(&bus.address, &tree).unwrap();
 
     let listening = Builder::address(bus.address.as_str())
-        .and_then(Builder::build)
+        .and_then(|builder| builder.method_timeout(Duration::from_secs(10)).build())
         .unwrap();
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -229,7 +229,7 @@ fn every_reference_crosses_the_bus_in_at_spis_signature() {
     let tree = ReadAloudTree::of(&words(), &Surface::ALL, &TurnedOn::nothing());
     let served = ReadAloudBus::serving(&bus.address, &tree).unwrap();
     let listening = Builder::address(bus.address.as_str())
-        .and_then(Builder::build)
+        .and_then(|builder| builder.method_timeout(Duration::from_secs(10)).build())
         .unwrap();
     let root = crate::access_nodes::ROOT;
     let asked = |path: &str, interface: &str, method: &str| {
@@ -295,7 +295,7 @@ fn a_reader_holding_the_cache_is_told_what_changed() {
     let after = ReadAloudTree::of(&strings, &Surface::ALL, &TurnedOn::nothing());
     let mut served = ReadAloudBus::serving(&bus.address, &before).unwrap();
     let listening = Builder::address(bus.address.as_str())
-        .and_then(Builder::build)
+        .and_then(|builder| builder.method_timeout(Duration::from_secs(10)).build())
         .unwrap();
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)

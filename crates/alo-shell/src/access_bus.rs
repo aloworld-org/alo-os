@@ -121,20 +121,18 @@ impl ReadAloudBus {
     /// the bus names this connection nothing, and [`NotRead::NotServed`] when a
     /// node could not be put on it.
     pub fn serving(address: &str, tree: &ReadAloudTree) -> Result<Self, NotRead> {
+        // Register before building so zbus waits for its method-call stream
+        // to start. A lazy object server can miss the reader's first request.
         let connection = Builder::address(address)
-            .and_then(Builder::build)
+            .map_err(|_| NotRead::NoBus)?
+            .serve_at(ROOT, TheShellItself { id: 0 })
+            .map_err(|_| NotRead::NotServed)?
+            .build()
             .map_err(|_| NotRead::NoBus)?;
         let answers_as = connection
             .unique_name()
             .map(ToString::to_string)
             .ok_or(NotRead::NoName)?;
-        {
-            let server = connection.object_server();
-            server
-                .at(ROOT, TheShellItself { id: 0 })
-                .map_err(|_| NotRead::NotServed)
-                .and_then(|put| put.then_some(()).ok_or(NotRead::NotServed))?;
-        }
         let (to, presses) = mpsc::channel();
         let mut this = Self {
             connection,
