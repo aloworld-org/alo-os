@@ -40,6 +40,19 @@ pub(crate) struct Review {
     pub panel: Rectangle<i32, Logical>,
 }
 
+impl WindowMenu {
+    /// An attached review replaces only the composer. The compact card
+    /// keeps its original anchor beneath the header.
+    pub(crate) fn review_area(&self) -> Rectangle<i32, Logical> {
+        let mut panel = self.panel;
+        if self.thread.is_some() {
+            panel.loc.y += panel.size.h - 100;
+        }
+        panel.size.h = 100;
+        panel
+    }
+}
+
 impl Review {
     /// Recheck the pending decision before taking it. This consumes the same
     /// one-shot daemon question as the full card, never a persistent grant.
@@ -145,16 +158,17 @@ impl crate::Server {
             && self.copy_is_live(copy)
         {
             let sentence = format!("Save Documents/{}?", copy.question.name);
-            let mut panel = field.panel;
+            let mut panel = field.review_area();
             let visible = self
                 .the_window_a_band_hangs_from(surface, self.the_scale_an_edge_is_measured_at())
                 .intersection(Rectangle::from_size(self.the_room_an_edge_is_clamped_in()))?;
-            let width = (visible.size.w - 16).min(456);
-            if !Review::fits(&sentence, width) {
+            if field.thread.is_none() {
+                panel.size.w = (visible.size.w - 16).min(456);
+                panel.loc.x = visible.loc.x + visible.size.w - panel.size.w - 8;
+            }
+            if !Review::fits(&sentence, panel.size.w) {
                 return None;
             }
-            panel.loc.x = visible.loc.x + visible.size.w - width - 8;
-            panel.size = (width, 100).into();
             return visible.contains_rect(panel).then(|| Review {
                 target: copy.target.clone(),
                 which,
@@ -172,8 +186,7 @@ impl crate::Server {
         {
             return None;
         }
-        let mut panel = field.panel;
-        panel.size.h = 100;
+        let panel = field.review_area();
         let window =
             self.the_window_a_band_hangs_from(surface, self.the_scale_an_edge_is_measured_at());
         let visible =
@@ -190,11 +203,11 @@ impl crate::Server {
 
     /// Review is an explicit action. Opening it never answers the daemon.
     pub(crate) fn review_or_inspect(&mut self, surface: &WlSurface, which: WhichTask) {
-        if let Some((edge, _)) = self.the_open_panel(surface)
-            && let Some(field) = WindowMenu::composer(&edge, self.the_room_an_edge_is_clamped_in())
+        if self.help_with_this_window(surface)
+            && let Some((_, field)) = self.the_open_panel(surface)
+            && field.is_composer()
             && let Some(review) = self.review_here(surface, &field)
             && review.which == which
-            && self.help_with_this_window(surface)
         {
             self.alo_in_a_window.review = Some(review);
         } else {

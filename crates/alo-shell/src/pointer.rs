@@ -153,7 +153,8 @@ impl Server {
             return Ok(());
         }
         let on_the_plane = self.surfaces.on_the_plane(location);
-        if self.a_drag_moves_the_frame(on_the_plane)?
+        if self.side_motion(location)
+            || self.a_drag_moves_the_frame(on_the_plane)?
             || self.surfaces.resize_window_pointer(on_the_plane)?
         {
             if let Some(pointer) = self.surfaces.pointer.as_mut() {
@@ -218,6 +219,9 @@ impl Server {
         // chose by holding a key: a press on a window's band or edge with `⊞`
         // down is a press on the canvas, not on the band.
         if self.a_button_holds_the_canvas(button, state, time) {
+            return Ok(false);
+        }
+        if state == ButtonState::Released && self.release_side(button) {
             return Ok(false);
         }
         if self.surfaces.window_resize_button(button, state) {
@@ -319,7 +323,7 @@ impl Server {
             // through it (`crate::a_press_in_the_menu`). Until the terminal and
             // the task windows had panels of their own, every panel hung from
             // an application's band and this was asked only further down.
-            if self.a_press_in_the_menu(state) {
+            if self.press_side(button) || self.a_press_in_the_menu(state) {
                 return Ok(false);
             }
             let in_front_here = self.the_kind_under(location);
@@ -605,6 +609,9 @@ impl Server {
             return Err(InputError::InvalidPointer);
         }
 
+        if self.scroll_side(the_lines_a_scroll_asks_for(&frame)) {
+            return Ok(false);
+        }
         // **alo's own terminal takes the wheel while it is taking the keys.**
         // It is not a client, so it has no pointer focus for the hit test
         // below to find — and the rule that already answers for the keyboard

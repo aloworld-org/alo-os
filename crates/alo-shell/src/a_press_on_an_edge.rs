@@ -194,7 +194,7 @@ impl crate::Server {
 
     /// Carry out what presses on bands asked for, once the input batch is
     /// done.
-    pub(crate) fn meet_what_was_pressed_on_an_edge(&mut self) {
+    pub fn meet_what_was_pressed_on_an_edge(&mut self) {
         let asked = std::mem::take(&mut self.asked_on_an_edge);
         for (surface, what) in asked {
             match what {

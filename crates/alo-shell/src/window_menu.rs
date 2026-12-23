@@ -256,6 +256,8 @@ pub struct MenuRow {
 /// The panel of one window, laid out.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowMenu {
+    /// Attached conversation, separate from the temporary layout grid.
+    pub(crate) thread: Option<crate::application_panel::Thread>,
     /// Optional complete, shell-owned permission question.
     pub(crate) review: Option<crate::application_review::Review>,
     /// Last answer from this surface only. Click to inspect the full task.
@@ -296,6 +298,7 @@ impl WindowMenu {
         let panel = Rectangle::new((x, y).into(), (width, 46).into());
         Some(Self {
             panel,
+            thread: None,
             context: None,
             review: None,
             heading: panel.loc,
@@ -536,6 +539,7 @@ pub fn the_menu_of(
         Size::from((0, 0))
     };
     Some(WindowMenu {
+        thread: None,
         context: None,
         review: None,
         panel,

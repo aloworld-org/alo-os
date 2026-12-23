@@ -106,28 +106,19 @@ impl crate::Server {
         }) && crate::alos_band_in_a_window::mascot(&edge)
             .is_some_and(|target| target.contains(at))
         {
-            if let Some(here) = current
-                .as_ref()
-                .filter(|h| h.how == HowAloIsHere::WaitingForThePerson)
-            {
-                self.review_or_inspect(&in_front, here.which);
-                return Some(OnAlosBand::OnTheBand);
-            }
-            return self
-                .help_with_this_window(&in_front)
-                .then_some(OnAlosBand::OnTheBand);
+            return self.toggle_side(&in_front).then_some(OnAlosBand::OnTheBand);
         }
         let here = current?;
         match where_a_press_lands(&here, &edge, at)? {
             Lands::OnTheBand => {
-                if here.how == HowAloIsHere::NeedsReply
-                    || here.how == HowAloIsHere::Result
-                        && crate::alos_band_in_a_window::the_band_of(&edge)
-                            .is_some_and(|b| at.x < b.band.loc.x + 44)
+                if crate::alos_band_in_a_window::the_band_of(&edge)
+                    .is_some_and(|b| at.x < b.band.loc.x + 44)
                 {
-                    self.help_with_this_window(&in_front);
-                } else {
+                    self.toggle_side(&in_front);
+                } else if here.how == HowAloIsHere::WaitingForThePerson {
                     self.review_or_inspect(&in_front, here.which);
+                } else {
+                    self.help_with_this_window(&in_front);
                 }
                 return Some(OnAlosBand::OnTheBand);
             }

@@ -336,3 +336,150 @@ fn both_decoration_protocols_and_window_actions_are_available_without_hover() {
         assert!(!s.is_this_windows_edge_revealed(&root));
     });
 }
+
+/// Client content stays beside the conversation. Send releases typing but keeps the column.
+#[test]
+fn the_side_panel_survives_send_and_collapses_without_sending()
+-> Result<(), Box<dyn std::error::Error>> {
+    use smithay::backend::input::ButtonState;
+    let f = Fixture::keyboard();
+    let (_notes, root) = a_window(&f, "Friday", "org.gnome.TextEditor");
+    f.backend(|s| s.enable_pointer())?;
+    f.render((1280, 864), false, 1)?;
+    assert!(the_field_reached(&f, &root));
+    let target = root.clone();
+    let (outer, side, client) = f
+        .backend(move |s| {
+            let (edge, menu) = s.the_open_panel(&target)?;
+            Some((
+                edge.client,
+                menu.panel,
+                alo_shell::where_a_window_is(&target),
+            ))
+        })
+        .ok_or("missing attached panel")?;
+    assert_eq!(side.loc.x, client.loc.x + client.size.w);
+    assert_eq!(outer.size.w, client.size.w + side.size.w);
+    assert_eq!(side.size.h, client.size.h);
+    assert!(side.size.w >= 268);
+    let _ = type_and_press(&f, "Draft a note", AFieldKey::Send);
+    let target = root.clone();
+    f.backend(move |s| {
+        assert_eq!(s.take_what_was_asked_about_a_window().len(), 1);
+        assert!(s.whose_window_field_has_the_keyboard().is_none());
+        assert_eq!(s.the_open_panel(&target).map(|p| p.1.panel), Some(side));
+    });
+    f.render((1280, 864), false, 2)?;
+    f.backend(move |s| {
+        s.pointer_motion(
+            f64::from(side.loc.x + side.size.w - 24),
+            f64::from(side.loc.y + 24),
+            3,
+        )?;
+        s.pointer_button(0x110, ButtonState::Pressed, 4)?;
+        s.pointer_button(0x110, ButtonState::Released, 5)?;
+        assert_eq!(
+            s.the_open_panel(&root).map(|p| p.0.client.size.w),
+            Some(client.size.w)
+        );
+        assert!(s.take_what_was_asked_about_a_window().is_empty());
+        Ok::<(), alo_shell::InputError>(())
+    })?;
+    Ok(())
+}
+
+/// Both visible mascot targets lead to one column and neither submits a request.
+#[test]
+fn the_header_and_controller_mascots_share_the_same_column()
+-> Result<(), Box<dyn std::error::Error>> {
+    use smithay::backend::input::ButtonState;
+    let f = Fixture::keyboard();
+    let (_app, root) = a_window(&f, "Friday", "org.gnome.TextEditor");
+    f.backend(|s| s.enable_pointer())?;
+    f.focus(Some(0))?;
+    f.render((1280, 864), false, 1)?;
+    let target = root.clone();
+    f.backend(move |s| {
+        s.alo_may_be_asked(true);
+        s.place_window(&target, (90, 140))
+    })?;
+    let panel = || {
+        let target = root.clone();
+        f.backend(move |s| s.the_open_panel(&target))
+            .ok_or("missing window")
+    };
+    let click = |x: i32, y: i32| {
+        f.backend(move |s| {
+            s.pointer_motion(f64::from(x), f64::from(y), 3)?;
+            s.pointer_button(0x110, ButtonState::Pressed, 4)?;
+            s.pointer_button(0x110, ButtonState::Released, 5)?;
+            Ok::<(), alo_shell::InputError>(())
+        })
+    };
+    let mascot = |edge: alo_shell::WindowEdge| {
+        let right = if edge.title.is_some() {
+            edge.title_room + alo_shell::THE_TITLE_STARTS_AT
+        } else {
+            edge.drag.size.w - 6
+        };
+        click(
+            edge.strip.loc.x + right - 22,
+            edge.strip.loc.y + edge.strip.size.h / 2,
+        )
+    };
+    let (edge, layout) = panel()?;
+    let button = edge
+        .the_control(alo_shell::OnTheEdge::WindowActions)
+        .ok_or("missing controls")?
+        .target;
+    mascot(edge)?;
+    let (wide, attached) = panel()?;
+    assert_eq!(
+        f.backend(|s| s.whose_window_field_has_the_keyboard()),
+        Some(root.clone())
+    );
+    assert_eq!(attached.panel.loc.x, 650);
+    mascot(wide)?;
+    assert!(
+        f.backend(|s| s.whose_window_field_has_the_keyboard())
+            .is_none()
+    );
+    click(button.loc.x + 20, button.loc.y + 20)?;
+    f.backend(|s| s.meet_what_was_pressed_on_an_edge());
+    let ask = layout
+        .rows
+        .iter()
+        .find(|row| row.does == alo_shell::WhatARowDoes::HelpWithThisWindow)
+        .ok_or("missing ask row")?
+        .row;
+    click(ask.loc.x + 22, ask.loc.y + 22)?;
+    assert_eq!(panel()?.1.panel, attached.panel);
+    // Drag away from the editor, shrinking the side without covering the client.
+    let side = attached.panel;
+    f.backend(move |s| {
+        let y = f64::from(side.loc.y + 100);
+        s.pointer_motion(f64::from(side.loc.x + 2), y, 6)?;
+        s.pointer_button(0x110, ButtonState::Pressed, 7)?;
+        s.pointer_motion(f64::from(side.loc.x + 50), y, 8)?;
+        s.pointer_button(0x110, ButtonState::Released, 9)?;
+        Ok::<(), alo_shell::InputError>(())
+    })?;
+    let resized = panel()?.1.panel;
+    assert_eq!(resized.size.w, side.size.w - 50);
+    assert!(resized.loc.x >= side.loc.x);
+    assert_eq!(
+        f.backend(|s| s.whose_window_field_has_the_keyboard()),
+        Some(root.clone())
+    );
+    f.backend(|s| s.alo_may_be_asked(false));
+    assert_eq!(panel()?.0.client.size.w, 560);
+    assert!(
+        f.backend(|s| s.whose_window_field_has_the_keyboard())
+            .is_none()
+    );
+    assert!(
+        f.backend(|s| s.take_what_was_asked_about_a_window())
+            .is_empty()
+    );
+    Ok(())
+}

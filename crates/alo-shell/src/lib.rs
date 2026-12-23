@@ -170,6 +170,8 @@ pub mod alos_marked_words;
 mod alos_own_window_goes_aside;
 mod alos_own_windows_open_above_the_dock;
 pub mod an_application_is_picked_in_settings;
+mod application_panel;
+mod application_panel_paint;
 mod application_review;
 /// Closing a task window, and which ones may close.
 pub mod closing_a_task_window;

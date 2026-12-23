@@ -183,7 +183,8 @@ impl crate::Server {
     /// the person keeps the controls always shown.
     #[must_use]
     pub fn is_this_windows_edge_revealed(&self, surface: &WlSurface) -> bool {
-        self.window_controls.are_always_shown()
+        self.attached_to(surface)
+            || self.window_controls.are_always_shown()
             || self
                 .edges_revealed
                 .iter()

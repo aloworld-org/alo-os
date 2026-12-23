@@ -56,6 +56,8 @@ pub struct AskedAbout {
 /// alo and the windows it is offered and works in.
 #[derive(Debug, Default)]
 pub struct AloInAWindow {
+    /// Attached even when the editor regains typing focus.
+    pub(crate) side: Option<crate::application_panel::Attachment>,
     /// One off-frame editor save worker.
     pub(crate) saving: Option<crate::editor_save::Saving>,
     /// One review scoped to the original surface and task.
@@ -256,7 +258,24 @@ impl crate::Server {
             self.alo_in_a_window.review = None;
         }
         let alive: Vec<WlSurface> = self.mapped_surfaces().cloned().collect();
-        let open = self.whose_panel_is_open();
+        if self.alo_in_a_window.side.as_ref().is_some_and(|p| {
+            !may || !alive.contains(&p.surface)
+                || (self.whose_window_field_has_the_keyboard().is_none()
+                    && self
+                        .surfaces
+                        .keyboard
+                        .as_ref()
+                        .and_then(|keyboard| keyboard.handle.current_focus())
+                        .is_some_and(|focused| focused != p.surface))
+        }) {
+            self.collapse_side();
+        }
+        let open = self.whose_panel_is_open().or_else(|| {
+            self.alo_in_a_window
+                .side
+                .as_ref()
+                .map(|p| p.surface.clone())
+        });
         // An orphaned conversation (especially an approval) must remain
         // reachable. Restore normal placement without stealing keyboard focus.
         for (which, surface) in &self.alo_in_a_window.works_in {
@@ -297,6 +316,14 @@ impl crate::Server {
     /// A deliberate press on the header opens details or the existing
     /// permission card. It never grants permission by itself.
     pub(crate) fn inspect_application_task(&mut self, which: WhichTask) {
+        if self
+            .alo_in_a_window
+            .side
+            .as_ref()
+            .is_some_and(|p| self.application_task(&p.surface) == Some(which))
+        {
+            self.collapse_side();
+        }
         if self.the_tasks.reveal_application_task(which) {
             self.this_task_took_the_keyboard(which);
         }
@@ -322,6 +349,7 @@ impl crate::Server {
         // be asked for every key first.
         self.the_task_gave_the_keyboard_up();
         self.alo_in_a_window.review = None;
+        self.attach_side(surface);
         self.the_keyboard_goes_to_the_window_field(surface);
         true
     }
