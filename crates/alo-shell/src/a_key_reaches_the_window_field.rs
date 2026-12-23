@@ -143,12 +143,19 @@ impl Server {
                     // not once the person sees why.
                     return WhatTheFieldDid::Nothing;
                 }
+                if let Some(side) = &mut self.alo_in_a_window.side {
+                    side.skip = 0;
+                }
                 self.alo_in_a_window
                     .the_field_to_type_in(&surface)
                     .emptied();
                 self.the_panel_closes_and_the_band_lets_go(&surface);
             }
             WhatTheFieldDid::CloseThePanel => {
+                if self.attached_to(&surface) {
+                    self.collapse_side();
+                    return did;
+                }
                 self.the_menu_was_dismissed_on(&surface, ByWhat::TheKeyboard);
             }
             WhatTheFieldDid::Leave(direction) => {

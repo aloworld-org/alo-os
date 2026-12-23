@@ -109,9 +109,14 @@ pub(crate) fn the_panel_drawn(
     let fraction = f64::from(scale.max(1)) / 100.0;
     let px = |it: i32| scaled(it, scale);
     let mut rasters = Vec::new();
-    rasters.extend(the_body(in_pixels(menu.panel, scale), fraction));
+    if menu.thread.is_none() {
+        rasters.extend(the_body(in_pixels(menu.panel, scale), fraction));
+    }
     if let Some(review) = &menu.review {
         let mut words = Vec::new();
+        if menu.thread.is_some() {
+            (rasters, words) = crate::application_panel_paint::draw(menu, fonts, scale, output.1);
+        }
         let panel = review.panel;
         let question = in_a_weight(
             fonts,
@@ -272,6 +277,11 @@ pub(crate) fn the_panel_drawn(
     }
     rasters.splice(0..0, under);
 
+    if menu.thread.is_some() {
+        let (base, ink) = crate::application_panel_paint::draw(menu, fonts, scale, output.1);
+        rasters.splice(0..0, base);
+        words.extend(ink);
+    }
     if let Some(context) = &menu.context {
         let room = menu.panel.size.w - 28;
         let fitted =

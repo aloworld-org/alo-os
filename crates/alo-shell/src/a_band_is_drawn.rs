@@ -212,7 +212,10 @@ impl Server {
         edge: &WindowEdge,
         (room, scale): (Size<i32, Logical>, u32),
     ) -> Option<(WindowMenu, PointingAtTheMenu)> {
-        let in_the_menu = self.where_the_keyboard_is_on_this_band(band).the_menu()?;
+        let in_the_menu = self.where_the_keyboard_is_on_this_band(band).the_menu();
+        if in_the_menu.is_none() && !matches!(band,ABand::App(s) if self.attached_to(s)) {
+            return None;
+        }
         let menu = match band {
             ABand::App(surface) => self.menu_for_application(surface, edge, room)?,
             ABand::Alos(_) => the_menu_of(edge, self.how_the_bands_window_is(band), room)?,
@@ -222,7 +225,10 @@ impl Server {
             .map(|at| a_point_in_the_edges_units(at, scale))
             .and_then(|at| menu.what_is_under(at))
             .map(|row| row.does);
-        let focused = in_the_menu.on();
+        if in_the_menu.is_none() && menu.thread.is_none() {
+            return None;
+        }
+        let focused = in_the_menu.and_then(|m| m.on());
         let preview = self.the_preview_on_the_band(band, focused.or(hovered), scale);
         Some((
             menu,

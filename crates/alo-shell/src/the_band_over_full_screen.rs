@@ -112,7 +112,9 @@ impl crate::Server {
             scale,
         );
         if !self.bands_out_over_full_screen.contains(surface) {
-            return drawn;
+            let mut outer = drawn;
+            outer.size.w += self.side_width(surface, drawn, self.the_room_an_edge_is_clamped_in());
+            return outer;
         }
         let indicators: Vec<Rectangle<i32, Logical>> = self
             .surfaces
