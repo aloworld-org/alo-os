@@ -329,7 +329,14 @@ fn driving_from(
             }
         }
         let said =
-            if let Some(toggle) = &toggle {
+            if steps.is_empty()
+                && earlier.is_empty()
+                && window.is_none()
+                && verbs.of("open_file_in_application").is_some()
+                && let Some(open) = crate::explicit_file::home_document(request, may_reach)
+            {
+                open.written().unwrap_or_default()
+            } else if let Some(toggle) = &toggle {
                 match toggle.next(&steps) {
                     Ok(Some(call)) => call.written().unwrap_or_default(),
                     Ok(None) => {

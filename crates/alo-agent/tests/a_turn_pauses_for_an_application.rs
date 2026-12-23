@@ -321,3 +321,65 @@ fn the_first_task_continues_after_installing_and_after_the_task_grant() {
         ]
     );
 }
+
+/// The home is a hint, never a grant. Both desktop access levels must
+/// propose the same exact file before any attempt to edit.
+#[test]
+fn the_shell_supplies_the_home_for_the_first_editor_step() {
+    use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders};
+    use alo_protocol::Done;
+    let app = "com.vscodium.codium";
+    let reach = WhatItMayReach::nothing()
+        .in_this_home(ThePersonsFolders::of(
+            std::path::Path::new("/var/home/anna"),
+            [],
+        ))
+        .with_these_applications(Some(TheApplicationsInstalled::of([(
+            app,
+            Some("VSCodium"),
+        )])));
+    for (name, full) in [("hello.txt", true), ("asked.txt", false)] {
+        let reply = if full {
+            Ok(ToAnAgent::DoneWithoutAsking {
+                did: Done::of_a_file_opened("open-file", app, None),
+                said: Wording::of(&words().say(
+                    &alo_capability::words::NOTHING_RAN_WOULD_NOT_START.key(),
+                    &Filling::nothing(),
+                )),
+            })
+        } else {
+            waiting_as(9, "Open the file in VSCodium")
+        };
+        let mut door = ADoorThatAnswers {
+            answers: vec![reply, the_model_said(AN_ANSWER)],
+            asked: vec![],
+        };
+        let result = driving_until_stopped(
+            &TheConversationSoFar::nothing(),
+            None,
+            &format!(
+                "Open the file {name} in my home folder in VSCodium, type exactly this text into it: Test and then save it."
+            ),
+            &the_verbs(),
+            &reach.clone().at_full_access(full),
+            &mut door,
+            HowFar::THE_ORDINARY.pausing_for_an_application(),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+        );
+        assert_eq!(door.asked.first().unwrap(), &the_proposal(&r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"path","is":"/var/home/anna/FILE"}]}}}"#.replace("FILE",name)));
+        if full {
+            assert!(matches!(
+                door.asked.as_slice(),
+                [_, FromAnAgent::Ask { .. }]
+            ));
+            assert_eq!(result.after().len(), 1);
+        } else {
+            assert!(matches!(
+                result,
+                WhatHappened::AChangeIsWaiting { number: 9, .. }
+            ));
+            assert_eq!(door.asked.len(), 1);
+        }
+    }
+}
