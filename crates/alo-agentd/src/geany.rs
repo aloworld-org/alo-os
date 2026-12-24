@@ -36,6 +36,7 @@ impl Pending {
             runtime,
             rustix::process::geteuid().as_raw(),
         )?;
+        eprintln!("walk-editor: reserved");
         let pinned = pin(file)?;
         let before = pinned.metadata().ok()?;
         before.is_file().then_some(Self {
@@ -59,8 +60,9 @@ impl Pending {
                 } else {
                     peer_is_geany(&stream, editor)
                 };
-                return trusted
-                    && exact(stream, file)
+                let document = trusted && exact(stream, file);
+                eprintln!("walk-editor: trusted={trusted}, document={document}");
+                return document
                     && self.pinned.metadata().is_ok_and(|m| same(&self.before, &m))
                     && pin(file)
                         .and_then(|f| f.metadata().ok())
@@ -142,6 +144,7 @@ fn packaged_peer(stream: &UnixStream, editor: &Path, file: &Path, before: &Metad
     {
         return false;
     }
+    eprintln!("walk-editor: sandbox matched");
     let base = PathBuf::from(format!("/proc/{}", held.number()));
     let Ok(relative) = file.strip_prefix("/") else {
         return false;
@@ -152,6 +155,7 @@ fn packaged_peer(stream: &UnixStream, editor: &Path, file: &Path, before: &Metad
     {
         return false;
     }
+    eprintln!("walk-editor: inode matched");
     let Ok(reference) = fs::read(editor) else {
         return false;
     };

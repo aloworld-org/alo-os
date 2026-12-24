@@ -37,7 +37,16 @@ for app in Galculator Geany; do
     printf '#!/usr/bin/bash\n' > "$app/files/bin/start"
     if test "$app" = Geany;then
         printf 'filesystems=xdg-run/alo-geany;\n' >> "$app/metadata"
-        echo 'exec /usr/bin/geany --no-session --no-plugins --socket-file="$XDG_RUNTIME_DIR/alo-geany/alo-geany.sock" "$@"' >> "$app/files/bin/start"
+        cat >> "$app/files/bin/start" <<'GEANY'
+# Geany creates an absolute symlink to $XDG_RUNTIME_DIR/geany/geany_socket.*.
+# Keep both ends within the one private directory shared with this session.
+case "$WAYLAND_DISPLAY" in
+    /*) ;;
+    *) export WAYLAND_DISPLAY="$XDG_RUNTIME_DIR/${WAYLAND_DISPLAY:-wayland-0}" ;;
+esac
+export XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR/alo-geany"
+exec /usr/bin/geany --no-session --no-plugins --socket-file="$XDG_RUNTIME_DIR/alo-geany.sock" "$@"
+GEANY
     else
         echo 'exec /usr/bin/galculator' >> "$app/files/bin/start"
     fi

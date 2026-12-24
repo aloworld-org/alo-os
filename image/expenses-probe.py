@@ -78,6 +78,9 @@ if __name__ == "__main__":
     except Exception as error:
         record("probe-failed-" + type(error).__name__)
         runtime = Path(os.environ["XDG_RUNTIME_DIR"]) / "alo-geany"
+        link = runtime / "alo-geany.sock"
+        if link.is_symlink():
+            record("socket-target-" + str(link.readlink()))
         record("editor-socket-" + str((runtime/"alo-geany.sock").is_socket()))
         probe = subprocess.run(["alo-app","org.aloworld.Geany","read"],capture_output=True, text=True, timeout=15)
         record("editor-read-" + (probe.stdout+probe.stderr)[:1500])
