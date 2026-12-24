@@ -468,6 +468,13 @@ fn what_the_entry_says(text: &str) -> Reading {
 #[path = "lib_tests.rs"]
 mod tests;
 
+impl Said {
+    /// Require both the editor category and an explicit plain text handler.
+    fn is_plain_text_editor(&self) -> bool {
+        self.editor && self.opens.iter().any(|mime| mime == "text/plain")
+    }
+}
+
 /// Match only the offered desktop ID. A listing is a hint, never a grant.
 /// The first entry shadows later copies even when hidden or unreadable.
 #[must_use]
@@ -503,8 +510,7 @@ pub fn plain_text_editor(places: &[PathBuf], id: &str) -> Option<String> {
         let Reading::Counted(app) = what_the_entry_says(&text) else {
             return None;
         };
-        return (app.editor && app.opens.iter().any(|mime| mime == "text/plain"))
-            .then_some(app.named);
+        return app.is_plain_text_editor().then_some(app.named);
     }
     None
 }

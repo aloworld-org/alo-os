@@ -7,7 +7,7 @@
 //! Every answer is the one the rest of the machine gives:
 //!
 //! - **what opens folders** is `alo_installed::what_opens_folders`, the one
-//!   place that fact is declared — an entry that opens `inode/directory`;
+//!   place that fact is declared — a folder handler other than a plain text editor;
 //! - **what a file opens with** is `alo_applications::WhatOpensWhat`, the
 //!   open-with portal's own answer: the person's choice for the file's kind, or
 //!   the first installed application that declares it, from the file's own
