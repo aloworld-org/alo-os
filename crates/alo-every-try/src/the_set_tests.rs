@@ -1089,6 +1089,20 @@ fn writing_in_vscodium_may_search_for_its_file_and_must_still_type() {
         .iter()
         .find(|request| request.named() == "write in VSCodium")
         .expect("the set has it");
+    // The literal Walk request now derives typing directly from the open
+    // receipt. Exercise optional discovery with an explicit search request
+    // and the very same application, file, reads and required write.
+    let discovery = request.aside().iter().cloned().fold(
+        ARequest::asking(
+            request.named(),
+            format!("Find the document in my home folder. {}", request.words()),
+            request.road().to_vec(),
+        )
+        .where_there_is(request.there().iter().cloned()),
+        ARequest::or_looking_at,
+    );
+    let literal = request;
+    let request = &discovery;
     let editor = request
         .road()
         .first()
@@ -1120,6 +1134,20 @@ fn writing_in_vscodium_may_search_for_its_file_and_must_still_type() {
     );
     let answer = answering("It is written and saved.");
     for level in [TheLevel::FullAccess, TheLevel::AskEachTime] {
+        // The original Walk must still type the complete text at both
+        // levels, even if the next model response would only search.
+        let mut model = Writing::these(&[open.clone(), search.clone(), answer.clone()]);
+        let exact = one_try_at(
+            level,
+            literal,
+            set.may_reach(),
+            &the_verbs(),
+            &the_words(),
+            &mut model,
+        );
+        assert_eq!(exact.went(), &Went::TheRoad, "{level:?}: {exact:?}");
+        assert_eq!(exact.looked_aside(), 0);
+        assert_eq!(model.shown.len(), 1);
         let try_these = |lines: &[String]| {
             let mut model = Writing::these(lines);
             let tried = one_try_at(

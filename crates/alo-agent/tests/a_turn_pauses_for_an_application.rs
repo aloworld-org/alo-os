@@ -418,10 +418,10 @@ fn the_workspace_home_hint_is_only_for_a_fresh_unscoped_request() {
             answers: vec![the_model_said(AN_ANSWER)],
             asked: vec![],
         };
-        let _ = driving_until_stopped(
+        let outcome = driving_until_stopped(
             &prior,
             target,
-            "Open the file draft.txt in my home folder in VSCodium.",
+            "Open the file draft.txt in my home folder in VSCodium, type exactly this text into it: Hello and then save it.",
             &the_verbs(),
             &reach,
             &mut door,
@@ -429,6 +429,7 @@ fn the_workspace_home_hint_is_only_for_a_fresh_unscoped_request() {
             Instructions::SHOWN_TO_A_TURN,
             &|| false,
         );
+        assert!(matches!(outcome, WhatHappened::ItWasAnsweredInWords { .. }));
         assert!(
             !door
                 .asked

@@ -112,23 +112,27 @@ fn home_request<'a>(
         return None;
     }
     let file = std::path::Path::new(reach.home()?.home()).join(name);
-    Some((
-        FromAnAgent::Propose {
-            verb: "open_file_in_application".into(),
-            given: vec![
-                Argument::of("application", Given::text(EDITOR)),
-                Argument::of("path", Given::text(file.to_str()?)),
-            ],
-        },
-        name,
-        literal,
-    ))
+    Some((opening(file.to_str()?), name, literal))
+}
+
+/// Preserve the submitted path spelling through the grant boundary.
+fn opening(path: &str) -> FromAnAgent {
+    FromAnAgent::Propose {
+        verb: "open_file_in_application".into(),
+        given: vec![
+            Argument::of("application", Given::text(EDITOR)),
+            Argument::of("path", Given::text(path)),
+        ],
+    }
 }
 
 /// A fresh workspace request for a literal edit needs no generated text.
 pub(crate) struct LiteralEdit {
     /// First proposal must match the installed application and home file.
-    pub(crate) open: FromAnAgent,
+    open: FromAnAgent,
+    /// The Fedora home link spelling, only at full access. The daemon
+    /// still checks the submitted path and grants independently.
+    linked: Option<FromAnAgent>,
     /// Separate proposal, subject to its own normal grant and approval.
     write: FromAnAgent,
     /// Requested document leaf.
@@ -153,12 +157,27 @@ impl LiteralEdit {
                 Argument::of("text", Given::text(text)),
             ],
         };
+        let linked = if reach.is_at_full_access() {
+            reach
+                .home()?
+                .home()
+                .strip_prefix("/var/home/")
+                .map(|user| opening(&format!("/home/{user}/{name}")))
+        } else {
+            None
+        };
         Some(Self {
             open,
+            linked,
             write,
             name: name.into(),
             count: text.chars().count(),
         })
+    }
+
+    /// Accept only a known spelling and keep that exact proposal on resume.
+    pub(crate) fn openings(&self) -> impl Iterator<Item = &FromAnAgent> {
+        std::iter::once(&self.open).chain(&self.linked)
     }
 
     /// The private-copy typing hint is required. An open acknowledgement
@@ -167,8 +186,10 @@ impl LiteralEdit {
         use crate::window_controls::executed;
         use alo_protocol::Done;
         let (first, rest) = steps.split_first().ok_or(())?;
-        if !first.matches_request(&self.open.written().map_err(|_| ())?)
-            || !matches!(executed(first),Some(Done::Reached{act,application,types_into:Some(target)})
+        if !self.openings().any(|open| {
+            open.written()
+                .is_ok_and(|line| first.matches_request(&line))
+        }) || !matches!(executed(first),Some(Done::Reached{act,application,types_into:Some(target)})
                if act=="open-file" && application==EDITOR && target.name==self.name)
         {
             return Err(());
@@ -218,6 +239,32 @@ mod tests {
             assert!(home_document(&request, &reach).is_none());
         }
         assert!(home_document(&format!("{start} and delete it"), &reach).is_none());
+    }
+
+    #[test]
+    fn only_full_access_offers_the_fedora_home_alias() -> Result<(), &'static str> {
+        use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders, WhatItMayReach};
+        let reach = WhatItMayReach::nothing()
+            .in_this_home(ThePersonsFolders::of(
+                std::path::Path::new("/var/home/anna"),
+                [],
+            ))
+            .with_these_applications(Some(TheApplicationsInstalled::of([(EDITOR, None)])));
+        let request = "Open the file a.txt in my home folder in VSCodium, type exactly this text into it: Hi and then save it.";
+        for full in [false, true] {
+            let edit = LiteralEdit::requested(request, &reach.clone().at_full_access(full))
+                .ok_or("missing edit")?;
+            assert_eq!(
+                edit.openings().any(|o| *o == opening("/home/anna/a.txt")),
+                full
+            );
+            assert!(
+                edit.openings()
+                    .any(|o| *o == opening("/var/home/anna/a.txt"))
+            );
+            assert!(!edit.openings().any(|o| *o == opening("/home/other/a.txt")));
+        }
+        Ok(())
     }
 
     #[test]

@@ -492,13 +492,19 @@ fn driving_from(
         };
 
         let said = if let Some(edit) = literal.as_ref().filter(|_| steps.is_empty()) {
-            if !matches!(FromAnAgent::read(&said), Ok(call) if call == edit.open) {
+            let Ok(call) = FromAnAgent::read(&said) else {
+                return WhatHappened::ItWasRefused {
+                    said: "I couldn't read the VSCodium proposal.".into(),
+                    after: steps,
+                };
+            };
+            if !edit.openings().any(|open| *open == call) {
                 return WhatHappened::ItWasRefused {
                     said: "I couldn't match the requested VSCodium file.".into(),
                     after: steps,
                 };
             }
-            edit.open.written().unwrap_or_default()
+            call.written().unwrap_or_default()
         } else {
             said
         };
