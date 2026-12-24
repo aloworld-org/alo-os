@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 pub(crate) struct Pending {
     /// Private endpoint reserved for this editor.
     socket: PathBuf,
+    /// Never accept the native editor for a sandboxed request or vice versa.
+    packaged: bool,
     /// Keep the approved inode alive.
     pinned: File,
     /// Original identity and change time.
@@ -19,9 +21,17 @@ pub(crate) struct Pending {
 impl Pending {
     /// Capture the approved target before dispatch.
     pub(crate) fn before(application: &str, file: &Path, runtime: &Path) -> Option<Self> {
-        if application != "geany" {
-            return None;
-        }
+        let packaged = match application {
+            "geany" => false,
+            "org.aloworld.Geany" => true,
+            _ => return None,
+        };
+        let endpoint = runtime.join("alo-geany");
+        let runtime = if packaged {
+            endpoint.as_path()
+        } else {
+            runtime
+        };
         let socket = alo_acting::opening_a_file::available_geany_socket(
             runtime,
             rustix::process::geteuid().as_raw(),
@@ -30,6 +40,7 @@ impl Pending {
         let before = pinned.metadata().ok()?;
         before.is_file().then_some(Self {
             socket,
+            packaged,
             pinned,
             before,
         })
@@ -43,7 +54,12 @@ impl Pending {
         let until = Instant::now().checked_add(Duration::from_secs(12));
         while until.is_some_and(|end| !end.saturating_duration_since(Instant::now()).is_zero()) {
             if let Some(stream) = connect(&self.socket) {
-                return peer_is_geany(&stream, editor)
+                let trusted = if self.packaged {
+                    packaged_peer(&stream, editor, file, &self.before)
+                } else {
+                    peer_is_geany(&stream, editor)
+                };
+                return trusted
                     && exact(stream, file)
                     && self.pinned.metadata().is_ok_and(|m| same(&self.before, &m))
                     && pin(file)
@@ -101,6 +117,57 @@ fn peer_is_geany(stream: &UnixStream, editor: &Path) -> bool {
             .is_ok_and(|p| p == editor)
 }
 
+/// Require the live sandbox, the exact Fedora executable, and the same
+/// approved inode inside the editor's mount namespace. A document portal
+/// alias without matching inode evidence cannot confirm this operation.
+fn packaged_peer(stream: &UnixStream, editor: &Path, file: &Path, before: &Metadata) -> bool {
+    use alo_portals::{HeldProcess, Sandboxes};
+    let Ok(peer) = rustix::net::sockopt::socket_peercred(stream) else {
+        return false;
+    };
+    if peer.uid != rustix::process::geteuid() {
+        return false;
+    }
+    let Some(held) = u32::try_from(peer.pid.as_raw_nonzero().get())
+        .ok()
+        .and_then(HeldProcess::opened_for)
+    else {
+        return false;
+    };
+    if Sandboxes::of_this_machine()
+        .application_of(&held)
+        .into_application()
+        .as_deref()
+        != Some("org.aloworld.Geany")
+    {
+        return false;
+    }
+    let base = PathBuf::from(format!("/proc/{}", held.number()));
+    let Ok(relative) = file.strip_prefix("/") else {
+        return false;
+    };
+    if !pin(&base.join("root").join(relative))
+        .and_then(|f| f.metadata().ok())
+        .is_some_and(|seen| same(before, &seen))
+    {
+        return false;
+    }
+    let Ok(reference) = fs::read(editor) else {
+        return false;
+    };
+    let Ok(binary) = File::open(base.join("exe")) else {
+        return false;
+    };
+    let mut actual = Vec::new();
+    !reference.is_empty()
+        && binary
+            .take(reference.len() as u64 + 1)
+            .read_to_end(&mut actual)
+            .is_ok()
+        && actual == reference
+        && held.is_still_alive()
+}
+
 /// Geany's doclist response ends with LF, ETX and EOF. Require the
 /// complete single-document response. Never send it the expected path.
 fn exact(mut stream: UnixStream, file: &Path) -> bool {
@@ -154,6 +221,34 @@ fn exact(mut stream: UnixStream, file: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn packaged_session_needs_private_endpoint_and_sandbox() -> std::io::Result<()> {
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir()?;
+        let runtime = root.path();
+        let file = runtime.join("notes");
+        fs::write(&file, "")?;
+        let app = "org.aloworld.Geany";
+        assert!(Pending::before(app, &file, runtime).is_none());
+        let endpoint = runtime.join("alo-geany");
+        fs::create_dir(&endpoint)?;
+        fs::set_permissions(&endpoint, fs::Permissions::from_mode(0o700))?;
+        let pending = Pending::before(app, &file, runtime)
+            .ok_or_else(|| std::io::Error::other("expected a private endpoint"))?;
+        assert!(pending.packaged);
+        assert_eq!(pending.socket, endpoint.join("alo-geany.sock"));
+        let (client, _peer) = UnixStream::pair()?;
+        assert!(!packaged_peer(
+            &client,
+            &std::env::current_exe()?,
+            &file,
+            &pending.before
+        ));
+        fs::set_permissions(&endpoint, fs::Permissions::from_mode(0o755))?;
+        assert!(Pending::before(app, &file, runtime).is_none());
+        Ok(())
+    }
+
     #[test]
     fn only_a_matching_editor_and_unchanged_document_can_confirm() -> std::io::Result<()> {
         use std::os::unix::{fs::PermissionsExt as _, net::UnixListener};
