@@ -301,8 +301,39 @@ fn driving_from(
     }
     let toggle = window.and_then(|w| crate::toggle::Toggle::requested(w, request, verbs));
     let draft = window.and_then(|w| crate::draft::Draft::requested(w, request, verbs));
-    let calculation =
-        window.and_then(|w| crate::calculator::Calculation::requested(w, request, verbs));
+    let calculation = match crate::calculator::Calculation::contextual(earlier, request) {
+        Ok(Some(plan)) => {
+            if !window.is_some_and(|w| w.application() == "galculator" && w.title() == "galculator")
+            {
+                return WhatHappened::ItWasAnsweredInWords {
+                    said: plan.equation(),
+                    after: steps,
+                };
+            }
+            if verbs
+                .of(alo_instructing::working_in_an_application::READ_WINDOW)
+                .is_none()
+                || verbs
+                    .of(alo_instructing::working_in_an_application::ACTIVATE_CONTROL)
+                    .is_none()
+            {
+                return WhatHappened::ItWasRefused {
+                    said: "The calculator controls are unavailable.".into(),
+                    after: steps,
+                };
+            }
+            Some(plan)
+        }
+        Ok(None) => {
+            window.and_then(|w| crate::calculator::Calculation::requested(w, request, verbs))
+        }
+        Err(why) => {
+            return WhatHappened::ItWasRefused {
+                said: why.into(),
+                after: steps,
+            };
+        }
+    };
     for _ in 0..how_far.rounds() {
         if let (Some(target), Some(last)) = (window, steps.last())
             && let Some(read) = crate::window_controls::refresh(target, last)
