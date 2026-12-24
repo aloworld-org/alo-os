@@ -7,6 +7,15 @@ mkdir -p runtime/usr/{bin,lib64,etc,share} runtime/files /usr/share/expenses-tes
 printf '[Runtime]\nname=org.aloworld.Platform\nruntime=org.aloworld.Platform/x86_64/stable\nsdk=org.aloworld.Platform/x86_64/stable\n' > runtime/metadata
 cp /usr/bin/{bash,galculator,geany,flatpak-spawn,prlimit} runtime/usr/bin/
 ln -s bash runtime/usr/bin/sh
+# Glycin clears the environment. Restore the original Flatpak runtime
+# location so its sandbox helper can reach the filtered session bus.
+mv runtime/usr/bin/flatpak-spawn runtime/usr/bin/flatpak-spawn.real
+cat > runtime/usr/bin/flatpak-spawn <<'SPAWN'
+#!/usr/bin/bash
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR%/alo-geany}"
+exec /usr/bin/flatpak-spawn.real "$@"
+SPAWN
+chmod 755 runtime/usr/bin/flatpak-spawn
 mkdir -p runtime/usr/etc/fonts
 cp -a /etc/fonts/. runtime/usr/etc/fonts/
 test -f runtime/usr/etc/fonts/fonts.conf
