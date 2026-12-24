@@ -66,8 +66,8 @@ pub(crate) fn where_it_landed(
 }
 
 /// The hit row is already known. The field begins immediately after the icon.
-fn on_help_mascot(x: i32, left: i32) -> bool {
-    x < left + 48
+fn on_help_mascot(rows: usize, x: i32, left: i32) -> bool {
+    rows > 1 && x < left + 48
 }
 
 impl crate::Server {
@@ -106,8 +106,7 @@ impl crate::Server {
                     // The mascot is also reachable when a narrow header cannot fit a band.
                     if does == WhatARowDoes::HelpWithThisWindow
                         && let crate::which_band::ABand::App(surface) = &band
-                        && menu.rows.len() > 1
-                        && on_help_mascot(at.x, row.row.loc.x)
+                        && on_help_mascot(menu.rows.len(), at.x, row.row.loc.x)
                     {
                         self.the_panel_closes_and_the_band_lets_go(surface);
                         self.toggle_side(surface);

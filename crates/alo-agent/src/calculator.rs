@@ -260,6 +260,12 @@ mod tests {
     use alo_protocol::ToAPerson;
 
     #[test]
+    fn both_percentage_operands_must_be_canonical() {
+        assert!(Percentage::parse("what is 015% of 240").is_none());
+        assert!(Percentage::parse("what is 15% of 0240").is_none());
+    }
+
+    #[test]
     fn the_native_plan_needs_both_identifiers_and_fits_the_round_budget() {
         let verbs = alo_turn::the_verbs_a_whole_machine_offers().unwrap();
         let plan = |title, app, task| {

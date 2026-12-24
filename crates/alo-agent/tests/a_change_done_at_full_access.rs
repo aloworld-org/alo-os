@@ -1026,3 +1026,42 @@ fn arithmetic_in_a_different_window_needs_no_application_access() {
     }
     assert!(door.asked.is_empty());
 }
+
+/// Matching one identifier or having one capability cannot authorize a press.
+#[test]
+fn percentage_controls_need_the_exact_window_and_both_verbs() {
+    use alo_instructing::{
+        TheConversationSoFar, TheWindowOffered,
+        working_in_an_application::{ACTIVATE_CONTROL, READ_WINDOW},
+    };
+    let all = alo_turn::the_verbs_a_whole_machine_offers().unwrap();
+    let app = "galculator";
+    let drive = |title, id, verbs: &Verbs| {
+        let mut door = answering(vec![]);
+        let result = alo_agent::driving_about(
+            &TheConversationSoFar::nothing(),
+            TheWindowOffered::of(title, id).as_ref(),
+            "What is 15% of 240?",
+            verbs,
+            &WhatItMayReach::not_said(),
+            &mut door,
+            HowFar::THE_ORDINARY,
+            Instructions::SHOWN_TO_A_TURN,
+        );
+        assert!(door.asked.is_empty());
+        result
+    };
+    for (title, id) in [(app, "other"), ("Other", app)] {
+        assert!(
+            matches!(drive(title,id,&all), WhatHappened::ItWasAnsweredInWords {said,..} if said=="15% of 240=36")
+        );
+    }
+    for one in [READ_WINDOW, ACTIVATE_CONTROL] {
+        let mut partial = Verbs::default();
+        partial.declare(all.of(one).unwrap().clone()).unwrap();
+        assert!(matches!(
+            drive(app, app, &partial),
+            WhatHappened::ItWasRefused { .. }
+        ));
+    }
+}
