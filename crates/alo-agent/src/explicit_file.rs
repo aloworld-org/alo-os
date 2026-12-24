@@ -1,5 +1,5 @@
-//! Single explicit native file request. The model must preserve the exact
-//! path. Opening and verification remain on the authorized daemon side.
+//! Explicit file requests. Preserve the chosen file and leave authorization,
+//! opening and verification to the daemon.
 use alo_capability::Given;
 use alo_protocol::{Argument, FromAnAgent};
 
@@ -49,9 +49,97 @@ pub(crate) fn proposal(path: &str, text: &str) -> Option<FromAnAgent> {
     })
 }
 
+/// Keep search, the actual proposal and the grant checks on the ordinary
+/// path. A concrete example avoids asking the model to guess a username.
+pub(crate) fn hint(
+    shown: &mut String,
+    request: &str,
+    reach: &alo_instructing::WhatItMayReach,
+    verbs: &alo_capability::Verbs,
+) {
+    if verbs.of("open_file_in_application").is_some()
+        && let Some(open) = home_document(request, reach)
+        && let Ok(line) = open.written()
+    {
+        shown.push_str("\nThe requested home document and editor resolve to this opening proposal. Use this exact path. Wait for the result before typing or saving.\n");
+        shown.push_str(&line);
+    }
+}
+
+/// Supply the model with the explicit home-relative target. Never alter
+/// a proposal after the model returns it or treat this hint as a grant.
+fn home_document(request: &str, reach: &alo_instructing::WhatItMayReach) -> Option<FromAnAgent> {
+    const EDITOR: &str = "com.vscodium.codium";
+    let (name, rest) = request
+        .trim()
+        .strip_prefix("Open the file ")?
+        .split_once(" in my home folder in VSCodium")?;
+    if !matches!(rest, "" | ".") {
+        let text = rest
+            .strip_prefix(", type exactly this text into it: ")?
+            .strip_suffix(" and then save it.")?;
+        if text.trim().is_empty() || text.contains(['\n', '\r']) {
+            return None;
+        }
+    }
+    if name.is_empty()
+        || name.starts_with('.')
+        || !name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_'))
+    {
+        return None;
+    }
+    if !reach
+        .applications()?
+        .applications()
+        .iter()
+        .any(|(id, _)| id == EDITOR)
+    {
+        return None;
+    }
+    let file = std::path::Path::new(reach.home()?.home()).join(name);
+    Some(FromAnAgent::Propose {
+        verb: "open_file_in_application".into(),
+        given: vec![
+            Argument::of("application", Given::text(EDITOR)),
+            Argument::of("path", Given::text(file.to_str()?)),
+        ],
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_a_direct_home_child_and_installed_editor_have_a_bound_first_step() {
+        use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders, WhatItMayReach};
+        let reach = WhatItMayReach::nothing()
+            .in_this_home(ThePersonsFolders::of(
+                std::path::Path::new("/home/test"),
+                [],
+            ))
+            .with_these_applications(Some(TheApplicationsInstalled::of([
+                ("org.example.Other", Some("Notes")),
+                ("com.vscodium.codium", None),
+            ])));
+        let good = "Open the file a-b_2.txt in my home folder in VSCodium.";
+        assert!(home_document(good, &reach).is_some());
+        assert!(home_document(good, &reach.clone().in_this_home(None)).is_none());
+        let other = TheApplicationsInstalled::of([("org.other.App", Some("VSCodium"))]);
+        assert!(home_document(good, &reach.clone().with_these_applications(Some(other))).is_none());
+        for invalid in ["", ".secret", "../test", "dir/file", "file name", "/abs"] {
+            assert!(home_document(&good.replace("a-b_2.txt", invalid), &reach).is_none());
+        }
+        let start = good.trim_end_matches('.');
+        for text in [" ", "a\nb", "a\rb"] {
+            let request =
+                format!("{start}, type exactly this text into it: {text} and then save it.");
+            assert!(home_document(&request, &reach).is_none());
+        }
+        assert!(home_document(&format!("{start} and delete it"), &reach).is_none());
+    }
+
     #[test]
     fn only_the_requested_file_can_be_proposed() {
         assert_eq!(target("Open /work/a.txt in Geany."), Some("/work/a.txt"));

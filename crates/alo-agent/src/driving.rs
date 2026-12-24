@@ -404,13 +404,16 @@ fn driving_from(
                     }
                 }
             } else {
-                let shown = shown_in_progress(
+                let mut shown = shown_in_progress(
                     instructions,
                     verbs,
                     ATurnInProgress::of(request, &steps, may_reach)
                         .after(earlier)
                         .about(window),
                 );
+                if steps.is_empty() && earlier.is_empty() && window.is_none() {
+                    crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
+                }
                 let asked = FromAnAgent::Ask {
                     question: shown,
                     answered: Answered::AsTheNextRequest,
