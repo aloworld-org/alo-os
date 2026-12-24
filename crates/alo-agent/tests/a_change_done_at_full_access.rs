@@ -1086,6 +1086,19 @@ fn expense_action(done: Done) -> ToAnAgent {
     ToAnAgent::done_without_asking(done, &said)
 }
 
+/// Native Geany is opened in the person's window, with no typing hint.
+fn editor_view(app: &str, title: &str) -> ToAnAgent {
+    ToAnAgent::Did(Done::WindowsShowed {
+        application: app.into(),
+        windows: vec![alo_protocol::AWindowShowed {
+            title: title.into(),
+            things: vec![],
+        }],
+        not_all_read: false,
+        told: vec![],
+    })
+}
+
 /// A deterministic transcript, including a real key/display boundary per press.
 fn expense_replies() -> Vec<ToAnAgent> {
     let mut replies = vec![file_read("160.50\n79.50\n"), file_read(""), display("0")];
@@ -1105,10 +1118,11 @@ fn expense_replies() -> Vec<ToAnAgent> {
         expense_action(Done::of_a_file_opened(
             alo_protocol::VERIFIED_FILE,
             "geany",
-            Some(("summary.txt".into(), "summary.txt - Geany".into())),
+            None,
         )),
         file_read("160.50\n79.50\n"),
         file_read(""),
+        editor_view("geany", "summary.txt - /work - Geany"),
         expense_action(Done::of_a_typing(
             "geany",
             "summary.txt",
@@ -1152,10 +1166,10 @@ fn expenses_require_independent_disk_evidence() {
         "{} calls",
         door.asked.len()
     );
-    assert_eq!(door.asked.len(), 18);
+    assert_eq!(door.asked.len(), 19);
     assert!(
         door.asked
-            .get(16)
+            .get(17)
             .unwrap()
             .written()
             .unwrap()
@@ -1163,7 +1177,7 @@ fn expenses_require_independent_disk_evidence() {
     );
     assert!(
         door.asked
-            .get(17)
+            .get(18)
             .unwrap()
             .written()
             .unwrap()
@@ -1184,18 +1198,14 @@ fn expenses_stop_at_the_first_invalid_handoff() {
         ),
         (
             13,
-            expense_action(Done::of_a_file_opened(
-                "open-file",
-                "geany",
-                Some(("summary.txt".into(), "Geany".into())),
-            )),
+            expense_action(Done::of_a_file_opened("open-file", "geany", None)),
         ),
         (
             13,
             expense_action(Done::of_a_file_opened(
                 alo_protocol::VERIFIED_FILE,
                 "other",
-                Some(("summary.txt".into(), "Geany".into())),
+                None,
             )),
         ),
         (
@@ -1216,8 +1226,13 @@ fn expenses_stop_at_the_first_invalid_handoff() {
         ),
         (14, file_read("400")),
         (15, file_read("changed")),
+        (16, editor_view("other", "summary.txt - /work - Geany")),
+        (16, editor_view("geany", "*summary.txt - /work - Geany")),
+        (16, editor_view("geany", "summary.txt - /other - Geany")),
+        (16, editor_view("geany", "other.txt - /work - Geany")),
+        (16, file_read("")),
         (
-            16,
+            17,
             expense_action(Done::of_a_typing(
                 "geany",
                 "summary.txt",
@@ -1227,7 +1242,7 @@ fn expenses_stop_at_the_first_invalid_handoff() {
             )),
         ),
         (
-            16,
+            17,
             expense_action(Done::of_a_typing(
                 "other",
                 "summary.txt",
@@ -1237,7 +1252,7 @@ fn expenses_stop_at_the_first_invalid_handoff() {
             )),
         ),
         (
-            16,
+            17,
             expense_action(Done::of_a_typing(
                 "geany",
                 "wrong.txt",
@@ -1247,10 +1262,10 @@ fn expenses_stop_at_the_first_invalid_handoff() {
             )),
         ),
         (
-            16,
+            17,
             expense_action(Done::of_a_typing("geany", "summary.txt", 0, true, true)),
         ),
-        (17, file_read("saved elsewhere")),
+        (18, file_read("saved elsewhere")),
     ] {
         let mut replies = expense_replies();
         *replies.get_mut(i).unwrap() = replacement;
@@ -1268,9 +1283,9 @@ fn expenses_stop_before_writing() {
     let calls = std::cell::Cell::new(0);
     let (result, door) = expense_drive(expense_replies(), &|| {
         calls.set(calls.get() + 1);
-        calls.get() > 16
+        calls.get() > 17
     });
-    assert_eq!(door.asked.len(), 16);
+    assert_eq!(door.asked.len(), 17);
     assert!(!matches!(result, WhatHappened::ItWasAnsweredInWords { .. }));
 }
 
@@ -1289,7 +1304,7 @@ fn expenses_resume_after_editor_approval_and_stop_on_revoked_read() {
         .going_on_after(&alo_protocol::ToAPerson::Did(Done::of_a_file_opened(
             alo_protocol::VERIFIED_FILE,
             "geany",
-            Some(("summary.txt".into(), "summary.txt - Geany".into())),
+            None,
         )))
         .unwrap();
     let window = alo_instructing::TheWindowOffered::of("galculator", "galculator");
@@ -1334,7 +1349,7 @@ fn expenses_bind_the_window_paths_and_budget_before_any_read() {
     let other = alo_instructing::TheWindowOffered::of("other", "galculator");
     assert_eq!(
         alo_agent::how_far::for_request(EXPENSES, calc.as_ref(), &verbs).rounds(),
-        16
+        17
     );
     for (task, window) in [
         (EXPENSES.to_owned(), None),

@@ -204,17 +204,12 @@ impl<'a> Expenses<'a> {
         let Some(Done::Reached {
             act,
             application,
-            types_into: Some(field),
+            types_into: None,
         }) = executed(opened)
         else {
             return Err(UNKNOWN);
         };
-        if !matches(opened, &open)
-            || act != alo_protocol::VERIFIED_FILE
-            || application != "geany"
-            || field.window.is_empty()
-            || self.output.rsplit('/').next() != Some(field.name.as_str())
-        {
+        if !matches(opened, &open) || act != alo_protocol::VERIFIED_FILE || application != "geany" {
             return Err(UNKNOWN);
         }
         let Some((again, rest)) = rest.split_first() else {
@@ -229,11 +224,25 @@ impl<'a> Expenses<'a> {
         if !contents(check, self.output)?.is_empty() {
             return Err("The summary changed. Nothing was typed.");
         }
+        // A verified native Geany open is in the person's window. It never
+        // supplies the private-copy typing hint. Ask separately for permission
+        // to observe that window. Typing still needs its own daemon check.
+        let inspect = FromAnAgent::Read {
+            verb: READ_WINDOW.into(),
+            given: vec![app()],
+        };
+        let Some((observed, rest)) = rest.split_first() else {
+            return Ok(Some(inspect));
+        };
+        let (directory, leaf) = self.output.rsplit_once('/').ok_or(UNKNOWN)?;
+        if !matches(observed, &inspect) || !clean_editor(observed, directory, leaf) {
+            return Err("I couldn't confirm the unmodified Geany window. Nothing was typed.");
+        }
         let write = FromAnAgent::Propose {
             verb: TYPE_TEXT.into(),
             given: vec![
                 app(),
-                Argument::of("name", Given::text(&field.name)),
+                Argument::of("name", Given::text(leaf)),
                 Argument::of("text", Given::text(&summary)),
             ],
         };
@@ -241,7 +250,7 @@ impl<'a> Expenses<'a> {
             return Ok(Some(write));
         };
         if !matches(typed, &write)
-            || !matches!(executed(typed),Some(Done::Typed{application,name,characters,saved:true,..}) if application=="geany" && name==field.name && characters==summary.chars().count())
+            || !matches!(executed(typed),Some(Done::Typed{application,name,characters,saved:true,..}) if application=="geany" && name==leaf && characters==summary.chars().count())
         {
             return Err(UNKNOWN);
         }
@@ -255,6 +264,26 @@ impl<'a> Expenses<'a> {
         }
         Err(UNKNOWN)
     }
+}
+
+/// Check the visible destination in addition to the daemon's inode evidence.
+/// Reject changed buffers, ambiguous sessions, truncated names and projects.
+fn clean_editor(step: &AStep, directory: &str, leaf: &str) -> bool {
+    let Ok(ToAnAgent::Did(Done::WindowsShowed {
+        application,
+        windows,
+        not_all_read: false,
+        ..
+    })) = ToAnAgent::read(step.what_came_back())
+    else {
+        return false;
+    };
+    let [window] = windows.as_slice() else {
+        return false;
+    };
+    let title = format!("{leaf} - {directory} - Geany");
+    application == "geany"
+        && (window.title == title || window.title == format!("{title} (new instance)"))
 }
 
 #[cfg(test)]

@@ -83,7 +83,7 @@ impl HowFar {
 }
 
 /// Only a recognized deterministic task can spend more rounds. Two initial
-/// reads, a display, six keys, open, two rechecks, typing, readback and finish.
+/// reads, a display, six keys, open, two rechecks, window inspection, typing, readback and finish.
 #[must_use]
 pub fn for_request(
     request: &str,
@@ -94,7 +94,7 @@ pub fn for_request(
         crate::expenses::Expenses::requested(request, window, verbs),
         Ok(Some(_))
     ) {
-        HowFar::of(16)
+        HowFar::of(17)
     } else {
         HowFar::THE_ORDINARY
     }
