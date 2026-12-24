@@ -358,3 +358,34 @@ fn then_alo_is_asked(walk: Walk) -> Walk {
 #[cfg(test)]
 #[path = "the_first_walk_tests.rs"]
 mod tests;
+
+/// Dedicated disposable image, no external inference or provider key.
+#[must_use]
+pub fn expenses_probe() -> Walk {
+    let look = Settling::UNDER_KVM;
+    let terminal = Chord::holding(&["ctrl", "alt"], "t");
+    let ret = Chord::key("ret");
+    let limit = Duration::from_secs(180);
+    first_start("expenses")
+        .press(terminal.clone()).look("expenses-terminal",look)
+        .type_text(" python3 /usr/libexec/expenses-probe.py")
+        .mark().press(ret.clone())
+        .expect_line_saying("Fresh synthetic files","alo-expenses-probe","expenses-ready",Since::Mark,limit)
+        .look_as_it_settles("expenses-source",look)
+        .expect_line_saying("Calculator launched","alo-expenses-probe","calculator-ready",Since::Mark,limit)
+        .look_as_it_settles("expenses-calculator",look)
+        .expect_line("Agent used Calculator","alo in an application: accessible.activate_control in galculator, done",Since::Mark,limit)
+        .look("expenses-calculating",look)
+        .expect_line("Geany opened","alo asked to open a file in geany,",Since::Mark,limit)
+        .look_as_it_settles("expenses-editor",look)
+        .expect_line("Agent saved","alo in an application: accessible.type_text in geany, done, and saved",Since::Mark,limit)
+        .expect_line_saying("Agent confirmed","alo-expenses-probe","agent-confirmed",Since::Mark,limit)
+        .expect_line_saying("Independent disk match","alo-expenses-probe","disk-confirmed",Since::Mark,limit)
+        .wait(Duration::from_secs(4))
+        .look_as_it_settles("expenses-saved",look)
+        .press(terminal).wait(Duration::from_secs(2))
+        .type_text(" cat ~/ExpensesDemo/summary.txt | systemd-cat -t expenses-readback; cat ~/ExpensesDemo/summary.txt; echo")
+        .mark().press(ret)
+        .expect_line_saying("Terminal readback","expenses-readback","Subtotal 240.00 | Tax (15%) 36.00 | Total 276.00",Since::Mark,limit)
+        .look_as_it_settles("expenses-disk",look)
+}
