@@ -38,6 +38,8 @@ def main():
         agent.sendall((task + '\nalo-earlier:\nalo-this-window:{"title":"galculator","application":"galculator"}\nalo-their-folders:\nalo-full-access:\nalo-their-applications:\nalo-answer-follows:\n').encode())
         with agent.makefile('r') as reply:
             for line in reply:
+                if line.strip() and not line.startswith(("{", "[")):
+                    record("reply-" + line.strip()[:190])
                 if line.strip() == "Expense summary saved and verified on disk.":
                     record("agent-confirmed")
                     break
@@ -55,3 +57,5 @@ if __name__ == "__main__":
     except Exception as error:
         record("probe-failed-" + type(error).__name__)
         raise
+    finally:
+        record("probe-finished")
