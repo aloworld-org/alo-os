@@ -63,11 +63,11 @@ fn pixel(of: &Washed, x: i32, y: i32) -> [u8; 4] {
     out
 }
 
-/// How far along the window's top row the panel becomes solid, from its left
+/// How far along the window's bottom row the panel becomes solid, from its left
 /// edge — which is the corner's reach.
-fn where_the_top_edge_becomes_solid(body: &Washed, window: Rectangle<i32, Physical>) -> i32 {
+fn where_the_bottom_edge_becomes_solid(body: &Washed, window: Rectangle<i32, Physical>) -> i32 {
     (0..window.size.w / 2)
-        .find(|step| pixel(body, window.loc.x + step, window.loc.y)[3] == 255)
+        .find(|step| pixel(body, window.loc.x + step, window.loc.y + window.size.h - 1)[3] == 255)
         .unwrap_or_else(|| panic!("the top edge never becomes solid"))
 }
 
@@ -104,8 +104,8 @@ fn the_body_is_a_hairline_with_the_panel_inside_it() {
     let [r, g, b, a] = pixel(&body, middle, window.loc.y);
     assert_eq!(
         (a, [r, g, b]),
-        (255, colours.hairline),
-        "the top row is not the hairline"
+        (255, colours.ground),
+        "a second divider under the header"
     );
     let [r, g, b, a] = pixel(&body, middle, window.loc.y + 1);
     assert_eq!(
@@ -116,21 +116,21 @@ fn the_body_is_a_hairline_with_the_panel_inside_it() {
 }
 
 /// **The corners are rounded to `radius/lg`, 18**: the window's very corner is
-/// empty, the top row becomes solid about eighteen in, and the middle of an
+/// empty, the bottom row becomes solid about eighteen in, and the middle of an
 /// edge is solid at once.
 #[test]
 fn the_corners_are_rounded_to_the_designs_radius() {
     let window = a_window();
     let body = a_body(window, A_DISPLAY, 1.0);
-    let [.., corner] = pixel(&body, window.loc.x, window.loc.y);
+    let [.., corner] = pixel(&body, window.loc.x, window.loc.y + window.size.h - 1);
     assert!(
         corner < 64,
         "the window's corner pixel is {corner} opaque, so the corner is square"
     );
-    let reach = where_the_top_edge_becomes_solid(&body, window);
+    let reach = where_the_bottom_edge_becomes_solid(&body, window);
     assert!(
         (reach - 18).abs() <= 4,
-        "the top edge becomes solid {reach} in, where the design's radius is 18"
+        "the bottom edge becomes solid {reach} in, where the design's radius is 18"
     );
 }
 
@@ -139,11 +139,11 @@ fn the_corners_are_rounded_to_the_designs_radius() {
 #[test]
 fn at_two_hundred_percent_the_corner_is_twice_as_round() {
     let window = a_window();
-    let ordinary = where_the_top_edge_becomes_solid(&a_body(window, A_DISPLAY, 1.0), window);
-    let dense = where_the_top_edge_becomes_solid(&a_body(window, A_DISPLAY, 2.0), window);
+    let ordinary = where_the_bottom_edge_becomes_solid(&a_body(window, A_DISPLAY, 1.0), window);
+    let dense = where_the_bottom_edge_becomes_solid(&a_body(window, A_DISPLAY, 2.0), window);
     assert!(
         (dense - 36).abs() <= 6,
-        "at 200% the top edge becomes solid {dense} in, where twice the radius is 36"
+        "at 200% the bottom edge becomes solid {dense} in, where twice the radius is 36"
     );
     assert!(
         dense > ordinary + 12,
@@ -250,13 +250,26 @@ fn the_focused_body_has_the_strong_hairline_and_the_deeper_shadow() {
         .expect("a window with area has a body");
     let quiet = a_body(window, A_DISPLAY, 1.0);
     let middle = window.loc.x + window.size.w / 2;
-    let [r, g, b, _] = pixel(&focused, middle, window.loc.y);
+    let [r, g, b, _] = pixel(&focused, window.loc.x, window.loc.y);
     assert_eq!([r, g, b], crate::window_edge_look::BORDER_STRONG);
-    let [r, g, b, _] = pixel(&quiet, middle, window.loc.y);
+    let [r, g, b, _] = pixel(&quiet, window.loc.x, window.loc.y);
     assert_eq!([r, g, b], colours.hairline);
     let below = window.loc.y + window.size.h + 12;
     assert!(
         pixel(&focused, middle, below)[3] > pixel(&quiet, middle, below)[3],
         "the focused window is not raised higher than the unfocused one"
     );
+}
+
+/// The top corners belong to the controller strip alone.
+#[test]
+fn the_body_meets_the_header_without_a_gap_or_shadow() {
+    let w = a_window();
+    for scale in [1.0, 1.5, 2.0] {
+        let body = a_body(w, A_DISPLAY, scale);
+        for x in [w.loc.x, w.loc.x + w.size.w / 2, w.loc.x + w.size.w - 1] {
+            assert_eq!(pixel(&body, x, w.loc.y - 1), [0; 4]);
+            assert_eq!(pixel(&body, x, w.loc.y)[3], 255);
+        }
+    }
 }

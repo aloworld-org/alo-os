@@ -107,7 +107,7 @@ pub(crate) fn the_body_in(
         ),
         crate::window_edge_look::WhichLook::NotFocused => (colours.hairline, HowItIsRaised::QUIET),
     };
-    a_panel(
+    let mut body = a_panel(
         window,
         colours.ground,
         hairline,
@@ -124,7 +124,26 @@ pub(crate) fn the_body_in(
             ring_is: colours.ground,
             in_primary: InPrimary::NOTHING,
         },
-    )
+    )?;
+    // The title strip supplies the top corners and divider. Continue the
+    // straight sides up to it, keeping the lower radius and shadow intact.
+    let top = window.loc.y.max(body.area.loc.y);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a display-scaled corner in pixels"
+    )]
+    let radius = raised.at(scale).corner().ceil() as i32;
+    let sample = (window.loc.y + radius).min(window.loc.y + window.size.h / 2);
+    let stride = usize::try_from(body.area.size.w).ok()?.checked_mul(4)?;
+    let first = usize::try_from(top - body.area.loc.y).ok()? * stride;
+    body.pixels.get_mut(..first)?.fill(0);
+    if sample > top && sample < body.area.loc.y + body.area.size.h {
+        let start = usize::try_from(sample - body.area.loc.y).ok()? * stride;
+        for row in (first..start).step_by(stride) {
+            body.pixels.copy_within(start..start + stride, row);
+        }
+    }
+    Some(body)
 }
 
 #[cfg(test)]
