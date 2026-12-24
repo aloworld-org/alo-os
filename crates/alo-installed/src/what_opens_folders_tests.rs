@@ -82,3 +82,38 @@ Categories=FileManager;
 
     assert!(what_opens_folders(&[PathBuf::from("/no/such/place/at/all")]).is_empty());
 }
+
+/// An editor may open project folders. Sending its documents to the default
+/// opener instead rejects empty files before the person can approve editing.
+#[test]
+fn project_folders_do_not_turn_a_text_editor_into_a_file_manager() {
+    let editor = "[Desktop Entry]
+Type=Application
+Name=Editor
+Categories=Utility;TextEditor;Development;IDE;
+MimeType=text/plain;inode/directory;application/x-code-workspace;
+";
+    let place = a_place(
+        "project-editor",
+        &[
+            ("com.vscodium.codium.desktop", editor),
+            ("other.editor.desktop", editor),
+            ("org.kde.dolphin.desktop", DOLPHIN),
+        ],
+    );
+    let managers = what_opens_folders(std::slice::from_ref(&place));
+    assert_eq!(managers, BTreeSet::from(["org.kde.dolphin".to_owned()]));
+}
+
+#[test]
+fn a_category_or_a_mime_type_alone_does_not_override_folder_routing() {
+    let category = DOLPHIN.replace("FileManager", "TextEditor");
+    let mime = DOLPHIN.replace("inode/directory;", "inode/directory;text/plain;");
+    let place = a_place(
+        "partial-editor",
+        &[("category.desktop", &category), ("mime.desktop", &mime)],
+    );
+    let managers = what_opens_folders(&[place]);
+    assert!(managers.contains("category"));
+    assert!(managers.contains("mime"));
+}
