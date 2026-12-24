@@ -5,7 +5,7 @@ base=$(mktemp -d)
 cd "$base"
 mkdir -p runtime/usr/{bin,lib64,etc,share} runtime/files /usr/share/expenses-test
 printf '[Runtime]\nname=org.aloworld.Platform\nruntime=org.aloworld.Platform/x86_64/stable\nsdk=org.aloworld.Platform/x86_64/stable\n' > runtime/metadata
-cp /usr/bin/{bash,galculator,geany} runtime/usr/bin/
+cp /usr/bin/{bash,galculator,geany,flatpak-spawn,prlimit} runtime/usr/bin/
 ln -s bash runtime/usr/bin/sh
 mkdir -p runtime/usr/etc/fonts
 cp -a /etc/fonts/. runtime/usr/etc/fonts/

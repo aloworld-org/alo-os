@@ -388,7 +388,7 @@ pub fn expenses_probe() -> Walk {
         .look_as_it_settles("expenses-disk",look)
         .expect_line("Agent used Calculator","alo in an application: accessible.activate_control in org.aloworld.Galculator, done",Since::Mark,limit)
         .expect_line("Geany opened","alo asked to open a file in org.aloworld.Geany,",Since::Mark,limit)
-        .expect_line("Agent saved","alo in an application: accessible.type_text in org.aloworld.Geany, done, and saved",Since::Mark,limit)
+        .expect_line("Agent saved","alo in an application: accessible.type_text in org.aloworld.Geany, done, and saved",Since::Mark,Duration::from_secs(8))
         .expect_line("Agent confirmed","agent-confirmed",Since::Mark,limit)
         .expect_line("Independent disk match","disk-confirmed",Since::Mark,limit)
         .expect_line_saying("Terminal readback","expenses-readback","Subtotal 240.00 | Tax (15%) 36.00 | Total 276.00",Since::Mark,limit)
