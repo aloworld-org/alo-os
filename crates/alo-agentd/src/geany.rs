@@ -55,7 +55,7 @@ impl Pending {
         while until.is_some_and(|end| !end.saturating_duration_since(Instant::now()).is_zero()) {
             if let Some(stream) = connect(&self.socket) {
                 let trusted = if self.packaged {
-                    packaged_peer(&stream, editor, file, &self.before)
+                    packaged_peer(&stream, editor, file, &self.before, Path::new("/proc"))
                 } else {
                     peer_is_geany(&stream, editor)
                 };
@@ -120,7 +120,13 @@ fn peer_is_geany(stream: &UnixStream, editor: &Path) -> bool {
 /// Require the live sandbox, the exact Fedora executable, and the same
 /// approved inode inside the editor's mount namespace. A document portal
 /// alias without matching inode evidence cannot confirm this operation.
-fn packaged_peer(stream: &UnixStream, editor: &Path, file: &Path, before: &Metadata) -> bool {
+fn packaged_peer(
+    stream: &UnixStream,
+    editor: &Path,
+    file: &Path,
+    before: &Metadata,
+    processes: &Path,
+) -> bool {
     use alo_portals::{HeldProcess, Sandboxes};
     let Ok(peer) = rustix::net::sockopt::socket_peercred(stream) else {
         return false;
@@ -134,7 +140,7 @@ fn packaged_peer(stream: &UnixStream, editor: &Path, file: &Path, before: &Metad
     else {
         return false;
     };
-    if Sandboxes::of_this_machine()
+    if Sandboxes::under(processes)
         .application_of(&held)
         .into_application()
         .as_deref()
@@ -142,7 +148,7 @@ fn packaged_peer(stream: &UnixStream, editor: &Path, file: &Path, before: &Metad
     {
         return false;
     }
-    let base = PathBuf::from(format!("/proc/{}", held.number()));
+    let base = processes.join(held.number().to_string());
     let Ok(relative) = file.strip_prefix("/") else {
         return false;
     };
@@ -242,10 +248,55 @@ mod tests {
             &client,
             &std::env::current_exe()?,
             &file,
-            &pending.before
+            &pending.before,
+            Path::new("/proc")
         ));
         fs::set_permissions(&endpoint, fs::Permissions::from_mode(0o755))?;
         assert!(Pending::before(app, &file, runtime).is_none());
+        Ok(())
+    }
+
+    /// Keep kernel peer credentials and the live process handle real. Only
+    /// the proc files are fixtures. Production always reads them from /proc.
+    #[test]
+    fn packaged_peer_requires_the_application_document_and_entire_binary() -> std::io::Result<()> {
+        let (client, _server) = UnixStream::pair()?;
+        let temp = tempfile::tempdir()?;
+        let processes = temp.path();
+        let process = processes.join(std::process::id().to_string());
+        let root = process.join("root");
+        fs::create_dir_all(&root)?;
+        let info = root.join(".flatpak-info");
+        let binary = process.join("exe");
+        let reference = processes.join("system-geany");
+        let approved = processes.join("approved");
+        fs::write(&approved, "same contents")?;
+        let document = root.join("notes");
+        fs::hard_link(&approved, &document)?;
+        let before = fs::metadata(&approved)?;
+        let accepts =
+            || packaged_peer(&client, &reference, Path::new("/notes"), &before, processes);
+
+        // A one-byte prefix must not pass as the entire executable.
+        fs::write(&reference, b"G")?;
+        fs::write(&binary, b"G")?;
+        fs::write(&info, "[Application]\nname=org.example.Other\n")?;
+        assert!(!accepts());
+        fs::write(&info, "[Application]\nname=org.aloworld.Geany\n")?;
+        assert!(accepts());
+        for bytes in [b"GX".as_slice(), b"X", b""] {
+            fs::write(&binary, bytes)?;
+            assert!(!accepts());
+        }
+        fs::write(&reference, b"")?;
+        assert!(!accepts());
+        fs::write(&reference, b"Geany")?;
+        fs::write(&binary, b"Geany")?;
+        assert!(accepts());
+        let replacement = root.join("replacement");
+        fs::write(&replacement, "same contents")?;
+        fs::rename(replacement, &document)?;
+        assert!(!accepts());
         Ok(())
     }
 
