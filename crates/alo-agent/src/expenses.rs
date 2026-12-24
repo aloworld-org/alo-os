@@ -62,9 +62,14 @@ fn cents(line: &str) -> Option<u32> {
         .filter(|n| *n > 0)
 }
 
+/// Bound the work before parsing any amount, including oversized invalid lines.
+fn within_limits(text: &str) -> bool {
+    text.len() <= 4096 && text.lines().count() <= 100
+}
+
 /// Express the tax in the largest exact decimal unit that permits integer arithmetic.
 fn totals(text: &str) -> Result<(Calculation, String), &'static str> {
-    if text.len() > 4096 || text.lines().count() > 100 {
+    if !within_limits(text) {
         return Err(INVALID);
     }
     let net = text
@@ -289,6 +294,34 @@ fn clean_editor(step: &AStep, directory: &str, leaf: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_limits_are_inclusive_and_independent() {
+        for size in [4095, 4096, 4097] {
+            assert_eq!(within_limits(&"0".repeat(size)), size <= 4096);
+        }
+        for rows in [99, 100, 101] {
+            assert_eq!(within_limits(&"1\n".repeat(rows)), rows <= 100);
+        }
+        assert!(totals(&"1\n".repeat(100)).is_ok());
+    }
+
+    #[test]
+    #[expect(
+        clippy::panic,
+        reason = "A malformed protocol fixture must fail the test"
+    )]
+    fn a_valid_receipt_for_a_different_file_is_never_reusable() {
+        let Ok(call) = read("/work/source.txt").written() else {
+            panic!("read request")
+        };
+        let Ok(reply) = ToAnAgent::Did(Done::Read { text: "240".into() }).written() else {
+            panic!("read reply")
+        };
+        let step = AStep::of(&call, &reply);
+        assert_eq!(contents(&step, "/work/source.txt").as_deref(), Ok("240"));
+        assert!(contents(&step, "/work/other.txt").is_err());
+    }
 
     #[test]
     fn exact_decimal_handoffs_use_checked_cents() {

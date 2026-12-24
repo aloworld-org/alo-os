@@ -1160,6 +1160,13 @@ fn expense_drive(
 
 #[test]
 fn expenses_require_independent_disk_evidence() {
+    let mut fresh = expense_replies();
+    *fresh.get_mut(16).unwrap() =
+        editor_view("geany", "summary.txt - /work - Geany (new instance)");
+    assert!(matches!(
+        expense_drive(fresh, &|| false).0,
+        WhatHappened::ItWasAnsweredInWords { .. }
+    ));
     let (result, door) = expense_drive(expense_replies(), &|| false);
     assert!(
         matches!(result, WhatHappened::ItWasAnsweredInWords { .. }),
