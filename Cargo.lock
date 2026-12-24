@@ -203,6 +203,7 @@ dependencies = [
  "alo-launching",
  "alo-models",
  "alo-nearby",
+ "alo-portals",
  "alo-protocol",
  "alo-proxy",
  "alo-publishing",

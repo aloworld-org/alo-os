@@ -401,6 +401,11 @@ fn an_approved_press_is_checked_once_and_revocation_ends_the_turn() {
 
 /// Supply the calculator's actual role names. A blank field can also be present.
 fn display(value: &str) -> ToAnAgent {
+    display_from(value, "galculator")
+}
+
+/// Synthetic observation under a specific package identity.
+fn display_from(value: &str, package: &str) -> ToAnAgent {
     let mut read = observed(value);
     let Done::WindowsShowed {
         windows,
@@ -410,7 +415,7 @@ fn display(value: &str) -> ToAnAgent {
     else {
         panic!()
     };
-    *application = "galculator".into();
+    *application = package.into();
     let w = windows.first_mut().unwrap();
     w.title = "galculator".into();
     w.things.last_mut().unwrap().is = "field".into();
@@ -1101,30 +1106,34 @@ fn editor_view(app: &str, title: &str) -> ToAnAgent {
 
 /// A deterministic transcript, including a real key/display boundary per press.
 fn expense_replies() -> Vec<ToAnAgent> {
-    let mut replies = vec![file_read("160.50\n79.50\n"), file_read(""), display("0")];
+    replies_for("galculator", "geany")
+}
+
+/// Simulate independent receipts from the selected packages.
+fn replies_for(calc: &str, editor: &str) -> Vec<ToAnAgent> {
+    let mut replies = vec![
+        file_read("160.50\n79.50\n"),
+        file_read(""),
+        display_from("0", calc),
+    ];
     for (key, value) in ["1", "2", "*", "3", "="]
         .into_iter()
         .zip(["1", "12", "12", "3", "36"])
     {
-        replies.push(expense_action(Done::of_a_press(
-            "galculator",
-            "button",
-            key,
-            false,
-        )));
-        replies.push(display(value));
+        replies.push(expense_action(Done::of_a_press(calc, "button", key, false)));
+        replies.push(display_from(value, calc));
     }
     replies.extend([
         expense_action(Done::of_a_file_opened(
             alo_protocol::VERIFIED_FILE,
-            "geany",
+            editor,
             None,
         )),
         file_read("160.50\n79.50\n"),
         file_read(""),
-        editor_view("geany", "summary.txt - /work - Geany"),
+        editor_view(editor, "summary.txt - /work - Geany"),
         expense_action(Done::of_a_typing(
-            "geany",
+            editor,
             "summary.txt",
             SUMMARY.len(),
             true,
@@ -1140,8 +1149,17 @@ fn expense_drive(
     replies: Vec<ToAnAgent>,
     stop: &dyn Fn() -> bool,
 ) -> (WhatHappened, ADoorThatAnswers) {
+    drive_for("galculator", replies, stop)
+}
+
+/// Use the package offered by the original window.
+fn drive_for(
+    calc: &str,
+    replies: Vec<ToAnAgent>,
+    stop: &dyn Fn() -> bool,
+) -> (WhatHappened, ADoorThatAnswers) {
     let mut door = answering(replies.into_iter().map(Ok).collect());
-    let window = alo_instructing::TheWindowOffered::of("galculator", "galculator");
+    let window = alo_instructing::TheWindowOffered::of("galculator", calc);
     let verbs = alo_turn::the_verbs_a_whole_machine_offers().unwrap();
     let result = alo_agent::driving_on(
         &alo_instructing::TheConversationSoFar::nothing(),
@@ -1383,4 +1401,35 @@ fn expenses_bind_the_window_paths_and_budget_before_any_read() {
         assert!(door.asked.is_empty());
         assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
     }
+}
+
+#[test]
+fn expenses_never_share_receipts_across_packages() {
+    let calc = "org.aloworld.Galculator";
+    let editor = "org.aloworld.Geany";
+    let run = |app, replies| drive_for(app, replies, &|| false);
+    let (result, door) = run(calc, replies_for(calc, editor));
+    assert!(matches!(result, WhatHappened::ItWasAnsweredInWords { .. }));
+    assert_eq!(door.asked.len(), 19);
+    for (index, request) in door.asked.iter().enumerate() {
+        match index {
+            2..=12 => assert!(request.written().unwrap().contains(calc)),
+            13 | 16 | 17 => assert!(request.written().unwrap().contains(editor)),
+            _ => {}
+        }
+    }
+    for index in [2, 3, 4, 13, 16, 17] {
+        let mut mixed = replies_for(calc, editor);
+        *mixed.get_mut(index).unwrap() = expense_replies().remove(index);
+        assert!(!matches!(
+            run(calc, mixed).0,
+            WhatHappened::ItWasAnsweredInWords { .. }
+        ));
+    }
+    assert!(
+        run("other.Galculator", replies_for(calc, editor))
+            .1
+            .asked
+            .is_empty()
+    );
 }

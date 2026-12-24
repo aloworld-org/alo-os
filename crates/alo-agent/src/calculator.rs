@@ -183,7 +183,16 @@ impl Calculation {
     /// Derive the next proposal from confirmed results, including after a
     /// person answered an approval. A missing reply never replays a key.
     pub(crate) fn next(&self, steps: &[AStep]) -> Result<Option<FromAnAgent>, &'static str> {
-        let app = Argument::of("application", Given::text("galculator"));
+        self.next_for(steps, "galculator")
+    }
+
+    /// Keep the exact package identity across every press and observation.
+    pub(crate) fn next_for(
+        &self,
+        steps: &[AStep],
+        package: &str,
+    ) -> Result<Option<FromAnAgent>, &'static str> {
+        let app = Argument::of("application", Given::text(package));
         if steps.is_empty() {
             return Ok(Some(FromAnAgent::Read {
                 verb: READ_WINDOW.into(),
@@ -204,7 +213,7 @@ impl Calculation {
             else {
                 return Err(unknown);
             };
-            if application != "galculator"
+            if application != package
                 || kind != "button"
                 || self.keys.get(index..=index) != Some(name.as_str())
             {
@@ -231,7 +240,7 @@ impl Calculation {
             .filter_map(|t| t.shows.as_deref())
             .map(str::trim)
             .filter(|s| !s.is_empty());
-        if application != "galculator"
+        if application != package
             || w.title != "galculator"
             || values.next() != Some(self.displays.get(index).ok_or(unknown)?.as_str())
             || values.next().is_some()
