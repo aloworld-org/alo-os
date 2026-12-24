@@ -69,19 +69,32 @@ pub(crate) fn hint(
 /// Supply the model with the explicit home-relative target. Never alter
 /// a proposal after the model returns it or treat this hint as a grant.
 fn home_document(request: &str, reach: &alo_instructing::WhatItMayReach) -> Option<FromAnAgent> {
-    const EDITOR: &str = "com.vscodium.codium";
+    Some(home_request(request, reach)?.0)
+}
+
+/// Installed application identifier, independent of its display name.
+const EDITOR: &str = "com.vscodium.codium";
+
+/// Keep literal text separate from the file name and from all model output.
+fn home_request<'a>(
+    request: &'a str,
+    reach: &alo_instructing::WhatItMayReach,
+) -> Option<(FromAnAgent, &'a str, Option<&'a str>)> {
     let (name, rest) = request
         .trim()
         .strip_prefix("Open the file ")?
         .split_once(" in my home folder in VSCodium")?;
-    if !matches!(rest, "" | ".") {
+    let literal = if matches!(rest, "" | ".") {
+        None
+    } else {
         let text = rest
             .strip_prefix(", type exactly this text into it: ")?
             .strip_suffix(" and then save it.")?;
         if text.trim().is_empty() || text.contains(['\n', '\r']) {
             return None;
         }
-    }
+        Some(text)
+    };
     if name.is_empty()
         || name.starts_with('.')
         || !name
@@ -99,13 +112,80 @@ fn home_document(request: &str, reach: &alo_instructing::WhatItMayReach) -> Opti
         return None;
     }
     let file = std::path::Path::new(reach.home()?.home()).join(name);
-    Some(FromAnAgent::Propose {
-        verb: "open_file_in_application".into(),
-        given: vec![
-            Argument::of("application", Given::text(EDITOR)),
-            Argument::of("path", Given::text(file.to_str()?)),
-        ],
-    })
+    Some((
+        FromAnAgent::Propose {
+            verb: "open_file_in_application".into(),
+            given: vec![
+                Argument::of("application", Given::text(EDITOR)),
+                Argument::of("path", Given::text(file.to_str()?)),
+            ],
+        },
+        name,
+        literal,
+    ))
+}
+
+/// A fresh workspace request for a literal edit needs no generated text.
+pub(crate) struct LiteralEdit {
+    /// First proposal must match the installed application and home file.
+    pub(crate) open: FromAnAgent,
+    /// Separate proposal, subject to its own normal grant and approval.
+    write: FromAnAgent,
+    /// Requested document leaf.
+    name: String,
+    /// Character count expected in the typing receipt.
+    count: usize,
+}
+
+impl LiteralEdit {
+    /// Only the explicit open, type and save form supplies literal text.
+    pub(crate) fn requested(
+        request: &str,
+        reach: &alo_instructing::WhatItMayReach,
+    ) -> Option<Self> {
+        let (open, name, text) = home_request(request, reach)?;
+        let text = text?;
+        let write = FromAnAgent::Propose {
+            verb: alo_instructing::working_in_an_application::TYPE_TEXT.into(),
+            given: vec![
+                Argument::of("application", Given::text(EDITOR)),
+                Argument::of("name", Given::text(name)),
+                Argument::of("text", Given::text(text)),
+            ],
+        };
+        Some(Self {
+            open,
+            write,
+            name: name.into(),
+            count: text.chars().count(),
+        })
+    }
+
+    /// The private-copy typing hint is required. An open acknowledgement
+    /// alone, a declined write or an extra reply cannot authorize a retry.
+    pub(crate) fn next(&self, steps: &[alo_instructing::AStep]) -> Result<Option<String>, ()> {
+        use crate::window_controls::executed;
+        use alo_protocol::Done;
+        let (first, rest) = steps.split_first().ok_or(())?;
+        if !first.matches_request(&self.open.written().map_err(|_| ())?)
+            || !matches!(executed(first),Some(Done::Reached{act,application,types_into:Some(target)})
+               if act=="open-file" && application==EDITOR && target.name==self.name)
+        {
+            return Err(());
+        }
+        let write = self.write.written().map_err(|_| ())?;
+        match rest {
+            [] => Ok(Some(write)),
+            [last]
+                if last.matches_request(&write)
+                    && matches!(executed(last),Some(Done::Typed{application,name,characters,saved:true,..})
+                if application==EDITOR && name==self.name && characters==self.count) =>
+            {
+                Ok(None)
+            }
+            _ => Err(()),
+        }
+    }
 }
 
 #[cfg(test)]
