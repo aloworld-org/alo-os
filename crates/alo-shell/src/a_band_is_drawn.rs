@@ -314,7 +314,7 @@ impl Server {
         let picture = EdgePicture::of(
             &edge,
             OverTheEdge {
-                ask: !laid_over && status.is_none(),
+                ask: show_idle_mascot(laid_over, status.is_some()),
                 menu: panel.as_ref().map(|(menu, pointing)| (menu, *pointing)),
                 field,
                 showing,
@@ -351,6 +351,11 @@ impl Server {
         };
         Some(picture.of_the_band(band.clone()))
     }
+}
+
+/// The idle mark never overlays full-screen content or the live status.
+fn show_idle_mascot(laid_over: bool, has_status: bool) -> bool {
+    !laid_over && !has_status
 }
 
 #[cfg(all(test, target_os = "linux"))]

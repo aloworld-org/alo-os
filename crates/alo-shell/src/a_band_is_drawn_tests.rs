@@ -126,3 +126,11 @@ fn every_kind_of_alo_window_says_its_title_and_name() {
         }
     }
 }
+
+#[test]
+fn the_idle_mascot_leaves_full_screen_and_the_working_indicator_clear() {
+    assert!(super::show_idle_mascot(false, false));
+    assert!(!super::show_idle_mascot(false, true));
+    assert!(!super::show_idle_mascot(true, false));
+    assert!(!super::show_idle_mascot(true, true));
+}
