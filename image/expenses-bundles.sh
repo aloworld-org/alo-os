@@ -9,6 +9,10 @@ cp /usr/bin/{bash,galculator,geany} runtime/usr/bin/
 ln -s bash runtime/usr/bin/sh
 cp -a /etc/fonts runtime/usr/etc/
 cp -a /usr/share/{glib-2.0,galculator,geany,mime} runtime/usr/share/
+for directory in xkeyboard-config-2 X11 gtk-3.0 icons/hicolor icons/Adwaita; do
+    if test -d "/usr/share/$directory"; then mkdir -p "runtime/usr/share/$directory"; cp -a "/usr/share/$directory/." "runtime/usr/share/$directory/"; fi
+done
+test -f runtime/usr/share/xkeyboard-config-2/rules/evdev
 for directory in gdk-pixbuf-2.0 gtk-3.0 gio; do
     if test -d "/usr/lib64/$directory";then cp -a "/usr/lib64/$directory" runtime/usr/lib64/;fi
 done
