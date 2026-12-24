@@ -106,6 +106,12 @@ impl crate::Server {
         }) && crate::alos_band_in_a_window::mascot(&edge)
             .is_some_and(|target| target.contains(at))
         {
+            // With no provider the mark is still the general Dock shortcut.
+            // No window is offered or read until application mode is enabled.
+            if !self.alo_in_a_window.may_be_asked() {
+                self.the_composer.it_took_the_keyboard();
+                return Some(OnAlosBand::OnTheBand);
+            }
             return self.toggle_side(&in_front).then_some(OnAlosBand::OnTheBand);
         }
         let here = current?;
