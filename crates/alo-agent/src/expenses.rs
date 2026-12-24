@@ -13,6 +13,10 @@ use alo_protocol::{Argument, Done, FromAnAgent, ToAnAgent};
 pub(crate) struct Expenses<'a> {
     /// Input in one currency, one amount per line.
     source: &'a str,
+    /// Exact application identifiers, never aliases for grant purposes.
+    calculator: &'static str,
+    /// The matching edition of the editor, independently authorized.
+    editor: &'static str,
     /// Existing blank document. Never request a shell command to create it.
     output: &'a str,
 }
@@ -135,8 +139,14 @@ impl<'a> Expenses<'a> {
         else {
             return Err(help);
         };
-        if !window.is_some_and(|w| w.application() == "galculator" && w.title() == "galculator")
-            || source == output
+        let (calculator, editor) = match window.map(|w| (w.application(), w.title())) {
+            Some(("galculator", "galculator")) => ("galculator", "geany"),
+            Some(("org.aloworld.Galculator", "galculator")) => {
+                ("org.aloworld.Galculator", "org.aloworld.Geany")
+            }
+            _ => return Err(help),
+        };
+        if source == output
             || ![source, output].iter().all(|p| {
                 p.ends_with(".txt")
                     && crate::explicit_file::target(&format!("Open {p} in Geany")).is_some()
@@ -156,7 +166,12 @@ impl<'a> Expenses<'a> {
         {
             return Err("The required file, Calculator or editor capabilities are unavailable.");
         }
-        Ok(Some(Self { source, output }))
+        Ok(Some(Self {
+            source,
+            output,
+            calculator,
+            editor,
+        }))
     }
 
     /// Reconstruct the next handoff without caching grants or accepting model-supplied paths.
@@ -173,7 +188,7 @@ impl<'a> Expenses<'a> {
             return Err("Choose an empty summary file. Nothing was typed.");
         }
         let mut count = 0;
-        while let Some(call) = calc.next(rest.get(..count).ok_or(UNKNOWN)?)? {
+        while let Some(call) = calc.next_for(rest.get(..count).ok_or(UNKNOWN)?, self.calculator)? {
             let Some(step) = rest.get(count) else {
                 return Ok(Some(call));
             };
@@ -189,7 +204,7 @@ impl<'a> Expenses<'a> {
                     refresh,
                     &FromAnAgent::Read {
                         verb: READ_WINDOW.into(),
-                        given: vec![Argument::of("application", Given::text("galculator"))],
+                        given: vec![Argument::of("application", Given::text(self.calculator))],
                     },
                 ) {
                     return Err(UNKNOWN);
@@ -198,7 +213,7 @@ impl<'a> Expenses<'a> {
             }
         }
         let rest = rest.get(count..).ok_or(UNKNOWN)?;
-        let app = || Argument::of("application", Given::text("geany"));
+        let app = || Argument::of("application", Given::text(self.editor));
         let open = FromAnAgent::Propose {
             verb: "open_file_in_application".into(),
             given: vec![app(), Argument::of("path", Given::text(self.output))],
@@ -214,7 +229,10 @@ impl<'a> Expenses<'a> {
         else {
             return Err(UNKNOWN);
         };
-        if !matches(opened, &open) || act != alo_protocol::VERIFIED_FILE || application != "geany" {
+        if !matches(opened, &open)
+            || act != alo_protocol::VERIFIED_FILE
+            || application != self.editor
+        {
             return Err(UNKNOWN);
         }
         let Some((again, rest)) = rest.split_first() else {
@@ -240,7 +258,7 @@ impl<'a> Expenses<'a> {
             return Ok(Some(inspect));
         };
         let (directory, leaf) = self.output.rsplit_once('/').ok_or(UNKNOWN)?;
-        if !matches(observed, &inspect) || !clean_editor(observed, directory, leaf) {
+        if !matches(observed, &inspect) || !clean_editor(observed, directory, leaf, self.editor) {
             return Err("I couldn't confirm the unmodified Geany window. Nothing was typed.");
         }
         let write = FromAnAgent::Propose {
@@ -255,7 +273,7 @@ impl<'a> Expenses<'a> {
             return Ok(Some(write));
         };
         if !matches(typed, &write)
-            || !matches!(executed(typed),Some(Done::Typed{application,name,characters,saved:true,..}) if application=="geany" && name==leaf && characters==summary.chars().count())
+            || !matches!(executed(typed),Some(Done::Typed{application,name,characters,saved:true,..}) if application==self.editor && name==leaf && characters==summary.chars().count())
         {
             return Err(UNKNOWN);
         }
@@ -273,7 +291,7 @@ impl<'a> Expenses<'a> {
 
 /// Check the visible destination in addition to the daemon's inode evidence.
 /// Reject changed buffers, ambiguous sessions, truncated names and projects.
-fn clean_editor(step: &AStep, directory: &str, leaf: &str) -> bool {
+fn clean_editor(step: &AStep, directory: &str, leaf: &str, editor: &str) -> bool {
     let Ok(ToAnAgent::Did(Done::WindowsShowed {
         application,
         windows,
@@ -287,7 +305,7 @@ fn clean_editor(step: &AStep, directory: &str, leaf: &str) -> bool {
         return false;
     };
     let title = format!("{leaf} - {directory} - Geany");
-    application == "geany"
+    application == editor
         && (window.title == title || window.title == format!("{title} (new instance)"))
 }
 
