@@ -18,7 +18,12 @@ test -f runtime/usr/share/xkeyboard-config-2/rules/evdev
 for directory in gdk-pixbuf-2.0 gtk-3.0 gio; do
     if test -d "/usr/lib64/$directory";then cp -a "/usr/lib64/$directory" runtime/usr/lib64/;fi
 done
-find runtime/usr/bin runtime/usr/lib64 -type f -exec ldd {} + 2>/dev/null | awk '$3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' |sort -u |while read -r lib;do
+# GTK on Fedora 44 needs the glycin loader descriptions and helper binaries.
+for directory in /usr/{libexec,lib64,share}/glycin*; do
+    if test -d "$directory"; then cp -a --parents "$directory" runtime/; fi
+done
+find runtime/usr -iname '*glycin*'
+find runtime/usr/bin runtime/usr/lib64 runtime/usr/libexec -type f -exec ldd {} + 2>/dev/null | awk '$3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' |sort -u |while read -r lib;do
     if test -f "$lib"; then cp -L "$lib" runtime/usr/lib64/;fi
 done
 ls runtime/usr/lib64/{libc.so.6,ld-linux-x86-64.so.2}

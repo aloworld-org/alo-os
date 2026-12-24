@@ -517,7 +517,7 @@ COPY --from=built /alo-os/target/${THE_TARGET}/release/alo-their-folders /usr/li
 # there is not the same as it being read, which this repository has learnt
 # about a converter, a decoder and a language sheet.
 COPY image/expenses-probe.py /usr/libexec/expenses-probe.py
-RUN dnf install --assumeyes --setopt=install_weak_deps=False geany galculator dejavu-sans-fonts python3 xdg-user-dirs \
+RUN dnf install --assumeyes --setopt=install_weak_deps=False geany galculator glycin-loaders dejavu-sans-fonts python3 xdg-user-dirs \
  && dnf clean all \
  && systemctl --global mask xdg-user-dirs.service \
  && test -L /etc/systemd/user/xdg-user-dirs.service \
