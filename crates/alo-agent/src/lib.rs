@@ -43,6 +43,7 @@ pub mod at_the_daemons_socket;
 mod calculator;
 mod draft;
 pub mod driving;
+mod expenses;
 mod explicit_file;
 mod explicit_install;
 pub mod holding_the_turn;

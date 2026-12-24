@@ -72,9 +72,7 @@ use alo_agent::what_the_person_sent::ReportMode;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use alo_agent::{
-    AtTheDaemonsSocket, HowFar, TheAnswer, TheDoor, TheGrant, WhatHappened, driving_on,
-};
+use alo_agent::{AtTheDaemonsSocket, TheAnswer, TheDoor, TheGrant, WhatHappened, driving_on};
 use alo_instructing::{Instructions, TheConversationSoFar, TheWindowOffered, WhatItMayReach};
 use alo_protocol::what_the_agent_says_back::{
     AN_APPLICATION_WAS_REFUSED, THE_REPLY_WAITS, never_read_as_a_change, never_read_as_the_end,
@@ -163,10 +161,11 @@ fn run() -> Result<ExitCode, String> {
     // **And a call for an application refused pauses the turn** where the
     // shell tells this process the answer, so the person can be asked to let
     // alo use it (the owner's decision of 2026-11-16).
+    let budget = alo_agent::how_far::for_request(&asked.request, asked.window.as_ref(), &verbs);
     let how_far = if asked.answer_follows {
-        HowFar::THE_ORDINARY.pausing_for_an_application()
+        budget.pausing_for_an_application()
     } else {
-        HowFar::THE_ORDINARY
+        budget
     };
     let mut after: Vec<alo_instructing::AStep> = Vec::new();
     if asked.action_reports == ReportMode::V2 {

@@ -82,6 +82,24 @@ impl HowFar {
     }
 }
 
+/// Only a recognized deterministic task can spend more rounds. Two initial
+/// reads, a display, six keys, open, two rechecks, window inspection, typing, readback and finish.
+#[must_use]
+pub fn for_request(
+    request: &str,
+    window: Option<&alo_instructing::TheWindowOffered>,
+    verbs: &alo_capability::Verbs,
+) -> HowFar {
+    if matches!(
+        crate::expenses::Expenses::requested(request, window, verbs),
+        Ok(Some(_))
+    ) {
+        HowFar::of(17)
+    } else {
+        HowFar::THE_ORDINARY
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::HowFar;
