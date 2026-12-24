@@ -343,6 +343,11 @@ fn driving_from(
             };
         }
     };
+    let literal = if earlier.is_empty() && window.is_none() {
+        crate::explicit_file::LiteralEdit::requested(request, may_reach)
+    } else {
+        None
+    };
     for _ in 0..how_far.rounds() {
         if let (Some(target), Some(last)) = (window, steps.last())
             && let Some(read) = crate::window_controls::refresh(target, last)
@@ -368,104 +373,141 @@ fn driving_from(
                 Err(why) => return could_not_be_asked(why, steps),
             }
         }
-        let said =
-            if let Some(task) = &expenses {
-                match task.next(&steps) {
-                    Ok(Some(call)) => call.written().unwrap_or_default(),
-                    Ok(None) => {
-                        return WhatHappened::ItWasAnsweredInWords {
-                            said: "Expense summary saved and verified on disk.".into(),
-                            after: steps,
-                        };
-                    }
-                    Err(why) => {
-                        return WhatHappened::ItWasRefused {
-                            said: why.into(),
-                            after: steps,
-                        };
-                    }
+        let continued = literal.as_ref().filter(|_| !steps.is_empty());
+        let said = if let Some(task) = &expenses {
+            match task.next(&steps) {
+                Ok(Some(call)) => call.written().unwrap_or_default(),
+                Ok(None) => {
+                    return WhatHappened::ItWasAnsweredInWords {
+                        said: "Expense summary saved and verified on disk.".into(),
+                        after: steps,
+                    };
                 }
-            } else if let Some(toggle) = &toggle {
-                match toggle.next(&steps) {
-                    Ok(Some(call)) => call.written().unwrap_or_default(),
-                    Ok(None) => {
-                        return WhatHappened::ItWasAnsweredInWords {
-                            said: toggle.confirmed(),
-                            after: steps,
-                        };
-                    }
-                    Err(why) => {
-                        return WhatHappened::ItWasRefused {
-                            said: why.into(),
-                            after: steps,
-                        };
-                    }
+                Err(why) => {
+                    return WhatHappened::ItWasRefused {
+                        said: why.into(),
+                        after: steps,
+                    };
                 }
-            } else if let Some(draft) = &draft {
-                match draft.next(&steps, door) {
-                    Ok(Some(call)) => call.written().unwrap_or_default(),
-                    Ok(None) => return WhatHappened::ItWasAnsweredInWords {
+            }
+        } else if let Some(toggle) = &toggle {
+            match toggle.next(&steps) {
+                Ok(Some(call)) => call.written().unwrap_or_default(),
+                Ok(None) => {
+                    return WhatHappened::ItWasAnsweredInWords {
+                        said: toggle.confirmed(),
+                        after: steps,
+                    };
+                }
+                Err(why) => {
+                    return WhatHappened::ItWasRefused {
+                        said: why.into(),
+                        after: steps,
+                    };
+                }
+            }
+        } else if let Some(draft) = &draft {
+            match draft.next(&steps, door) {
+                Ok(Some(call)) => call.written().unwrap_or_default(),
+                Ok(None) => {
+                    return WhatHappened::ItWasAnsweredInWords {
                         said:
                             "I wrote the draft and verified it in the editor. It is still unsaved."
                                 .into(),
                         after: steps,
-                    },
-                    Err(said) => return WhatHappened::ItWasRefused { said, after: steps },
+                    };
                 }
-            } else if let Some(plan) = &calculation {
-                match plan.next(&steps) {
-                    Ok(Some(call)) => call.written().unwrap_or_default(),
-                    Ok(None) => {
-                        return WhatHappened::ItWasAnsweredInWords {
-                            said: plan.equation(),
-                            after: steps,
-                        };
-                    }
-                    Err(why) => {
-                        return WhatHappened::TheMachineCouldNotBeAsked {
-                            why: why.into(),
-                            after: steps,
-                        };
-                    }
+                Err(said) => return WhatHappened::ItWasRefused { said, after: steps },
+            }
+        } else if let Some(plan) = &calculation {
+            match plan.next(&steps) {
+                Ok(Some(call)) => call.written().unwrap_or_default(),
+                Ok(None) => {
+                    return WhatHappened::ItWasAnsweredInWords {
+                        said: plan.equation(),
+                        after: steps,
+                    };
                 }
-            } else {
-                let mut shown = shown_in_progress(
-                    instructions,
-                    verbs,
-                    ATurnInProgress::of(request, &steps, may_reach)
-                        .after(earlier)
-                        .about(window),
-                );
-                if steps.is_empty() && earlier.is_empty() && window.is_none() {
-                    crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
+                Err(why) => {
+                    return WhatHappened::TheMachineCouldNotBeAsked {
+                        why: why.into(),
+                        after: steps,
+                    };
                 }
-                let asked = FromAnAgent::Ask {
-                    question: shown,
-                    answered: Answered::AsTheNextRequest,
-                };
-                match door.asking(&asked) {
-                    Ok(ToAnAgent::Answered { text, .. }) => text,
-                    Ok(ToAnAgent::Refused(why)) => {
-                        return WhatHappened::ItWasRefused {
-                            said: why.text().to_owned(),
-                            after: steps,
-                        };
-                    }
-                    // We asked a question; an answer about a verb means this machine
-                    // answered something we did not ask. Its own fault, in English.
-                    Ok(
-                        ToAnAgent::Did(_)
-                        | ToAnAgent::DoneWithoutAsking { .. }
-                        | ToAnAgent::Proposed(_),
-                    ) => {
-                        return WhatHappened::TheMachineCouldNotBeAsked {
-                            why: "a question was answered with what a verb did".to_owned(),
-                            after: steps,
-                        };
-                    }
-                    Err(not_answered) => return could_not_be_asked(not_answered, steps),
+            }
+        } else if let Some(edit) = continued {
+            match edit.next(&steps) {
+                Ok(Some(line)) => line,
+                Ok(None) => {
+                    return WhatHappened::ItWasAnsweredInWords {
+                        said: "I asked VSCodium to save. I haven't verified the file on disk."
+                            .into(),
+                        after: steps,
+                    };
                 }
+                Err(()) => {
+                    return WhatHappened::ItWasRefused {
+                        said: "I couldn't confirm the VSCodium edit.".into(),
+                        after: steps,
+                    };
+                }
+            }
+        } else {
+            let mut shown = shown_in_progress(
+                instructions,
+                verbs,
+                ATurnInProgress::of(request, &steps, may_reach)
+                    .after(earlier)
+                    .about(window),
+            );
+            if steps.is_empty() && earlier.is_empty() && window.is_none() {
+                crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
+            }
+            let asked = FromAnAgent::Ask {
+                question: shown,
+                answered: Answered::AsTheNextRequest,
             };
+            match door.asking(&asked) {
+                Ok(ToAnAgent::Answered { text, .. }) => text,
+                Ok(ToAnAgent::Refused(why)) => {
+                    return WhatHappened::ItWasRefused {
+                        said: why.text().to_owned(),
+                        after: steps,
+                    };
+                }
+                // We asked a question; an answer about a verb means this machine
+                // answered something we did not ask. Its own fault, in English.
+                Ok(
+                    ToAnAgent::Did(_)
+                    | ToAnAgent::DoneWithoutAsking { .. }
+                    | ToAnAgent::Proposed(_),
+                ) => {
+                    return WhatHappened::TheMachineCouldNotBeAsked {
+                        why: "a question was answered with what a verb did".to_owned(),
+                        after: steps,
+                    };
+                }
+                Err(not_answered) => return could_not_be_asked(not_answered, steps),
+            }
+        };
+
+        let said = if let Some(edit) = literal.as_ref().filter(|_| steps.is_empty()) {
+            let Ok(call) = FromAnAgent::read(&said) else {
+                return WhatHappened::ItWasRefused {
+                    said: "I couldn't read the VSCodium proposal.".into(),
+                    after: steps,
+                };
+            };
+            if !edit.openings().any(|open| *open == call) {
+                return WhatHappened::ItWasRefused {
+                    said: "I couldn't match the requested VSCodium file.".into(),
+                    after: steps,
+                };
+            }
+            call.written().unwrap_or_default()
+        } else {
+            said
+        };
 
         // **An answer to the person ends the turn**, in the shape a held reply
         // can take (ADR 0133). Read before the protocol, because it is not a

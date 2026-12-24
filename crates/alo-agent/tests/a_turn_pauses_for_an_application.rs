@@ -358,9 +358,7 @@ fn the_shell_supplies_the_home_for_the_first_editor_step() {
         let result = driving_until_stopped(
             &TheConversationSoFar::nothing(),
             None,
-            &format!(
-                "Open the file {name} in my home folder in VSCodium, type exactly this text into it: Test and then save it."
-            ),
+            &format!("Open the file {name} in my home folder in VSCodium."),
             &the_verbs(),
             &reach.clone().at_full_access(full),
             &mut door,
@@ -420,10 +418,10 @@ fn the_workspace_home_hint_is_only_for_a_fresh_unscoped_request() {
             answers: vec![the_model_said(AN_ANSWER)],
             asked: vec![],
         };
-        let _ = driving_until_stopped(
+        let outcome = driving_until_stopped(
             &prior,
             target,
-            "Open the file draft.txt in my home folder in VSCodium.",
+            "Open the file draft.txt in my home folder in VSCodium, type exactly this text into it: Hello and then save it.",
             &the_verbs(),
             &reach,
             &mut door,
@@ -431,6 +429,7 @@ fn the_workspace_home_hint_is_only_for_a_fresh_unscoped_request() {
             Instructions::SHOWN_TO_A_TURN,
             &|| false,
         );
+        assert!(matches!(outcome, WhatHappened::ItWasAnsweredInWords { .. }));
         assert!(
             !door
                 .asked
@@ -440,4 +439,104 @@ fn the_workspace_home_hint_is_only_for_a_fresh_unscoped_request() {
                 .contains("resolve to this opening proposal")
         );
     }
+}
+
+/// Reproduce the Walk across two independent approvals, without a second
+/// model response that could replace the literal text with a command.
+#[test]
+fn literal_vscodium_edit_needs_its_own_approval() {
+    use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders};
+    use alo_protocol::{Done, ToAPerson};
+    let app = "com.vscodium.codium";
+    let reach = WhatItMayReach::nothing()
+        .in_this_home(ThePersonsFolders::of(std::path::Path::new("/home/alo"), []))
+        .with_these_applications(Some(TheApplicationsInstalled::of([(app, None)])));
+    let open = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"path","is":"/home/alo/asked.txt"}]}}}"#;
+    let request = "Open the file asked.txt in my home folder in VSCodium, type exactly this text into it: Written by alo after each yes and then save it.";
+    let drive = |door: &mut ADoorThatAnswers, steps| {
+        alo_agent::driving_on(
+            &TheConversationSoFar::nothing(),
+            None,
+            request,
+            &the_verbs(),
+            &reach,
+            door,
+            HowFar::THE_ORDINARY.pausing_for_an_application(),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+            steps,
+        )
+    };
+    let mut door = ADoorThatAnswers {
+        answers: vec![
+            the_model_said(open),
+            waiting_as(1, "Open"),
+            waiting_as(2, "Write"),
+        ],
+        asked: vec![],
+    };
+    for changed in [
+        open.replace("asked.txt", "wrong.txt"),
+        open.replace(app, "org.example.Other"),
+        AN_ANSWER.into(),
+    ] {
+        let mut refused = ADoorThatAnswers {
+            answers: vec![the_model_said(&changed)],
+            asked: vec![],
+        };
+        assert!(matches!(
+            drive(&mut refused, vec![]),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert_eq!(refused.asked.len(), 1);
+    }
+    let first = drive(&mut door, vec![]);
+    let target = Some(("asked.txt".into(), "asked.txt - VSCodium".into()));
+    for (act, editor, target) in [
+        ("open-file", app, None),
+        ("open-file", app, Some(("other.txt".into(), "Other".into()))),
+        ("open-file", "org.other", target.clone()),
+        ("other", app, target),
+    ] {
+        let wrong = ToAPerson::Did(Done::of_a_file_opened(act, editor, target));
+        assert!(matches!(
+            drive(&mut door, first.going_on_after(&wrong).unwrap()),
+            WhatHappened::ItWasRefused { .. }
+        ));
+    }
+    let opened = ToAPerson::Did(Done::of_a_file_opened(
+        "open-file",
+        app,
+        Some(("asked.txt".into(), "asked.txt - VSCodium".into())),
+    ));
+    let second = drive(&mut door, first.going_on_after(&opened).unwrap());
+    assert!(matches!(
+        second,
+        WhatHappened::AChangeIsWaiting { number: 2, .. }
+    ));
+    assert_eq!(
+        door.asked.get(2).unwrap().clone(),
+        the_proposal(
+            r#"{"format":1,"asks":{"propose":{"verb":"accessible.type_text","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"name","is":"asked.txt"},{"named":"text","is":"Written by alo after each yes"}]}}}"#
+        )
+    );
+    let other = ToAPerson::Did(Done::of_a_typing("org.other", "asked.txt", 29, true, true));
+    assert!(matches!(
+        drive(&mut door, second.going_on_after(&other).unwrap()),
+        WhatHappened::ItWasRefused { .. }
+    ));
+    for (name, n, saved) in [
+        ("asked.txt", 14, true),
+        ("other.txt", 29, true),
+        ("asked.txt", 29, false),
+        ("asked.txt", 29, true),
+    ] {
+        let typed = ToAPerson::Did(Done::of_a_typing(app, name, n, true, saved));
+        let end = drive(&mut door, second.going_on_after(&typed).unwrap());
+        assert_eq!(
+            matches!(end, WhatHappened::ItWasAnsweredInWords { .. }),
+            name == "asked.txt" && n == 29 && saved
+        );
+    }
+    assert_eq!(door.asked.len(), 3);
 }
