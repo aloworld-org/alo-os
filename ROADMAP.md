@@ -3,11 +3,11 @@
 **Execution resumed 2026-09-07.** The full v0.01 release is now pursued by the
 repository-owned Rust development loop (`tools/dev-loop`).
 
-## The launch list
+## Launch workstreams
 
 P0 items block public launch. P1 items improve the launch experience. P2
 items can follow launch. Numbers identify workstreams, not execution order.
-Use the earlier six user journeys below as baseline requirements. Record
+Use the earlier user journeys below as baseline requirements. Record
 evidence against a named build and distinguish component tests, VM tests
 and physical hardware results. A merged change alone cannot certify a journey.
 
@@ -58,9 +58,9 @@ and at least 90% independent onboarding in a 10–20 person pilot. Document
 failures and untested cases separately. Public release requires an explicit
 human decision.
 
-### Earlier six launch journeys and historical evidence
+## The launch list
 
-The following six journeys record the original scope from October 2026.
+The following journeys record the original scope from October 2026.
 Their implementation notes describe the state at the time of writing.
 
 - **It installs from a release page onto a PC**, without erasing what was there.
