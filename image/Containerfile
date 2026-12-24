@@ -649,6 +649,9 @@ RUN dnf install --assumeyes --setopt=install_weak_deps=False flatpak \
  && flatpak remote-add --if-not-exists --system flathub \
       https://dl.flathub.org/repo/flathub.flatpakrepo
 
+COPY image/expenses-bundles.sh /usr/libexec/expenses-bundles.sh
+RUN bash /usr/libexec/expenses-bundles.sh
+
 # **A file the person chooses reaches the application that asked**, through
 # upstream's documents portal ([ADR 0159](../docs/decisions/0159-a-chosen-file-reaches-an-application-through-the-documents-portal.md)).
 # A sandboxed application cannot open a path it was never given, so alo's file

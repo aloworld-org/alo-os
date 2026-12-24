@@ -1,0 +1,36 @@
+#!/bin/bash
+# Local, disposable bundles from this Fedora build's installed RPMs.
+set -eu
+base=$(mktemp -d)
+cd "$base"
+mkdir -p runtime/usr/{bin,lib64,etc,share} runtime/files /usr/share/expenses-test
+printf '[Runtime]\nname=org.aloworld.Platform\nruntime=org.aloworld.Platform/x86_64/stable\nsdk=org.aloworld.Platform/x86_64/stable\n' > runtime/metadata
+cp /usr/bin/{bash,galculator,geany} runtime/usr/bin/
+ln -s bash runtime/usr/bin/sh
+cp -a /etc/fonts runtime/usr/etc/
+cp -a /usr/share/{glib-2.0,galculator,geany,mime} runtime/usr/share/
+for directory in gdk-pixbuf-2.0 gtk-3.0 gio; do
+    if test -d "/usr/lib64/$directory";then cp -a "/usr/lib64/$directory" runtime/usr/lib64/;fi
+done
+find runtime/usr/bin runtime/usr/lib64 -type f -exec ldd {} + 2>/dev/null | awk '$3 ~ /^\// {print $3} $1 ~ /^\// {print $1}' |sort -u |while read -r lib;do
+    if test -f "$lib"; then cp -L "$lib" runtime/usr/lib64/;fi
+done
+ls runtime/usr/lib64/{libc.so.6,ld-linux-x86-64.so.2}
+flatpak build-export --runtime repo runtime stable
+flatpak build-bundle --runtime repo /usr/share/expenses-test/Platform.flatpak org.aloworld.Platform stable
+for app in Galculator Geany; do
+    id=org.aloworld.$app
+    mkdir -p "$app/files/bin" "$app/export/share/applications"
+    printf '[Application]\nname=%s\nruntime=org.aloworld.Platform/x86_64/stable\nsdk=org.aloworld.Platform/x86_64/stable\ncommand=start\n[Context]\nsockets=wayland;\n' "$id" > "$app/metadata"
+    printf '[Desktop Entry]\nType=Application\nName=%s\nExec=start %%F\n' "$app" > "$app/export/share/applications/$id.desktop"
+    printf '#!/usr/bin/bash\n' > "$app/files/bin/start"
+    if test "$app" = Geany;then
+        printf 'filesystems=xdg-run/alo-geany;\n' >> "$app/metadata"
+        echo 'exec /usr/bin/geany --no-session --no-plugins --socket-file="$XDG_RUNTIME_DIR/alo-geany/alo-geany.sock" "$@"' >> "$app/files/bin/start"
+    else
+        echo 'exec /usr/bin/galculator' >> "$app/files/bin/start"
+    fi
+    chmod 755 "$app/files/bin/start"
+    flatpak build-export repo "$app" stable
+    flatpak build-bundle repo "/usr/share/expenses-test/$app.flatpak" "$id" stable
+done

@@ -22,20 +22,33 @@ def main():
     source, output = demo / "expenses.txt", demo / "summary.txt"
     source.write_bytes(b"160.50\n79.50\n")
     output.touch(exist_ok=False)
+    for bundle in ["Platform", "Galculator", "Geany"]:
+        result = subprocess.run(["flatpak", "install", "--user", "-y", "--noninteractive", "--bundle", f"/usr/share/expenses-test/{bundle}.flatpak"], capture_output=True, text=True)
+        if result.returncode:
+            record("bundle-failure-" + bundle + result.stderr[-350:])
+            raise RuntimeError("Sandbox unavailable")
+    (Path(os.environ["XDG_RUNTIME_DIR"]) / "alo-geany").mkdir(mode=0o700)
+    subprocess.run(["flatpak", "override", "--user", f"--filesystem={output}", "org.aloworld.Geany"], check=True)
+    record("packages-installed")
     print("Expenses", source.read_text(), sep="\n", flush=True)
     task = f"Total expenses in {source} with 15% tax and save to {output} in Geany"
     print(task, flush=True)
     record("expenses-ready")
-    time.sleep(8)
-    calc = subprocess.Popen(["/usr/bin/galculator"], env=dict(os.environ, GDK_BACKEND="wayland"))
-    time.sleep(8)
-    check(calc.poll() is None, "Calculator did not stay open")
+    time.sleep(12)
+    calc = subprocess.Popen(["flatpak","run","--user","org.aloworld.Galculator"], stderr=subprocess.PIPE, env=dict(os.environ, GDK_BACKEND="wayland"))
+    time.sleep(12)
+    if calc.poll() is not None:
+        record("launch-failed-" + calc.stderr.read().decode(errors="replace")[-450:])
+        raise RuntimeError("Calculator did not stay open")
     record("calculator-ready")
+    check(calc.poll() is None, "No live sandbox")
+    result = subprocess.run(["alo-app","org.aloworld.Galculator","read"],capture_output=True, text=True, timeout=30)
+    record("accessible-check-" + (result.stdout+result.stderr)[:320])
     time.sleep(6)
     with socket.socket(socket.AF_UNIX) as agent:
         agent.settimeout(180)
         agent.connect("/run/alo-asking/socket")
-        agent.sendall((task + '\nalo-earlier:\nalo-this-window:{"title":"galculator","application":"galculator"}\nalo-their-folders:\nalo-full-access:\nalo-their-applications:\nalo-answer-follows:\n').encode())
+        agent.sendall((task + '\nalo-earlier:\nalo-this-window:{"title":"galculator","application":"org.aloworld.Galculator"}\nalo-their-folders:\nalo-full-access:\nalo-their-applications:\nalo-answer-follows:\n').encode())
         with agent.makefile('r') as reply:
             for line in reply:
                 if line.strip() and not line.startswith(("{", "[")):
