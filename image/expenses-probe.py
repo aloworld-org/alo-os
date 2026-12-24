@@ -19,7 +19,11 @@ def check(condition, message):
 def main():
     demo = Path.home().resolve(strict=True) / "ExpensesDemo"
     demo.mkdir(mode=0o700)
-    source, output = demo / "expenses.txt", demo / "summary.txt"
+    # The only item visible in the disposable output mount is the blank
+    # destination. Geany needs a sibling temp file for rename-on-save.
+    destination = demo / "Result"
+    destination.mkdir(mode=0o700)
+    source, output = demo / "expenses.txt", destination / "summary.txt"
     source.write_bytes(b"160.50\n79.50\n")
     output.touch(exist_ok=False)
     for bundle in ["Platform", "Galculator", "Geany"]:
@@ -28,7 +32,13 @@ def main():
             record("bundle-failure-" + bundle + result.stderr[-350:])
             raise RuntimeError("Sandbox unavailable")
     (Path(os.environ["XDG_RUNTIME_DIR"]) / "alo-geany").mkdir(mode=0o700)
-    subprocess.run(["flatpak", "override", "--user", f"--filesystem={output}", "org.aloworld.Geany"], check=True)
+    check(list(destination.iterdir()) == [output], "Unexpected file in output directory")
+    # Keep the application from appending a newline to the exact task text.
+    config = Path.home() / ".var/app/org.aloworld.Geany/config/geany"
+    config.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (config / "geany.conf").open("x") as settings:
+        settings.write("[geany]\npref_editor_new_line=false\n")
+    subprocess.run(["flatpak", "override", "--user", f"--filesystem={destination}", "org.aloworld.Geany"], check=True)
     record("packages-installed")
     print("Expenses", source.read_text(), sep="\n", flush=True)
     task = f"Total expenses in {source} with 15% tax and save to {output} in Geany"
@@ -69,6 +79,7 @@ def main():
     check(source.read_bytes() == b"160.50\n79.50\n", "Source changed")
     check(output.is_file() and not output.is_symlink(), "Invalid destination")
     check(output.read_bytes() == b"Subtotal 240.00 | Tax (15%) 36.00 | Total 276.00", "Wrong saved bytes")
+    check(list(destination.iterdir()) == [output], "Unexpected extra file")
     record("disk-confirmed")
 
 
