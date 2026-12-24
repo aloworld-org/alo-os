@@ -7,9 +7,11 @@ mkdir -p runtime/usr/{bin,lib64,etc,share} runtime/files /usr/share/expenses-tes
 printf '[Runtime]\nname=org.aloworld.Platform\nruntime=org.aloworld.Platform/x86_64/stable\nsdk=org.aloworld.Platform/x86_64/stable\n' > runtime/metadata
 cp /usr/bin/{bash,galculator,geany} runtime/usr/bin/
 ln -s bash runtime/usr/bin/sh
-cp -a /etc/fonts runtime/usr/etc/
+mkdir -p runtime/usr/etc/fonts
+cp -a /etc/fonts/. runtime/usr/etc/fonts/
+test -f runtime/usr/etc/fonts/fonts.conf
 cp -a /usr/share/{glib-2.0,galculator,geany,mime} runtime/usr/share/
-for directory in xkeyboard-config-2 X11 gtk-3.0 icons/hicolor icons/Adwaita; do
+for directory in fontconfig fonts xkeyboard-config-2 X11 gtk-3.0 icons/hicolor icons/Adwaita; do
     if test -d "/usr/share/$directory"; then mkdir -p "runtime/usr/share/$directory"; cp -a "/usr/share/$directory/." "runtime/usr/share/$directory/"; fi
 done
 test -f runtime/usr/share/xkeyboard-config-2/rules/evdev
@@ -25,7 +27,7 @@ flatpak build-bundle --runtime repo /usr/share/expenses-test/Platform.flatpak or
 for app in Galculator Geany; do
     id=org.aloworld.$app
     mkdir -p "$app/files/bin" "$app/export/share/applications"
-    printf '[Application]\nname=%s\nruntime=org.aloworld.Platform/x86_64/stable\nsdk=org.aloworld.Platform/x86_64/stable\ncommand=start\n[Context]\nsockets=wayland;\n' "$id" > "$app/metadata"
+    printf '[Application]\nname=%s\nruntime=org.aloworld.Platform/x86_64/stable\nsdk=org.aloworld.Platform/x86_64/stable\ncommand=start\n[Environment]\nGDK_SCALE=1\nGDK_DPI_SCALE=1\n[Context]\nsockets=wayland;\n' "$id" > "$app/metadata"
     printf '[Desktop Entry]\nType=Application\nName=%s\nExec=start %%F\n' "$app" > "$app/export/share/applications/$id.desktop"
     printf '#!/usr/bin/bash\n' > "$app/files/bin/start"
     if test "$app" = Geany;then

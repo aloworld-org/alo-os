@@ -35,16 +35,24 @@ def main():
     print(task, flush=True)
     record("expenses-ready")
     time.sleep(12)
-    calc = subprocess.Popen(["flatpak","run","--user","org.aloworld.Galculator"], stderr=subprocess.PIPE, env=dict(os.environ, GDK_BACKEND="wayland"))
+    errors = (demo / "startup.log").open("w+")
+    calc = subprocess.Popen(["flatpak","run","--user","org.aloworld.Galculator"], stderr=errors, env=dict(os.environ, GDK_BACKEND="wayland"))
     time.sleep(12)
+    def diagnostics():
+        error = (demo / "startup.log").read_text(errors="replace")
+        if error:
+            record("gtk-startup-" + error[:900] + error[-400:])
+    diagnostics()
     if calc.poll() is not None:
-        record("launch-failed-" + calc.stderr.read().decode(errors="replace")[-450:])
+        record("launch-failed")
         raise RuntimeError("Calculator did not stay open")
     record("calculator-ready")
     check(calc.poll() is None, "No live sandbox")
     result = subprocess.run(["alo-app","org.aloworld.Galculator","read"],capture_output=True, text=True, timeout=30)
     record("accessible-check-" + (result.stdout+result.stderr)[:320])
     time.sleep(6)
+    diagnostics()
+    check(calc.poll() is None, "Calculator exited during initial read")
     with socket.socket(socket.AF_UNIX) as agent:
         agent.settimeout(180)
         agent.connect("/run/alo-asking/socket")
