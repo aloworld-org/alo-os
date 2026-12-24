@@ -299,6 +299,15 @@ fn driving_from(
             door,
         );
     }
+    let expenses = match crate::expenses::Expenses::requested(request, window, verbs) {
+        Ok(task) => task,
+        Err(why) => {
+            return WhatHappened::ItWasRefused {
+                said: why.into(),
+                after: steps,
+            };
+        }
+    };
     let toggle = window.and_then(|w| crate::toggle::Toggle::requested(w, request, verbs));
     let draft = window.and_then(|w| crate::draft::Draft::requested(w, request, verbs));
     let calculation = match crate::calculator::Calculation::contextual(earlier, request) {
@@ -360,7 +369,23 @@ fn driving_from(
             }
         }
         let said =
-            if let Some(toggle) = &toggle {
+            if let Some(task) = &expenses {
+                match task.next(&steps) {
+                    Ok(Some(call)) => call.written().unwrap_or_default(),
+                    Ok(None) => {
+                        return WhatHappened::ItWasAnsweredInWords {
+                            said: "Expense summary saved and verified on disk.".into(),
+                            after: steps,
+                        };
+                    }
+                    Err(why) => {
+                        return WhatHappened::ItWasRefused {
+                            said: why.into(),
+                            after: steps,
+                        };
+                    }
+                }
+            } else if let Some(toggle) = &toggle {
                 match toggle.next(&steps) {
                     Ok(Some(call)) => call.written().unwrap_or_default(),
                     Ok(None) => {
@@ -498,7 +523,7 @@ fn driving_from(
         if let Some(target) = window
             && let Err(reason) = crate::window_controls::check(target, &next, &steps)
         {
-            if calculation.is_some() || toggle.is_some() {
+            if expenses.is_some() || calculation.is_some() || toggle.is_some() {
                 return WhatHappened::TheMachineCouldNotBeAsked {
                     why: reason.into(),
                     after: steps,
