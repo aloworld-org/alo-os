@@ -350,8 +350,9 @@ fn the_shell_supplies_the_home_for_the_first_editor_step() {
         } else {
             waiting_as(9, "Open the file in VSCodium")
         };
+        let open = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"path","is":"/var/home/anna/FILE"}]}}}"#.replace("FILE",name);
         let mut door = ADoorThatAnswers {
-            answers: vec![reply, the_model_said(AN_ANSWER)],
+            answers: vec![the_model_said(&open), reply, the_model_said(AN_ANSWER)],
             asked: vec![],
         };
         let result = driving_until_stopped(
@@ -367,19 +368,76 @@ fn the_shell_supplies_the_home_for_the_first_editor_step() {
             Instructions::SHOWN_TO_A_TURN,
             &|| false,
         );
-        assert_eq!(door.asked.first().unwrap(), &the_proposal(&r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"path","is":"/var/home/anna/FILE"}]}}}"#.replace("FILE",name)));
+        let prompt = door.asked.first().and_then(FromAnAgent::question).unwrap();
+        assert!(prompt.ends_with(&the_proposal(&open).written().unwrap()));
+        assert_eq!(door.asked.get(1), Some(&the_proposal(&open)));
         if full {
             assert!(matches!(
                 door.asked.as_slice(),
-                [_, FromAnAgent::Ask { .. }]
+                [FromAnAgent::Ask { .. }, _, FromAnAgent::Ask { .. }]
             ));
+            assert!(
+                !door
+                    .asked
+                    .last()
+                    .and_then(FromAnAgent::question)
+                    .unwrap()
+                    .contains("resolve to this opening proposal")
+            );
             assert_eq!(result.after().len(), 1);
         } else {
             assert!(matches!(
                 result,
                 WhatHappened::AChangeIsWaiting { number: 9, .. }
             ));
-            assert_eq!(door.asked.len(), 1);
+            assert_eq!(door.asked.len(), 2);
         }
+    }
+}
+
+/// A file mentioned in a window or follow-up can have a different context.
+#[test]
+fn the_workspace_home_hint_is_only_for_a_fresh_unscoped_request() {
+    use alo_instructing::{
+        AnEarlierTurn, TheApplicationsInstalled, ThePersonsFolders, TheWindowOffered,
+    };
+    let reach = WhatItMayReach::nothing()
+        .in_this_home(ThePersonsFolders::of(
+            std::path::Path::new("/var/home/anna"),
+            [],
+        ))
+        .with_these_applications(Some(TheApplicationsInstalled::of([(
+            "com.vscodium.codium",
+            None,
+        )])));
+    let window = TheWindowOffered::of("Notes", "org.example.Notes").unwrap();
+    let earlier = TheConversationSoFar::of(vec![AnEarlierTurn::ThePersonSaid("before".into())]);
+    for (prior, target) in [
+        (earlier, None),
+        (TheConversationSoFar::nothing(), Some(&window)),
+    ] {
+        let mut door = ADoorThatAnswers {
+            answers: vec![the_model_said(AN_ANSWER)],
+            asked: vec![],
+        };
+        let _ = driving_until_stopped(
+            &prior,
+            target,
+            "Open the file draft.txt in my home folder in VSCodium.",
+            &the_verbs(),
+            &reach,
+            &mut door,
+            HowFar::THE_ORDINARY,
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+        );
+        assert!(
+            !door
+                .asked
+                .first()
+                .and_then(FromAnAgent::question)
+                .unwrap()
+                .contains("resolve to this opening proposal")
+        );
     }
 }

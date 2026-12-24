@@ -329,14 +329,7 @@ fn driving_from(
             }
         }
         let said =
-            if steps.is_empty()
-                && earlier.is_empty()
-                && window.is_none()
-                && verbs.of("open_file_in_application").is_some()
-                && let Some(open) = crate::explicit_file::home_document(request, may_reach)
-            {
-                open.written().unwrap_or_default()
-            } else if let Some(toggle) = &toggle {
+            if let Some(toggle) = &toggle {
                 match toggle.next(&steps) {
                     Ok(Some(call)) => call.written().unwrap_or_default(),
                     Ok(None) => {
@@ -380,13 +373,16 @@ fn driving_from(
                     }
                 }
             } else {
-                let shown = shown_in_progress(
+                let mut shown = shown_in_progress(
                     instructions,
                     verbs,
                     ATurnInProgress::of(request, &steps, may_reach)
                         .after(earlier)
                         .about(window),
                 );
+                if steps.is_empty() && earlier.is_empty() && window.is_none() {
+                    crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
+                }
                 let asked = FromAnAgent::Ask {
                     question: shown,
                     answered: Answered::AsTheNextRequest,

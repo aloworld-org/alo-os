@@ -49,13 +49,26 @@ pub(crate) fn proposal(path: &str, text: &str) -> Option<FromAnAgent> {
     })
 }
 
-/// Bind a home-relative editor request to the shell's account, never a
-/// model-supplied username. Only propose the opening. The remaining work
-/// still needs the ordinary turn, the daemon's grants and its approvals.
-pub(crate) fn home_document(
+/// Keep search, the actual proposal and the grant checks on the ordinary
+/// path. A concrete example avoids asking the model to guess a username.
+pub(crate) fn hint(
+    shown: &mut String,
     request: &str,
     reach: &alo_instructing::WhatItMayReach,
-) -> Option<FromAnAgent> {
+    verbs: &alo_capability::Verbs,
+) {
+    if verbs.of("open_file_in_application").is_some()
+        && let Some(open) = home_document(request, reach)
+        && let Ok(line) = open.written()
+    {
+        shown.push_str("\nThe requested home document and editor resolve to this opening proposal. Use this exact path. Wait for the result before typing or saving.\n");
+        shown.push_str(&line);
+    }
+}
+
+/// Supply the model with the explicit home-relative target. Never alter
+/// a proposal after the model returns it or treat this hint as a grant.
+fn home_document(request: &str, reach: &alo_instructing::WhatItMayReach) -> Option<FromAnAgent> {
     const EDITOR: &str = "com.vscodium.codium";
     let (name, rest) = request
         .trim()
