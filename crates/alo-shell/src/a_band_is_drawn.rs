@@ -314,10 +314,7 @@ impl Server {
         let picture = EdgePicture::of(
             &edge,
             OverTheEdge {
-                ask: matches!(band, ABand::App(_))
-                    && !laid_over
-                    && self.alo_in_a_window.may_be_asked()
-                    && status.is_none(),
+                ask: !laid_over && status.is_none(),
                 menu: panel.as_ref().map(|(menu, pointing)| (menu, *pointing)),
                 field,
                 showing,

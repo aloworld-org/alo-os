@@ -183,3 +183,32 @@ fn alt_f4_does_what_close_does_on_every_kind_of_alo_window() {
         );
     }
 }
+
+/// A built-in surface cannot be offered as a third-party application.
+#[test]
+fn the_builtin_mascot_focuses_the_composer_without_sending_a_request() {
+    for (enabled, kind) in [false, true]
+        .into_iter()
+        .flat_map(|enabled| every_kind().into_iter().map(move |kind| (enabled, kind)))
+    {
+        let mut it = opened(kind, &format!("builtin-ask-{kind:?}"));
+        it.server.alo_may_be_asked(enabled);
+        the_pointer_at(&mut it.server, on_the_band(it.window));
+        let edge = crate::window_edge::edge_of(
+            crate::an_edge_in_its_displays_units::a_window_in_the_edges_units(it.window, 100),
+            it.band.decorations(),
+            true,
+            crate::every_kind_of_band_testing::A_DISPLAY.into(),
+        );
+        let target = crate::alos_band_in_a_window::mascot(&edge).expect("space for mascot");
+        let at = (target.loc.x + 22, target.loc.y + 22);
+        the_pointer_at(&mut it.server, at.into());
+        it.server.the_composer.it_gave_the_keyboard_up();
+        let _ = it
+            .server
+            .pointer_button(0x110, ButtonState::Pressed, 2)
+            .expect("pressed");
+        assert!(it.server.composer().has_the_keyboard(), "{kind:?}");
+        assert!(it.server.take_what_was_asked_about_a_window().is_empty());
+    }
+}

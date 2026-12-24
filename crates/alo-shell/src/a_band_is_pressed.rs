@@ -285,6 +285,17 @@ impl Server {
         kind: AKindOfWindow,
         at: Point<i32, Logical>,
     ) -> Option<(AlosBand, UnderThePointer)> {
+        self.own_header_hit(kind, at)
+            .map(|(which, under, _)| (which, under))
+    }
+
+    /// Use the same scaled rectangle as the painter. The mark on a shell
+    /// window focuses the general composer without offering any surface.
+    fn own_header_hit(
+        &self,
+        kind: AKindOfWindow,
+        at: Point<i32, Logical>,
+    ) -> Option<(AlosBand, UnderThePointer, bool)> {
         let scale = self.the_scale_an_edge_is_measured_at();
         let room = self.the_room_an_edge_is_clamped_in();
         let at = a_point_in_the_edges_units(at, scale);
@@ -298,7 +309,10 @@ impl Server {
                     a_window_in_the_edges_units(window, scale),
                     room,
                 );
-                what_is_under(&edge, at).map(|under| (which, under))
+                let under = what_is_under(&edge, at)?;
+                let ask = crate::alos_band_in_a_window::mascot(&edge)
+                    .is_some_and(|target| target.contains(at));
+                Some((which, under, ask))
             })
     }
 
@@ -318,9 +332,9 @@ impl Server {
         kind: AKindOfWindow,
         at: Point<i32, Logical>,
     ) -> bool {
-        match self.alos_band_under(kind, at) {
+        match self.own_header_hit(kind, at) {
             None => false,
-            Some((which, UnderThePointer::Control(control))) => {
+            Some((which, UnderThePointer::Control(control), _)) => {
                 let _ = self.a_bands_control_is_pressed(
                     &ABand::Alos(which),
                     control,
@@ -328,7 +342,15 @@ impl Server {
                 );
                 true
             }
-            Some((which, UnderThePointer::Drag | UnderThePointer::TheEdgeAndNothingOnIt)) => {
+            Some((_, _, true)) => {
+                self.the_composer.it_took_the_keyboard();
+                true
+            }
+            Some((
+                which,
+                UnderThePointer::Drag | UnderThePointer::TheEdgeAndNothingOnIt,
+                false,
+            )) => {
                 self.the_rest_of_alos_band_is_pressed(which);
                 true
             }
