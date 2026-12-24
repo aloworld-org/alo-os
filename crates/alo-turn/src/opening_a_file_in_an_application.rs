@@ -39,7 +39,7 @@
 //!
 //! **What the answer carries does leave, with an online model.** Since
 //! 2026-11-15 the answer says where typing into the file goes: the name and
-//! the window's title, read once from alo's own copy when it is in front
+//! the window's title, read from alo's own copy when it is in front
 //! (`where_it_types`). That answer is part of the next question the model is
 //! asked, so with an online provider it leaves the machine inside that
 //! question, under the indicator like the rest of it; with a local model it
@@ -306,7 +306,7 @@ fn in_front_or_not_yet_there(
 }
 
 /// **Where text typed into `file`, just opened in `application`, goes**
-/// (the owner, 2026-11-15, relayed: option A). The window is read once,
+/// (the owner, 2026-11-15, relayed: option A). The window is read
 /// through the same tree a read opens and for this question only, and the
 /// name offered is the file's, only where typing with it would reach exactly
 /// one place (`alo_adapters::places_for_text::where_a_file_is_typed_into`).
@@ -318,12 +318,40 @@ fn where_it_types(
     file: &std::path::Path,
 ) -> Option<(String, String)> {
     let file_name = file.file_name()?.to_str()?.to_owned();
-    let tree = machine.the_windows_on_the_screen()?.opening().ok()?;
-    alo_adapters::places_for_text::where_a_file_is_typed_into(
-        tree.as_ref(),
+    let windows = machine.the_windows_on_the_screen()?;
+    await_document(
         application,
-        &file_name,
+        || {
+            let tree = windows.opening().ok()?;
+            Some(alo_adapters::places_for_text::where_a_file_is_typed_into(
+                tree.as_ref(),
+                application,
+                &file_name,
+            ))
+        },
+        std::thread::sleep,
     )
+}
+
+/// A running VSCodium can focus its previous tab before loading the file.
+/// Only refresh the read-only lookup in alo's copy. An unavailable tree
+/// ends the wait immediately. No open, approval or typing is repeated.
+fn await_document(
+    application: &str,
+    mut inspect: impl FnMut() -> Option<Option<(String, String)>>,
+    mut pause: impl FnMut(Duration),
+) -> Option<(String, String)> {
+    let mut target = inspect()?;
+    if application == "com.vscodium.codium" {
+        for attempt in 1..=5 {
+            if target.is_some() {
+                break;
+            }
+            pause(the_wait_after(attempt));
+            target = inspect()?;
+        }
+    }
+    target
 }
 
 /// One of this verb's words, about this application and this file.
@@ -337,6 +365,40 @@ fn said_about(strings: &Strings, why: Word, application: &str, file: &str) -> Sa
 #[cfg(test)]
 mod evidence_tests {
     use super::*;
+    #[test]
+    fn wait_for_a_new_tab_only_while_the_private_tree_is_available() {
+        let editor = "com.vscodium.codium";
+        let ready = Some(("asked.txt".to_owned(), "asked.txt - VSCodium".to_owned()));
+        let mut polls = [Some(None), Some(None), Some(ready.clone())].into_iter();
+        let mut waits = Vec::new();
+        assert_eq!(
+            await_document(editor, || polls.next().flatten(), |d| waits.push(d)),
+            ready
+        );
+        assert_eq!(waits, [the_wait_after(1), the_wait_after(2)]);
+
+        for (app, reading, expected) in [
+            (editor, Some(None), 5),
+            (editor, None, 0),
+            ("other.editor", Some(None), 0),
+            (editor, Some(ready), 0),
+        ] {
+            let mut pauses = 0;
+            let mut reads = 0;
+            let got = await_document(
+                app,
+                || {
+                    reads += 1;
+                    reading.clone()
+                },
+                |_| pauses += 1,
+            );
+            assert_eq!(got, reading.flatten());
+            assert_eq!(pauses, expected);
+            assert_eq!(reads, expected + 1);
+        }
+    }
+
     #[test]
     fn opening_in_a_window_does_not_itself_prove_a_document() {
         for confirmed in [false, true] {
