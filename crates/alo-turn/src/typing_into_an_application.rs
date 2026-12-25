@@ -20,7 +20,7 @@
 //!    that window alone — and for keys, only if the field has the keyboard.
 //!    **A field that says it took text through the tree and reads back
 //!    unchanged is typed by keys instead**, as Firefox needs.
-//! 5. **Read back**, for up to [`READ_BACK_FOR`]: the approved text must be in
+//! 5. **Read back**, for a bounded time: the approved text must be in
 //!    the field exactly. Then `Ctrl+S`; otherwise nothing is saved and the
 //!    person is told why.
 //!
@@ -228,7 +228,7 @@ pub(crate) fn typing_into_an_application(
         // (`docs/quirks/chromium-offers-no-editable-text-and-firefox-ignores-it.md`)
         // — is typed by keys instead, and only when it reads back exactly as
         // it was, so a text that arrived late is never typed twice.
-        if read_back(&typing, tree.as_ref(), &field, strings).is_err()
+        if read_back(&typing, tree.as_ref(), &field, strings, READ_BACK_FOR).is_err()
             && before.is_some()
             && tree.text(&field.at).ok() == before
         {
@@ -258,7 +258,8 @@ pub(crate) fn typing_into_an_application(
     }
 
     // Step 5: read back, then save — or say why not.
-    let read_back = read_back(&typing, tree.as_ref(), &field, strings);
+    let budget = read_back_budget(typing.application(), by_keys, typing.saves());
+    let read_back = read_back(&typing, tree.as_ref(), &field, strings, budget);
     let read_back_exactly = read_back.is_ok();
     let (saved, told) = match read_back {
         Err(refused) => (false, Some(refused.said(strings))),
@@ -302,15 +303,27 @@ fn asking(door: &mut dyn crate::TheDoorTheCompositorServes, asked: ToType, text:
     door.typing(&asked, text).unwrap_or(Typed::NoKeyboard)
 }
 
-/// Read the field back until the text is there, for at most
-/// [`READ_BACK_FOR`].
+/// In Walk 51672899377 the compositor sent the approved keys but the
+/// editor had not confirmed them after two seconds. Give that same field
+/// more time to report the edit. Never extend the decision to retry an
+/// ignored accessibility insertion through the keyboard.
+pub(super) fn read_back_budget(application: &str, by_keys: bool, saves: bool) -> Duration {
+    if by_keys && saves && application == "com.vscodium.codium" {
+        Duration::from_secs(5)
+    } else {
+        READ_BACK_FOR
+    }
+}
+
+/// Poll only the original field. No keys or save requests are sent here.
 fn read_back(
     typing: &Typing,
     tree: &dyn alo_adapters::AccessibilityTree,
     field: &TheField,
     strings: &Strings,
+    budget: Duration,
 ) -> Result<(), Refused> {
-    let until = Instant::now() + READ_BACK_FOR;
+    let until = Instant::now() + budget;
     loop {
         match typing.read_back(tree, field, strings) {
             Ok(()) => return Ok(()),

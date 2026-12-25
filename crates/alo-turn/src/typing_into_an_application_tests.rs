@@ -68,6 +68,7 @@ struct TheField {
     /// What the field holds — shared with the door.
     text: Rc<RefCell<String>>,
     opened: Rc<Cell<usize>>,
+    visible_after: Option<std::time::Instant>,
 }
 
 impl TheField {
@@ -81,6 +82,7 @@ impl TheField {
             rewrites_what_is_put_in: false,
             text: Rc::new(RefCell::new(String::new())),
             opened: Rc::new(Cell::new(0)),
+            visible_after: None,
         }
     }
 
@@ -135,6 +137,13 @@ impl AccessibilityTree for ATree {
     }
 
     fn text(&self, _: &NodeAt) -> Result<String, TreeFault> {
+        if self
+            .0
+            .visible_after
+            .is_some_and(|time| std::time::Instant::now() < time)
+        {
+            return Ok(String::new());
+        }
         Ok(self.0.text.borrow().clone())
     }
 
@@ -1046,4 +1055,36 @@ fn typing_into_an_application_nobody_granted_never_reads_its_window() {
     assert_eq!(ran.opened, 0, "a window nobody granted was read");
     assert_eq!(ran.waiting, 0);
     assert!(ran.asked.is_empty());
+}
+
+#[test]
+fn only_saving_by_keys_in_vscodium_gets_more_read_back_time() {
+    use crate::typing_into_an_application::{READ_BACK_FOR, read_back_budget};
+    assert_eq!(
+        read_back_budget(EDITOR, true, true),
+        std::time::Duration::from_secs(5)
+    );
+    assert_eq!(read_back_budget(EDITOR, false, true), READ_BACK_FOR);
+    assert_eq!(read_back_budget(EDITOR, true, false), READ_BACK_FOR);
+    assert_eq!(
+        read_back_budget("org.other.Editor", true, true),
+        READ_BACK_FOR
+    );
+}
+
+#[test]
+fn a_late_editor_update_is_read_without_replaying_the_keys() {
+    let mut field = TheField::an_editor();
+    field.visible_after = Some(std::time::Instant::now() + std::time::Duration::from_millis(2400));
+    let ran = typing_once(field, Typed::MayType, as_it_is, true);
+    let did = ran.answered.unwrap().expect("approved");
+    let typed = did.typed().expect("a text was typed");
+    assert!(typed.read_back() && typed.saved());
+    assert_eq!(
+        ran.asked,
+        [
+            format!("type-into {EDITOR} {}", THE_TEXT.len()),
+            format!("save-in {EDITOR}")
+        ]
+    );
 }
