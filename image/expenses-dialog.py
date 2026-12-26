@@ -35,8 +35,18 @@ label = Gtk.Label(label=message, xalign=0)
 label.set_line_wrap(True)
 label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
 label.set_max_width_chars(58)
+if mode == "activity":
+    label.set_width_chars(58)
+    dialog.set_title("Activity")
 label.set_margin_bottom(16)
-area.pack_start(label, True, True, 8)
+if mode == "activity":
+    scroll = Gtk.ScrolledWindow()
+    scroll.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+    scroll.set_size_request(530, 320)
+    scroll.add(label)
+    area.pack_start(scroll, True, True, 8)
+else:
+    area.pack_start(label, True, True, 8)
 dialog.show_all()
 if mode == "progress":
     print("ready", flush=True)
