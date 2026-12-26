@@ -31,9 +31,13 @@ fn require(ok: bool) -> io::Result<()> {
         Err(io::Error::other(HALT))
     }
 }
+/// Bound work before parsing any numbers, even malformed ones.
+fn within_limits(input: &str) -> bool {
+    input.len() <= 4096 && input.lines().count() <= 100
+}
 /// Independent integer calculation of the exact key sequence and save payload.
 fn plan(input: &str) -> Option<(String, String)> {
-    if input.len() > 4096 || input.lines().count() > 100 {
+    if !within_limits(input) {
         return None;
     }
     let net = input.lines().try_fold(0u32, |sum, line| {
@@ -378,6 +382,15 @@ fn main() -> io::Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn bound_bytes_independently_of_lines() {
+        assert!(within_limits(&"0".repeat(4096)));
+        assert!(!within_limits(&"0".repeat(4097)));
+        assert!(within_limits(&"20\n".repeat(100)));
+        assert!(!within_limits(&"20\n".repeat(101)));
+        assert!(plan(&"20\n".repeat(100)).is_some());
+        assert!(plan(&"20\n".repeat(101)).is_none());
+    }
     #[test]
     fn exact_cents_and_bounded_keys() {
         assert_eq!(
