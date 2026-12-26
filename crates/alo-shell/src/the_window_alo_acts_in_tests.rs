@@ -435,3 +435,48 @@ fn the_turn_ending_gives_the_copy_back_to_the_corner_at_once() {
         .alo_says(Turn::from_alo("Done."));
     assert!(server.the_applications_wearing_alos_border().is_empty());
 }
+
+#[test]
+fn only_the_working_tasks_own_editor_draws_behind_it() {
+    let (_display, _peer, editor, other) = two_windows();
+    let (_runtime, mut server) = a_session("alo-editor-behind-card");
+    let which = a_task_asked(&mut server, ASKED);
+    server.this_task_took_the_keyboard(which);
+    assert!(!server.the_task_covers_its_editor(&editor));
+    assert_eq!(server.alo_acts_in(&editor, CODIUM), Some(which));
+    assert!(!server.the_task_covers_its_editor(&editor));
+    {
+        let task = server.tasks_mut().the_mut(which).expect("open");
+        task.is_asking("Type in the editor");
+        task.alo_says(Turn::alo_proposing("Type in the editor"));
+    }
+    assert!(!server.the_task_covers_its_editor(&editor));
+    let task = server.tasks_mut().the_mut(which).expect("open");
+    task.allow_once();
+    task.answering_change(true);
+    assert!(server.the_task_covers_its_editor(&editor));
+    assert!(!server.the_task_covers_its_editor(&other));
+    assert_eq!(server.alo_acts_in(&other, "org.other.Editor"), Some(which));
+    assert!(!server.the_task_covers_its_editor(&other));
+    server.the_task_gave_the_keyboard_up();
+    assert!(!server.the_task_covers_its_editor(&editor));
+    server.this_task_took_the_keyboard(which);
+    assert!(server.the_person_stops_a_task(which));
+    assert!(!server.the_task_covers_its_editor(&editor));
+}
+
+#[test]
+fn another_task_cannot_keep_the_first_tasks_editor_drawing() {
+    let (_display, _peer, editor, _) = two_windows();
+    let (_runtime, mut server) = a_session("alo-other-task-editor");
+    let first = a_task_asked(&mut server, ASKED);
+    assert_eq!(server.alo_acts_in(&editor, CODIUM), Some(first));
+    let second = a_task_asked(&mut server, "Another task");
+    server
+        .tasks_mut()
+        .the_mut(second)
+        .expect("open")
+        .answering_change(true);
+    server.this_task_took_the_keyboard(second);
+    assert!(!server.the_task_covers_its_editor(&editor));
+}

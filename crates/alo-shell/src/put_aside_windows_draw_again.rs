@@ -29,11 +29,16 @@
 //!
 //! # Who is asked
 //!
-//! Only windows **in the panel and not private**: a private window has no
+//! For miniatures, only windows **in the panel and not private**: a private window has no
 //! miniature (`crate::a_window_in_miniature`), so asking it to draw would
 //! spend its owner's processor on a picture nobody is shown. A window hidden
 //! by its own request rather than put aside is not in the panel and is not
 //! asked either.
+//!
+//! A second use of this clock keeps an active editor drawing behind its
+//! approval task. No picture is taken or added to the panel. A surface out
+//! of view receives no ordinary presentation callbacks, so Chromium can
+//! stall before publishing the edited text for accessibility readback.
 
 use std::time::{Duration, Instant};
 
@@ -86,12 +91,16 @@ impl crate::Server {
         if !it_is_time(self.put_aside_last_asked_to_draw, now) {
             return 0;
         }
-        let Some(panel) = panel else {
+        let editor = self
+            .surfaces
+            .keyboard_root()
+            .filter(|root| self.the_task_covers_its_editor(root));
+        if panel.is_none() && editor.is_none() {
             return 0;
-        };
+        }
         let asked: Vec<WlSurface> = panel
-            .previews()
-            .iter()
+            .into_iter()
+            .flat_map(|panel| panel.previews().iter())
             .filter(|preview| crate::a_window_in_miniature::it_may_be_drawn_small(preview))
             // A window shown by its mark has no miniature to keep live.
             .filter(|preview| {
@@ -108,6 +117,9 @@ impl crate::Server {
         let since = now.saturating_duration_since(*FIRST.get_or_init(|| now));
         let time =
             u32::try_from(since.as_millis() % (u128::from(u32::MAX) + 1)).unwrap_or_default();
+        if let Some(root) = editor {
+            asked_to_draw(&root, time);
+        }
         for root in &asked {
             asked_to_draw(root, time);
         }

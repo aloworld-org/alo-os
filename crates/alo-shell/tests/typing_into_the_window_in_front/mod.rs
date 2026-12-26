@@ -420,3 +420,54 @@ fn with_no_keyboard_no_window_wears_alo() {
     assert_eq!(typed(&f, text(EDITOR, 3), "abc", true), Typed::NoKeyboard);
     assert_eq!(how_each_wears_alo(&f), vec![None]);
 }
+
+/// A real Wayland client with a simulated approval. No frame is presented.
+/// Only the editor receives a draw callback, with no replay or focus transfer.
+#[test]
+fn the_approved_editor_can_draw_behind_the_task_without_more_keys() {
+    const CODIUM: &str = "com.vscodium.codium";
+    let f = Fixture::keyboard();
+    let mut app = mapped(&f, CODIUM);
+    let mut other = mapped(&f, EDITOR);
+    f.focus(Some(0)).expect("the editor takes the keyboard");
+    app.sync();
+    let which = f.backend(|s| {
+        let which = s.tasks_mut().and_now_this_one(alo_tasks::ATask::asked_for(
+            "Type in asked.txt",
+            alo_models::InferenceSource::ThisMachine,
+        ));
+        s.this_task_took_the_keyboard(which);
+        s.tasks_mut()
+            .the_mut(which)
+            .expect("task")
+            .answering_change(true);
+        which
+    });
+    assert_eq!(typed(&f, text(CODIUM, 2), "hi", true), Typed::Typed);
+    app.sync();
+    let keys = app.events.keyboard.keys.len();
+    let leaves = app.events.keyboard.leaves;
+    for client in [&mut app, &mut other] {
+        client.surface.frame(&client.queue.handle(), ());
+        client.surface.commit();
+        client.sync();
+    }
+    let now = std::time::Instant::now();
+    f.backend(move |s| s.the_put_aside_windows_draw_again(None, now));
+    app.sync();
+    other.sync();
+    assert_eq!(app.events.frames.len(), 1);
+    assert!(other.events.frames.is_empty());
+    app.surface.frame(&app.queue.handle(), ());
+    app.surface.commit();
+    app.sync();
+    f.backend(move |s| {
+        s.the_put_aside_windows_draw_again(None, now);
+        s.tasks_mut().the_mut(which).expect("task").stop();
+        s.the_put_aside_windows_draw_again(None, now + std::time::Duration::from_secs(1))
+    });
+    app.sync();
+    assert_eq!(app.events.frames.len(), 1);
+    assert_eq!(app.events.keyboard.keys.len(), keys);
+    assert_eq!(app.events.keyboard.leaves, leaves);
+}
