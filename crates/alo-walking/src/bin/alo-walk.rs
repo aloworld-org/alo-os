@@ -49,11 +49,23 @@ fn main() -> ExitCode {
         }
     }
     let secret = |name: &str| std::env::var(name).ok().filter(|it| !it.is_empty());
-    let the_walk = if asked.first_task {
-        if secret(alo_walking::THE_PROVIDER_KEY).is_none_or(|key| key.trim().is_empty()) {
-            eprintln!("alo-walk: --first-task requires ALO_WALK_PROVIDER_KEY");
+    let every_app = alo_walking::in_every_shipped_application::EVERY_APPLICATION;
+    let requires_provider = match (asked.first_task, secret(every_app).is_some()) {
+        (true, true) => {
+            eprintln!("alo-walk: {every_app} requires the desktop walk");
             return ExitCode::from(2);
         }
+        (true, false) => Some("--first-task"),
+        (false, true) => Some(every_app),
+        (false, false) => None,
+    };
+    if let Some(request) = requires_provider
+        && secret(alo_walking::THE_PROVIDER_KEY).is_none_or(|key| key.trim().is_empty())
+    {
+        eprintln!("alo-walk: {request} requires ALO_WALK_PROVIDER_KEY");
+        return ExitCode::from(2);
+    }
+    let the_walk = if asked.first_task {
         alo_walking::first_task::journey()
     } else {
         the_first_walk()

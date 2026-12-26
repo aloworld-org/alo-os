@@ -230,3 +230,13 @@ fn the_release_walk_requires_the_installed_disk_and_the_provider() {
         assert!(steps.iter().any(|line| line == required), "{required}");
     }
 }
+
+#[test]
+fn every_application_rejects_incompatible_dispatch_choices() {
+    let steps = said();
+    assert!(steps.windows(4).any(|lines| matches!(lines,
+        [condition, run, _, exit]
+            if condition == "if: inputs.every_application && (inputs.journey != 'desktop' || !inputs.with_the_provider)"
+                && run == "run: |" && exit == "exit 1"
+    )));
+}

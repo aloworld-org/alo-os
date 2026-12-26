@@ -61,7 +61,7 @@ on:
           - installed-release
         default: desktop
       every_application:
-        description: "Then ask alo to do one thing in every application a fresh machine ships (needs the provider)"
+        description: "Then ask alo to do one thing in every application a fresh machine ships (requires desktop and with_the_provider)"
         type: boolean
         default: false
       image_from_this_branch:
@@ -93,6 +93,12 @@ jobs:
         with:
           ref: ${{ github.event_name == 'push' && github.sha || inputs.image_from_this_branch && github.sha || 'main' }}
           path: image-source
+
+      - name: Check the journey and provider choice for every application
+        if: inputs.every_application && (inputs.journey != 'desktop' || !inputs.with_the_provider)
+        run: |
+          echo "Select desktop and with_the_provider to run every_application."
+          exit 1
 
       - name: Require an explicit provider choice for the first task
         if: inputs.journey == 'first-task' || inputs.journey == 'installed-release'

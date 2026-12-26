@@ -133,6 +133,12 @@ not drawn.
 
 ## alo in every application a fresh machine ships, when asked for
 
+Select the `desktop` journey and both `with_the_provider` and
+`every_application`. The workflow rejects incompatible choices before
+building the image. If the provider key is missing or blank, the walker
+stops before booting the desktop VM. Leaving `every_application` off
+keeps this full-access section optional.
+
 The owner, 2026-11-16: *"alo should be able to act on any applications that is
 installed"*. After VSCodium, and only when the person starting the walk ticks
 *Then ask alo to do one thing in every application a fresh machine ships*
@@ -147,9 +153,10 @@ thing in each shipped application
 | 3 | *Open Dolphin and tell me what its window shows.* | `open_application in org.kde.dolphin, done`; `accessible.read_window in org.kde.dolphin, done` |
 | 4 | *Open the file picture.png … in Loupe, then tell me what its window shows.* | the file opened in the person's window; `accessible.read_window in org.gnome.Loupe, done` |
 | 5 | *Open the file box.tar.gz … in Ark, then tell me what is inside it.* | the file opened in the person's window; `accessible.read_window in org.kde.ark, done` |
-| 6 | *Open Papers and tell me what its window shows.* | opened, and its window read |
-| 7 | *Open Firefox and tell me what its window shows.* | opened, and its window read |
-| 8 | *Close Dolphin.* | `close_application in org.kde.dolphin, done` |
+| 6 | Open picture.png from Dolphin | the image opens in Loupe as it would on a double-click |
+| 7 | *Open Papers and tell me what its window shows.* | opened, and its window read |
+| 8 | *Open Firefox and tell me what its window shows.* | opened, and its window read |
+| 9 | *Close Dolphin.* | `close_application in org.kde.dolphin, done` |
 
 **Ptyxis is not asked**: it is a terminal, which alo reaches only where the
 person has allowed their agent one (ADR 0111). VSCodium is the section above.
