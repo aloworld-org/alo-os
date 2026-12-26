@@ -404,24 +404,38 @@ mod tests {
     }
     #[test]
     fn scope_is_exact_and_local() -> io::Result<()> {
-        let mut card = json!({"number":1,"sentence":{"text":"same","came_from":"the-source"},"lapses_in":5,"touches":[{"application":CALC}],"operation":["accessible.activate_control","1"]});
+        let mut card = json!({"texts":[],"number":1,"sentence":{"text":"same","came_from":"the-source"},"lapses_in":5,"touches":[{"application":CALC}],"operation":["accessible.activate_control","1"]});
         let c: Standing = serde_json::from_value(card.clone())?;
         assert!(Step::Key("1").permits(&c));
         assert!(!Step::Key("2").permits(&c));
         assert!(!Step::Key("1").permits(&c.from_a_machine("other")));
-        card["operation"] = json!(["open_file_in_application", ""]);
-        card["touches"] = json!([{"application":EDIT},{"path":"/summary.txt"}]);
+        *card
+            .get_mut("operation")
+            .ok_or_else(|| io::Error::other(HALT))? = json!(["open_file_in_application", ""]);
+        *card
+            .get_mut("touches")
+            .ok_or_else(|| io::Error::other(HALT))? =
+            json!([{"application":EDIT},{"path":"/summary.txt"}]);
         let open = serde_json::from_value(card.clone())?;
         assert!(Step::Open("/summary.txt").permits(&open));
         assert!(!Step::Open("/other.txt").permits(&open));
-        card["operation"] = json!(["accessible.type_text", "summary.txt"]);
-        card["touches"] = json!([{"application":EDIT}]);
-        card["texts"] = json!([{"argument":"text","text":"exact"}]);
+        *card
+            .get_mut("operation")
+            .ok_or_else(|| io::Error::other(HALT))? =
+            json!(["accessible.type_text", "summary.txt"]);
+        *card
+            .get_mut("touches")
+            .ok_or_else(|| io::Error::other(HALT))? = json!([{"application":EDIT}]);
+        *card
+            .get_mut("texts")
+            .ok_or_else(|| io::Error::other(HALT))? = json!([{"argument":"text","text":"exact"}]);
         let save = serde_json::from_value(card.clone())?;
         assert!(Step::Save("summary.txt", "exact").permits(&save));
         assert!(!Step::Save("summary.txt", "changed").permits(&save));
         assert!(!Step::Save("other.txt", "exact").permits(&save));
-        card["operation"] = json!(null);
+        *card
+            .get_mut("operation")
+            .ok_or_else(|| io::Error::other(HALT))? = json!(null);
         assert!(!Step::Save("summary.txt", "exact").permits(&serde_json::from_value(card)?));
         Ok(())
     }
