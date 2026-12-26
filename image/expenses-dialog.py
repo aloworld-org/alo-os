@@ -37,7 +37,14 @@ label.set_line_wrap_mode(Pango.WrapMode.WORD_CHAR)
 label.set_max_width_chars(58)
 label.set_margin_bottom(16)
 area.pack_start(label, True, True, 8)
+# Disposable observer. No button or answer is synthesized here.
+import subprocess
+def report_focus(*_):
+    focused = "yes" if dialog.is_active() else "no"
+    subprocess.run(["systemd-cat", "-t", "task-focus", "echo", "expense-focus-"+focused+"-"+mode])
+dialog.connect("notify::is-active",report_focus)
 dialog.show_all()
+report_focus()
 if mode == "progress":
     print("ready", flush=True)
 response = dialog.run()
