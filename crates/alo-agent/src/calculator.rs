@@ -233,17 +233,28 @@ impl Calculation {
         let [w] = windows.as_slice() else {
             return Err(unknown);
         };
-        let mut values = w
-            .things
-            .iter()
-            .filter(|t| t.is == "field" && !t.cut_short && t.cannot_be_read.is_none())
-            .filter_map(|t| t.shows.as_deref())
-            .map(str::trim)
-            .filter(|s| !s.is_empty());
+        // A partial field may be the real display. Never discard it and
+        // mistake another field with the expected number for confirmation.
+        let mut display = None;
+        for field in w.things.iter().filter(|t| t.is == "field") {
+            if field.cut_short || field.cannot_be_read.is_some() {
+                return Err(unknown);
+            }
+            let Some(value) = field
+                .shows
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            else {
+                continue;
+            };
+            if display.replace(value).is_some() {
+                return Err(unknown);
+            }
+        }
         if application != package
             || w.title != "galculator"
-            || values.next() != Some(self.displays.get(index).ok_or(unknown)?.as_str())
-            || values.next().is_some()
+            || display != Some(self.displays.get(index).ok_or(unknown)?.as_str())
         {
             return Err(unknown);
         }
