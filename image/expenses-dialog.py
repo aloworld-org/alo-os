@@ -21,7 +21,11 @@ if mode == "progress":
         if condition & GLib.IO_HUP:
             dialog.response(Gtk.ResponseType.CLOSE)
             return False
-        label.set_text(stream.readline().strip())
+        status = stream.readline().strip()
+        label.set_text(status)
+        if status.startswith("Waiting for Geany"):
+            from pathlib import Path
+            (Path.home()/"ExpensesDemo/paused").touch()
         return True
 
     GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, update)
@@ -47,9 +51,20 @@ if mode == "activity":
     area.pack_start(scroll, True, True, 8)
 else:
     area.pack_start(label, True, True, 8)
+# Disposable observer. No button or answer is synthesized here.
+import subprocess
+def report_focus(*_):
+    focused = "yes" if dialog.is_active() else "no"
+    subprocess.run(["systemd-cat", "-t", "task-focus", "echo", "expense-focus-"+focused+"-"+mode])
+dialog.connect("notify::is-active",report_focus)
 dialog.show_all()
+report_focus()
 if mode == "progress":
     print("ready", flush=True)
 response = dialog.run()
+if mode == "progress" and response in (Gtk.ResponseType.CANCEL, Gtk.ResponseType.DELETE_EVENT):
+    subprocess.run(["systemd-cat", "-t", "task-focus", "echo", "stopped-by-keyboard"])
+if mode == "result" and message.startswith("Stopped before saving."):
+    subprocess.run(["systemd-cat", "-t", "task-focus", "echo", "confirmed-interruption"])
 dialog.destroy()
 sys.exit(0 if response == Gtk.ResponseType.OK else 2)

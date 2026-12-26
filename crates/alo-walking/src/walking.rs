@@ -129,6 +129,17 @@ impl Walking {
         pace: Pace,
     ) -> Result<(), MachineError> {
         match step {
+            Step::Press(chord) if chord.said()=="f9" => {
+                for _ in 0..7{
+                    machine.wait(Duration::from_millis(900));
+                    if the_log::all_with(&machine.log()?,0,&["expense-focus-".to_owned()]).last().is_some_and(|s|s.contains("expense-focus-yes-")){
+                        self.did(machine.elapsed(),"Expenses dialog has keyboard focus".to_string());
+                        return Ok(());
+                    }
+                    press(machine,&Chord::with("alt","tab"),pace)?;
+                }
+                return Err(MachineError("No focus on expense panel".into()));
+            }
             Step::Press(chord) => {
                 self.picture_before(machine)?;
                 press(machine, chord, pace)?;

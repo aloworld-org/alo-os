@@ -127,7 +127,7 @@ ENV CARGO_HOME=/root/.cargo
 # `-Z build-std=core`, which is nightly-only; `crates/alo-bounding-kernel` pins
 # which nightly, and `crates/alo-bounding/build.rs` starts the nested build
 # inside that directory so the pin is what decides.
-RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail https://sh.rustup.rs \
+RUN curl --retry 4 --retry-all-errors --proto '=https' --tlsv1.2 --silent --show-error --fail https://sh.rustup.rs \
       | sh -s -- -y --profile minimal --default-toolchain ${THE_STABLE} \
  && rustup target add ${THE_TARGET} \
  && rustup toolchain install ${THE_NIGHTLY} --profile minimal --component rust-src
@@ -196,7 +196,7 @@ RUN apt-get update \
  && apt-get install --yes --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 
-RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail --location \
+RUN curl --retry 4 --retry-all-errors --proto '=https' --tlsv1.2 --silent --show-error --fail --location \
       --output /converter.tar.gz \
       https://downloadarchive.documentfoundation.org/libreoffice/old/${THE_CONVERTER_BUILD}/rpm/x86_64/LibreOffice_${THE_CONVERTER_BUILD}_Linux_x86-64_rpm.tar.gz \
  && echo "${THE_CONVERTER_SHA256}  /converter.tar.gz" | sha256sum --check - \
@@ -226,7 +226,7 @@ RUN apt-get update \
  && apt-get install --yes --no-install-recommends ca-certificates curl zstd \
  && rm -rf /var/lib/apt/lists/*
 
-RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail --location \
+RUN curl --retry 4 --retry-all-errors --proto '=https' --tlsv1.2 --silent --show-error --fail --location \
       --output /ollama-linux-amd64.tar.zst \
       https://github.com/ollama/ollama/releases/download/v${THE_RUNTIME}/ollama-linux-amd64.tar.zst \
  && echo "${THE_RUNTIME_SHA256}  /ollama-linux-amd64.tar.zst" | sha256sum --check - \
@@ -293,7 +293,7 @@ ENV HOME=/build
 # `--no-modify-path` because `ENV PATH` above already names the toolchain, so
 # editing a shell profile would be writing a second copy of that decision into a
 # file no step here reads — and it is the write that failed above.
-RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail https://sh.rustup.rs \
+RUN curl --retry 4 --retry-all-errors --proto '=https' --tlsv1.2 --silent --show-error --fail https://sh.rustup.rs \
       | sh -s -- -y --profile minimal --no-modify-path \
           --default-toolchain ${THE_STABLE}
 
@@ -516,7 +516,8 @@ COPY --from=built /alo-os/target/${THE_TARGET}/release/alo-their-folders /usr/li
 # settings say German is given `Dokumente` in a throwaway home. A file being
 # there is not the same as it being read, which this repository has learnt
 # about a converter, a decoder and a language sheet.
-RUN dnf install --assumeyes --setopt=install_weak_deps=False xdg-user-dirs \
+COPY image/expenses-probe.py /usr/libexec/expenses-probe.py
+RUN dnf install --assumeyes --setopt=install_weak_deps=False geany galculator flatpak-spawn util-linux glycin-loaders dejavu-sans-fonts python3 xdg-user-dirs \
  && dnf clean all \
  && systemctl --global mask xdg-user-dirs.service \
  && test -L /etc/systemd/user/xdg-user-dirs.service \
@@ -561,6 +562,7 @@ COPY --from=built /alo-os/target/${THE_TARGET}/release/alo-sessiond /usr/libexec
 COPY --from=shell /alo-os/target/release/alo-compositor /usr/bin/alo-compositor
 COPY --from=shell /alo-os/target/release/alo-expenses /usr/bin/alo-expenses
 COPY image/expenses-dialog.py /usr/libexec/expenses-dialog.py
+COPY --from=shell /alo-os/target/release/expenses-trial /usr/libexec/expenses-trial
 COPY --from=shell /alo-os/target/release/alo-desktop /usr/bin/alo-desktop
 # The screens before sign-in, read aloud (ADR 0155): run as the sign-in login by
 # its own manager, never by a person, so it is in libexec rather than on the PATH.
@@ -649,6 +651,9 @@ RUN dnf install --assumeyes --setopt=install_weak_deps=False flatpak \
  && dnf clean all \
  && flatpak remote-add --if-not-exists --system flathub \
       https://dl.flathub.org/repo/flathub.flatpakrepo
+
+COPY image/expenses-bundles.sh /usr/libexec/expenses-bundles.sh
+RUN bash /usr/libexec/expenses-bundles.sh
 
 # **A file the person chooses reaches the application that asked**, through
 # upstream's documents portal ([ADR 0159](../docs/decisions/0159-a-chosen-file-reaches-an-application-through-the-documents-portal.md)).
