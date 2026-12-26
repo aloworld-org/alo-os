@@ -6,7 +6,6 @@
     reason = "Disposable VM test fixture. Abort the test at any unexpected response."
 )]
 use alo_capability::{GrantId, Grants, HowCodeRuns};
-use alo_changing::AskingWhatIsWanted;
 use alo_changing::{Answering, Changing, Made, Row, TheDaemonsDoor};
 use alo_picking::{Applications, Chosen, Granting, OnThisDisk, Picker};
 use std::{path::Path,time::{Duration,SystemTime}};
@@ -74,12 +73,12 @@ impl Task {
         let source=home.join("ExpensesDemo/expenses.txt");
         let output=home.join(if stop{"ExpensesDemo/Result/stop.txt"}else{"ExpensesDemo/Result/summary.txt"});
         if stop {std::fs::write(&output,b"").unwrap();}
-        let mut client=std::process::Command::new("/usr/bin/alo-expenses").arg(source).arg(&output).spawn().unwrap();
+        let mut client=std::process::Command::new("systemd-cat").args(["-t","expense-trace","/usr/bin/alo-expenses"]).arg(source).arg(&output).spawn().unwrap();
         let mut paused=false;
         for _ in 0..440 {
             if client.try_wait().unwrap().is_some(){break}
-            if !paused && self.door.wanted().is_some_and(|ids|ids==[EDIT]){
-                paused=true;
+            if !paused && home.join("ExpensesDemo/paused").is_file(){
+                paused=true; std::fs::remove_file(home.join("ExpensesDemo/paused")).unwrap();
                 if stop {show("stop-at-pause");} else {
                     show("geany-pause");
                     std::thread::sleep(Duration::from_secs(3));

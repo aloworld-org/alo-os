@@ -21,7 +21,11 @@ if mode == "progress":
         if condition & GLib.IO_HUP:
             dialog.response(Gtk.ResponseType.CLOSE)
             return False
-        label.set_text(stream.readline().strip())
+        status = stream.readline().strip()
+        label.set_text(status)
+        if status.startswith("Waiting for Geany"):
+            from pathlib import Path
+            (Path.home()/"ExpensesDemo/paused").touch()
         return True
 
     GLib.io_add_watch(sys.stdin, GLib.IO_IN | GLib.IO_HUP, update)

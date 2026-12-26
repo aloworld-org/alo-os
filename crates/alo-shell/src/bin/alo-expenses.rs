@@ -24,16 +24,22 @@ const EDIT: &str = "org.aloworld.Geany";
 /// Stop instead of repeating an uncertain operation.
 const HALT: &str = "Stopped. Check Calculator and the document before starting another task.";
 /// Fail closed at each boundary.
+#[track_caller]
 fn require(ok: bool) -> io::Result<()> {
     if ok {
         Ok(())
     } else {
+        eprintln!("TRACE refused at {}",std::panic::Location::caller());
         Err(io::Error::other(HALT))
     }
 }
+/// Bound work before parsing any numbers, even malformed ones.
+fn within_limits(input: &str) -> bool {
+    input.len() <= 4096 && input.lines().count() <= 100
+}
 /// Independent integer calculation of the exact key sequence and save payload.
 fn plan(input: &str) -> Option<(String, String)> {
-    if input.len() > 4096 || input.lines().count() > 100 {
+    if !within_limits(input) {
         return None;
     }
     let net = input.lines().try_fold(0u32, |sum, line| {
@@ -192,12 +198,14 @@ fn pending(
     door: &dyn Answering,
 ) -> io::Result<Standing> {
     let mut reply = String::new();
-    for _ in 0..3 {
+    for _ in 0..8 {
         let line = lines.next().ok_or_else(|| io::Error::other(HALT))??;
+        eprintln!("TRACE line {line:?}");
         if line == THE_REPLY_WAITS {
             let (n, s) =
                 the_change_said_to_be_waiting(&reply).ok_or_else(|| io::Error::other(HALT))?;
             let mut cards = door.waiting().unwrap_or_default();
+            eprintln!("TRACE cards {cards:?}");
             require(cards.len() == 1)?;
             return cards
                 .pop()
@@ -289,6 +297,8 @@ impl Task<'_> {
                 wait_for_editor(progress, &mut sock)?;
                 log.push("Geany access restored. Continuing from Calculator result.".into());
             }
+            // Leave time to Stop between independently verified actions.
+            std::thread::sleep(Duration::from_millis(1000));
             let c = pending(&mut lines, &door)?;
             require(
                 step.permits(&c)
@@ -301,10 +311,14 @@ impl Task<'_> {
             let answer = door
                 .approve(c.number())
                 .ok_or_else(|| io::Error::other(HALT))?;
+            eprintln!("TRACE answer {answer:?}");
             require(answer.was_done() && step.verified(answer.did()))?;
             if let Some(entry) = log.last_mut() {
                 *entry = format!("{} — done", c.sentence().text());
             }
+            // Allow the native document and display to settle before rereading.
+            std::thread::sleep(Duration::from_millis(800));
+            require(progress.try_wait()?.is_none())?;
             writeln!(
                 sock,
                 "{}",
@@ -357,6 +371,7 @@ fn start() -> io::Result<()> {
     require(BufReader::new(out).lines().next().transpose()?.as_deref() == Some("ready"))?;
     let mut log = Vec::new();
     let result = task.run(&mut progress, &mut log);
+    eprintln!("TRACE result {result:?} {log:?}");
     drop(progress.stdin.take());
     progress.wait()?;
     let message = if result.is_ok() {
@@ -378,6 +393,15 @@ fn main() -> io::Result<()> {
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn bound_bytes_independently_of_lines() {
+        assert!(within_limits(&"0".repeat(4096)));
+        assert!(!within_limits(&"0".repeat(4097)));
+        assert!(within_limits(&"20\n".repeat(100)));
+        assert!(!within_limits(&"20\n".repeat(101)));
+        assert!(plan(&"20\n".repeat(100)).is_some());
+        assert!(plan(&"20\n".repeat(101)).is_none());
+    }
     #[test]
     fn exact_cents_and_bounded_keys() {
         assert_eq!(
@@ -404,25 +428,92 @@ mod tests {
     }
     #[test]
     fn scope_is_exact_and_local() -> io::Result<()> {
-        let mut card = json!({"number":1,"sentence":{"text":"same","came_from":"the-source"},"lapses_in":5,"touches":[{"application":CALC}],"operation":["accessible.activate_control","1"]});
+        let mut card = json!({"texts":[],"number":1,"sentence":{"text":"same","came_from":"the-source"},"lapses_in":5,"touches":[{"application":CALC}],"operation":["accessible.activate_control","1"]});
         let c: Standing = serde_json::from_value(card.clone())?;
         assert!(Step::Key("1").permits(&c));
         assert!(!Step::Key("2").permits(&c));
         assert!(!Step::Key("1").permits(&c.from_a_machine("other")));
-        card["operation"] = json!(["open_file_in_application", ""]);
-        card["touches"] = json!([{"application":EDIT},{"path":"/summary.txt"}]);
+        *card
+            .get_mut("operation")
+            .ok_or_else(|| io::Error::other(HALT))? = json!(["open_file_in_application", ""]);
+        *card
+            .get_mut("touches")
+            .ok_or_else(|| io::Error::other(HALT))? =
+            json!([{"application":EDIT},{"path":"/summary.txt"}]);
         let open = serde_json::from_value(card.clone())?;
         assert!(Step::Open("/summary.txt").permits(&open));
         assert!(!Step::Open("/other.txt").permits(&open));
-        card["operation"] = json!(["accessible.type_text", "summary.txt"]);
-        card["touches"] = json!([{"application":EDIT}]);
-        card["texts"] = json!([{"argument":"text","text":"exact"}]);
+        *card
+            .get_mut("operation")
+            .ok_or_else(|| io::Error::other(HALT))? =
+            json!(["accessible.type_text", "summary.txt"]);
+        *card
+            .get_mut("touches")
+            .ok_or_else(|| io::Error::other(HALT))? = json!([{"application":EDIT}]);
+        *card
+            .get_mut("texts")
+            .ok_or_else(|| io::Error::other(HALT))? = json!([{"argument":"text","text":"exact"}]);
         let save = serde_json::from_value(card.clone())?;
         assert!(Step::Save("summary.txt", "exact").permits(&save));
         assert!(!Step::Save("summary.txt", "changed").permits(&save));
         assert!(!Step::Save("other.txt", "exact").permits(&save));
-        card["operation"] = json!(null);
+        *card
+            .get_mut("operation")
+            .ok_or_else(|| io::Error::other(HALT))? = json!(null);
         assert!(!Step::Save("summary.txt", "exact").permits(&serde_json::from_value(card)?));
         Ok(())
+    }
+
+    #[test]
+    fn require_a_confirmed_receipt_before_moving_on() {
+        let key = Step::Key("2");
+        let press = |unanswered| Done::Pressed {
+            application: CALC.into(),
+            kind: "button".into(),
+            name: "2".into(),
+            unanswered,
+        };
+        assert!(key.verified(Some(&press(false))));
+        assert!(!key.verified(Some(&press(true))));
+        assert!(!Step::Key("1").verified(Some(&press(false))));
+        assert!(!key.verified(None));
+        let reached = |act: &str| Done::Reached {
+            application: EDIT.into(),
+            act: act.into(),
+            types_into: None,
+        };
+        let open = Step::Open("/tmp/summary.txt");
+        assert!(open.verified(Some(&reached(alo_protocol::VERIFIED_FILE))));
+        assert!(!open.verified(Some(&reached("started"))));
+        let save = Step::Save("summary.txt", "123");
+        let typed = |saved, characters| Done::Typed {
+            application: EDIT.into(),
+            name: "summary.txt".into(),
+            characters,
+            saved,
+            through_the_tree: false,
+        };
+        assert!(save.verified(Some(&typed(true, 3))));
+        assert!(!save.verified(Some(&typed(false, 3))));
+        assert!(!save.verified(Some(&typed(true, 2))));
+    }
+    #[test]
+    fn source_and_destination_are_read_again_without_aliases() -> io::Result<()> {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("alo-expenses-{}", std::process::id()));
+        std::fs::create_dir(&dir)?;
+        let file = dir.join("amounts.txt");
+        let alias = dir.join("alias.txt");
+        std::fs::write(&file, "20")?;
+        symlink(&file, &alias)?;
+        assert_eq!(read(&file.to_string_lossy())?, "20");
+        assert!(read(&alias.to_string_lossy()).is_err());
+        std::fs::write(&file, "40")?;
+        assert_eq!(read(&file.to_string_lossy())?, "40");
+        std::fs::remove_file(alias)?;
+        std::fs::remove_file(file)?;
+        std::fs::remove_dir(dir)
     }
 }
