@@ -221,7 +221,7 @@ fn wait_for_editor(progress: &mut Child, sock: &mut UnixStream) -> io::Result<()
             progress
                 .stdin
                 .as_mut()
-                .ok_or_else(|| io::Error::other(HALT))?,
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, HALT))?,
             "{message}"
         )
     };
@@ -264,6 +264,7 @@ impl Task<'_> {
     /// One connection and one forward-only iterator. Closing the Stop dialog
     /// prevents the next dispatch, even if a receipt was already in flight.
     fn run(&self, progress: &mut Child, log: &mut Vec<String>) -> io::Result<()> {
+        require(progress.try_wait()?.is_none())?;
         let door = TheDaemonsDoor::at(&alo_changing::this_persons_door());
         require(checking() && door.waiting().is_some_and(|c| c.is_empty()))?;
         let mut sock = UnixStream::connect("/run/alo-asking/socket")?;
@@ -339,10 +340,23 @@ impl Task<'_> {
         Ok(())
     }
 }
+/// Only a confirmed interruption and fresh evidence justify reporting an empty file.
+fn outcome(result: &io::Result<()>, summary: &str, output: &str) -> String {
+    if result.is_ok() {
+        format!("Saved and verified in Geany\n\n{summary}\n\n{output}")
+    } else if result
+        .as_ref()
+        .is_err_and(|e| e.kind() == io::ErrorKind::Interrupted)
+        && read(output).is_ok_and(|text| text.is_empty())
+    {
+        "Stopped before saving. The destination is still empty.".into()
+    } else {
+        HALT.into()
+    }
+}
 /// Keep activity in memory for inspection without another permission prompt.
-fn start() -> io::Result<()> {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let [source, output] = args.as_slice() else {
+fn start(args: &[String]) -> io::Result<()> {
+    let [source, output] = args else {
         return Err(io::Error::other(
             "Usage: alo-expenses /absolute/input.txt /absolute/blank.txt",
         ));
@@ -376,17 +390,7 @@ fn start() -> io::Result<()> {
     let result = task.run(&mut progress, &mut log);
     drop(progress.stdin.take());
     progress.wait()?;
-    let message = if result.is_ok() {
-        format!("Saved and verified in Geany\n\n{summary}\n\n{output}")
-    } else if result
-        .as_ref()
-        .is_err_and(|e| e.kind() == io::ErrorKind::Interrupted)
-        && read(output).is_ok_and(|text| text.is_empty())
-    {
-        "Stopped before saving. The destination is still empty.".into()
-    } else {
-        HALT.into()
-    };
+    let message = outcome(&result, &summary, output);
     if dialog("result", &message)? {
         dialog("activity", &log.join("\n"))?;
     }
@@ -394,7 +398,7 @@ fn start() -> io::Result<()> {
 }
 /// Run a single task.
 fn main() -> io::Result<()> {
-    start()
+    start(&std::env::args().skip(1).collect::<Vec<_>>())
 }
 
 #[cfg(test)]
@@ -534,11 +538,55 @@ mod tests {
         let (mut client, mut peer) = UnixStream::pair()?;
         let stopped = wait_for_editor(&mut closed, &mut client);
         assert!(matches!(stopped,Err(e) if e.kind()==io::ErrorKind::Interrupted));
+        let task = Task {
+            source: "",
+            output: "",
+            input: String::new(),
+            keys: String::new(),
+            summary: String::new(),
+        };
+        assert!(task.run(&mut closed, &mut Vec::new()).is_err());
         drop(closed);
         drop(client);
         let mut bytes = Vec::new();
         peer.read_to_end(&mut bytes)?;
         assert!(bytes.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn missing_arguments_and_disconnected_progress_fail_closed() -> io::Result<()> {
+        assert!(start(&[]).is_err());
+        let mut live = Command::new("/usr/bin/cat").stdin(Stdio::piped()).spawn()?;
+        let input = live.stdin.take();
+        let (mut client, _peer) = UnixStream::pair()?;
+        let paused = wait_for_editor(&mut live, &mut client);
+        drop(input);
+        live.wait()?;
+        assert!(matches!(paused,Err(e) if e.kind()==io::ErrorKind::NotConnected));
+        Ok(())
+    }
+
+    #[test]
+    fn a_timeout_or_changed_file_is_not_a_confirmed_stop() -> io::Result<()> {
+        let file = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("alo-stop-{}.txt", std::process::id()));
+        std::fs::File::create_new(&file)?;
+        let path = file.to_string_lossy();
+        let interrupted = Err(io::Error::from(io::ErrorKind::Interrupted));
+        assert!(outcome(&interrupted, "", &path).contains("still empty"));
+        assert_eq!(
+            outcome(&Err(io::Error::from(io::ErrorKind::TimedOut)), "", &path),
+            HALT
+        );
+        std::fs::write(&file, "changed")?;
+        assert_eq!(outcome(&interrupted, "", &path), HALT);
+        std::fs::remove_file(file)?;
+        assert_eq!(
+            outcome(&Ok(()), "276.00", "result.txt"),
+            "Saved and verified in Geany\n\n276.00\n\nresult.txt"
+        );
         Ok(())
     }
 }
