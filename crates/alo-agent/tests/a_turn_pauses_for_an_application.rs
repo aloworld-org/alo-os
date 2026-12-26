@@ -540,3 +540,75 @@ fn literal_vscodium_edit_needs_its_own_approval() {
     }
     assert_eq!(door.asked.len(), 3);
 }
+
+/// Simulated replies for the standalone launch in Fedora Walk 51963119545.
+#[test]
+fn a_plain_launch_never_opens_a_document_or_proposes_a_second_action() {
+    use alo_instructing::TheApplicationsInstalled;
+    use alo_protocol::{Done, ToAPerson};
+    let app = "org.gnome.Papers";
+    let reach = WhatItMayReach::nothing().with_these_applications(Some(
+        TheApplicationsInstalled::of([(app, Some("Document Viewer"))]),
+    ));
+    let open = OPEN_CODIUM.replace("com.vscodium.codium", app);
+    let drive = |door: &mut ADoorThatAnswers, steps| {
+        alo_agent::driving_on(
+            &TheConversationSoFar::nothing(),
+            None,
+            "Open Papers.",
+            &the_verbs(),
+            &reach,
+            door,
+            HowFar::THE_ORDINARY.pausing_for_an_application(),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+            steps,
+        )
+    };
+    for wrong in [
+        r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"org.gnome.Papers"},{"named":"path","is":"/work/private.pdf"}]}}}"#,
+        OPEN_CODIUM,
+        AN_ANSWER,
+    ] {
+        let mut door = ADoorThatAnswers {
+            answers: vec![the_model_said(wrong)],
+            asked: vec![],
+        };
+        assert!(matches!(
+            drive(&mut door, vec![]),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert!(
+            matches!(door.asked.as_slice(), [FromAnAgent::Ask {question, ..}] if question.contains(&open))
+        );
+    }
+    let mut door = ADoorThatAnswers {
+        answers: vec![the_model_said(&open), refused()],
+        asked: vec![],
+    };
+    assert!(matches!(
+        drive(&mut door, vec![]),
+        WhatHappened::AnApplicationWasRefused { .. }
+    ));
+    let mut door = ADoorThatAnswers {
+        answers: vec![the_model_said(&open), waiting_as(1, "Open")],
+        asked: vec![],
+    };
+    let waiting = drive(&mut door, vec![]);
+    assert!(matches!(waiting, WhatHappened::AChangeIsWaiting { .. }));
+    for (act, id, confirmed) in [
+        ("open", app, true),
+        ("close", app, false),
+        ("open", "other", false),
+    ] {
+        let history = waiting
+            .going_on_after(&ToAPerson::Did(Done::of_an_application_act(act, id)))
+            .unwrap();
+        let result = drive(&mut door, history);
+        assert_eq!(
+            matches!(result, WhatHappened::ItWasAnsweredInWords { .. }),
+            confirmed
+        );
+        assert_eq!(door.asked.len(), 2);
+    }
+}

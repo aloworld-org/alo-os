@@ -343,12 +343,42 @@ fn driving_from(
             };
         }
     };
+    let launch = if earlier.is_empty() && window.is_none() && verbs.of("open_application").is_some()
+    {
+        match crate::explicit_launch::target(request, may_reach) {
+            Ok(id) => id,
+            Err(()) => {
+                return WhatHappened::ItWasRefused {
+                    said: "More than one installed application matches. Which one should I open?"
+                        .into(),
+                    after: steps,
+                };
+            }
+        }
+    } else {
+        None
+    };
     let literal = if earlier.is_empty() && window.is_none() {
         crate::explicit_file::LiteralEdit::requested(request, may_reach)
     } else {
         None
     };
     for _ in 0..how_far.rounds() {
+        if let Some(id) = launch
+            && !steps.is_empty()
+        {
+            return if crate::explicit_launch::confirmed(id, &steps) {
+                WhatHappened::ItWasAnsweredInWords {
+                    said: "I asked the desktop to open the application.".into(),
+                    after: steps,
+                }
+            } else {
+                WhatHappened::ItWasRefused {
+                    said: "I couldn't confirm the launch request.".into(),
+                    after: steps,
+                }
+            };
+        }
         if let (Some(target), Some(last)) = (window, steps.last())
             && let Some(read) = crate::window_controls::refresh(target, last)
         {
@@ -463,6 +493,14 @@ fn driving_from(
             if steps.is_empty() && earlier.is_empty() && window.is_none() {
                 crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
             }
+            if let Some(id) = launch {
+                shown.push_str("\nOnly launch the named application. Return exactly this proposal without opening any file or inspecting a window.\n");
+                shown.push_str(
+                    &crate::explicit_launch::proposal(id)
+                        .written()
+                        .unwrap_or_default(),
+                );
+            }
             let asked = FromAnAgent::Ask {
                 question: shown,
                 answered: Answered::AsTheNextRequest,
@@ -491,7 +529,17 @@ fn driving_from(
             }
         };
 
-        let said = if let Some(edit) = literal.as_ref().filter(|_| steps.is_empty()) {
+        let said = if let Some(id) = launch {
+            let expected = crate::explicit_launch::proposal(id);
+            if FromAnAgent::read(&said).ok().as_ref() != Some(&expected) {
+                return WhatHappened::ItWasRefused {
+                    said: "The proposed action did not match the application you asked to open."
+                        .into(),
+                    after: steps,
+                };
+            }
+            expected.written().unwrap_or_default()
+        } else if let Some(edit) = literal.as_ref().filter(|_| steps.is_empty()) {
             let Ok(call) = FromAnAgent::read(&said) else {
                 return WhatHappened::ItWasRefused {
                     said: "I couldn't read the VSCodium proposal.".into(),
