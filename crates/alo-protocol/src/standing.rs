@@ -46,6 +46,10 @@ use crate::wording::Wording;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Standing {
+    /// Exact operation and target for bounded desktop tasks. File paths,
+    /// application identities and inserted text stay in touches and texts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    operation: Option<(String, String)>,
     /// The number to answer it by.
     number: u64,
     /// What the person is being asked, in the language they read.
@@ -85,6 +89,28 @@ pub struct Standing {
 }
 
 impl Standing {
+    /// The checked verb and control name. Missing for commands, older peers
+    /// and any other argument shape, which require individual review.
+    #[must_use]
+    pub fn operation(&self) -> Option<(&str, &str)> {
+        self.operation
+            .as_ref()
+            .map(|(verb, name)| (verb.as_str(), name.as_str()))
+    }
+
+    /// Keep control identity independent of display names and translations.
+    fn operation_of(call: &alo_capability::Call) -> Option<(String, String)> {
+        let name = match (call.verb(), call.values().len()) {
+            ("accessible.activate_control", 3) if call.value("kind")?.describe() == "button" => {
+                call.value("name")?.describe()
+            }
+            ("open_file_in_application", 2) => String::new(),
+            ("accessible.type_text", 3) => call.value("name")?.describe(),
+            _ => return None,
+        };
+        Some((call.verb().to_owned(), name))
+    }
+
     /// A change waiting, as it goes on the wire.
     ///
     /// `now` is the machine's moment, as everywhere else in this workspace:
@@ -93,6 +119,7 @@ impl Standing {
     #[must_use]
     pub fn of(waiting: &Waiting, strings: &Strings, now: SystemTime) -> Self {
         Self {
+            operation: Self::operation_of(waiting.proposal.call()),
             number: waiting.id.as_u64(),
             sentence: Wording::of(&waiting.proposal.sentence(strings)),
             lapses_in: waiting
@@ -138,6 +165,7 @@ impl Standing {
     ) -> Self {
         Self {
             number: waiting.id.as_u64(),
+            operation: None,
             sentence: Wording::of(&waiting.sentence(strings)),
             lapses_in: waiting.lapses_in(now).map(|left| left.as_secs().max(1)),
             from: None,

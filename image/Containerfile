@@ -559,6 +559,8 @@ COPY --from=built /alo-os/target/${THE_TARGET}/release/alo-sessiond /usr/libexec
 # person standing the machine up runs by hand while finding out why no screen
 # appeared — which its own source says is what its log is for.
 COPY --from=shell /alo-os/target/release/alo-compositor /usr/bin/alo-compositor
+COPY --from=shell /alo-os/target/release/alo-expenses /usr/bin/alo-expenses
+COPY image/expenses-dialog.py /usr/libexec/expenses-dialog.py
 COPY --from=shell /alo-os/target/release/alo-desktop /usr/bin/alo-desktop
 # The screens before sign-in, read aloud (ADR 0155): run as the sign-in login by
 # its own manager, never by a person, so it is in libexec rather than on the PATH.
