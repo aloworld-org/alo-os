@@ -476,3 +476,67 @@ fn after_a_power_cut_the_next_sign_in_takes_them_away() {
         "a sign-in took away a grant the person asked to be remembered"
     );
 }
+
+/// Stop before, between or after the two application decisions. Read the
+/// grants file through the daemon's permission check after every transition.
+/// The tasks and key presses are simulated. Neither application is launched.
+#[test]
+fn stopping_expenses_revokes_only_its_grants_and_discards_pending_sheets() {
+    const CALCULATOR: &str = "org.aloworld.Galculator";
+    const EDITOR: &str = "org.aloworld.Geany";
+    for approvals in 0..=2 {
+        let mut session = a_session("application-sheet-expenses-stop");
+        session.granted_for(HowLongForAnApplication::ThisTask);
+        let _ = session.server.take_what_the_application_sheet_answered();
+        let expenses = session
+            .server
+            .tasks_mut()
+            .and_now_this_one(ATask::asked_for(
+                "Total the expenses in Calculator and save in Geany",
+                InferenceSource::ThisMachine,
+            ));
+        session.server.applications_were_wanted(
+            expenses,
+            &[CALCULATOR.to_owned(), EDITOR.to_owned()],
+            Instant::now(),
+        );
+        for (index, app) in [CALCULATOR, EDITOR].into_iter().enumerate() {
+            let sheet = session.server.application_sheet.shows().unwrap();
+            assert_eq!(sheet.wanted.task(), expenses);
+            assert_eq!(sheet.wanted.identifier(), app);
+            assert!(!session.the_daemon_permits(app));
+            if index == approvals {
+                break;
+            }
+            session
+                .server
+                .the_application_sheet_key(ApplicationSheetKey::Grant);
+            assert!(matches!(
+                session.server.take_what_the_application_sheet_answered().as_slice(),
+                [TheSheetAnswered::Granted { wanted, how_long: HowLongForAnApplication::ThisTask, .. }]
+                    if wanted.task() == expenses && wanted.identifier() == app
+            ));
+        }
+        assert_eq!(session.the_daemon_permits(CALCULATOR), approvals >= 1);
+        assert_eq!(session.the_daemon_permits(EDITOR), approvals == 2);
+        assert!(session.server.the_person_stops_a_task(expenses));
+        assert!(!session.server.application_sheet.is_up());
+        assert!(!session.the_daemon_permits(CALCULATOR));
+        assert!(!session.the_daemon_permits(EDITOR));
+        assert!(session.the_daemon_permits(CODIUM));
+
+        let after_stop = session.the_file();
+        session
+            .server
+            .the_application_sheet_key(ApplicationSheetKey::Grant);
+        assert_eq!(session.the_file(), after_stop);
+        assert!(
+            session
+                .server
+                .take_what_the_application_sheet_answered()
+                .is_empty()
+        );
+        assert!(session.server.the_person_stops_a_task(session.task));
+        assert!(!session.the_daemon_permits(CODIUM));
+    }
+}
