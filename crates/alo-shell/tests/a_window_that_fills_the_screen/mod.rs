@@ -176,3 +176,39 @@ fn leaving_full_screen_gives_a_maximised_window_back_maximised()
     );
     Ok(())
 }
+
+/// A real fullscreen request moves the controller over the client. The
+/// pointer can then reach the last row without the controller vanishing.
+/// An ordinary client at the same origin has no such overlay.
+#[test]
+fn only_fullscreen_keeps_the_revealed_band_over_client_content()
+-> Result<(), Box<dyn std::error::Error>> {
+    let f = Fixture::keyboard();
+    assert!(f.backend(|s| s.enable_pointer()).is_ok());
+    let mut app = mapped(&f);
+    f.render((800, 600), false, 1)?;
+    let root = f.root();
+    f.backend(|s| s.the_window_controls_are(alo_appearance::WindowControls::WhenApproached));
+    let shown = |y: f64| {
+        let target = root.clone();
+        f.backend(move |s| {
+            assert!(s.pointer_motion(5.0, y, 7).is_ok());
+            s.the_edges_were_told_where_the_pointer_is();
+            s.is_this_windows_edge_revealed(&target)
+        })
+    };
+    let bottom = f64::from(alo_shell::THE_REGION_IS_TALL - 1);
+    assert!(shown(1.0));
+    assert!(!shown(bottom));
+    app.toplevel.set_fullscreen(None);
+    app.sync();
+    assert!(filling(&app));
+    app.xdg
+        .ack_configure(app.events.serial.ok_or("missing configure")?);
+    app.surface.commit();
+    app.sync();
+    assert!(shown(1.0));
+    assert!(shown(bottom));
+    assert!(!shown(bottom + 1.0));
+    Ok(())
+}
