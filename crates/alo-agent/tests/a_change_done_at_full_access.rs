@@ -1433,3 +1433,82 @@ fn expenses_never_share_receipts_across_packages() {
             .is_empty()
     );
 }
+
+/// Simulated approval and disk responses. Once Geany has reported the edit,
+/// the only remaining request is an independent read of the destination.
+#[test]
+fn expenses_resume_after_typing_without_replaying_the_write() {
+    let calc = "org.aloworld.Galculator";
+    let editor = "org.aloworld.Geany";
+    let (complete, original) = drive_for(calc, replies_for(calc, editor), &|| false);
+    assert!(matches!(
+        complete,
+        WhatHappened::ItWasAnsweredInWords { .. }
+    ));
+    let waiting = WhatHappened::AChangeIsWaiting {
+        number: 10,
+        sentence: "Type and save the summary".into(),
+        stands_for: None,
+        proposed: original.asked.get(17).unwrap().written().unwrap(),
+        after: complete.after().iter().take(17).cloned().collect(),
+    };
+    let receipt = |app, name, characters, saved| {
+        waiting
+            .going_on_after(&alo_protocol::ToAPerson::Did(Done::of_a_typing(
+                app, name, characters, true, saved,
+            )))
+            .unwrap()
+    };
+    let saved = || receipt(editor, "summary.txt", SUMMARY.chars().count(), true);
+    let window = alo_instructing::TheWindowOffered::of("galculator", calc);
+    let verbs = alo_turn::the_verbs_a_whole_machine_offers().unwrap();
+    let resume = |history, stopped, replies| {
+        let mut door = answering(replies);
+        let outcome = alo_agent::driving_on(
+            &alo_instructing::TheConversationSoFar::nothing(),
+            window.as_ref(),
+            EXPENSES,
+            &verbs,
+            &WhatItMayReach::not_said(),
+            &mut door,
+            alo_agent::how_far::for_request(EXPENSES, window.as_ref(), &verbs),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| stopped,
+            history,
+        );
+        (outcome, door.asked)
+    };
+    let read = original.asked.get(18).unwrap();
+    assert!(matches!(read, FromAnAgent::Read { .. }));
+    assert!(read.written().unwrap().contains("/work/summary.txt"));
+    for disk in [
+        SUMMARY,
+        "",
+        "Subtotal 240.00 | Tax (15%) 36.00 | Total 275.00",
+    ] {
+        let (outcome, calls) = resume(saved(), false, vec![Ok(file_read(disk))]);
+        assert_eq!(calls.as_slice(), std::slice::from_ref(read));
+        if disk == SUMMARY {
+            assert!(matches!(outcome, WhatHappened::ItWasAnsweredInWords { .. }));
+        } else {
+            assert!(matches!(outcome, WhatHappened::ItWasRefused { .. }));
+        }
+    }
+    let (stopped, calls) = resume(saved(), true, vec![]);
+    assert!(matches!(stopped, WhatHappened::ItWasStopped { .. }));
+    assert!(calls.is_empty());
+    let mut duplicate = saved();
+    duplicate.push(duplicate.last().unwrap().clone());
+    let count = SUMMARY.chars().count();
+    for history in [
+        duplicate,
+        receipt(editor, "summary.txt", count, false),
+        receipt("geany", "summary.txt", count, true),
+        receipt(editor, "other.txt", count, true),
+        receipt(editor, "summary.txt", count - 1, true),
+    ] {
+        let (outcome, calls) = resume(history, false, vec![]);
+        assert!(matches!(outcome, WhatHappened::ItWasRefused { .. }));
+        assert!(calls.is_empty());
+    }
+}
