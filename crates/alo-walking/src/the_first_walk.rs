@@ -358,3 +358,51 @@ fn then_alo_is_asked(walk: Walk) -> Walk {
 #[cfg(test)]
 #[path = "the_first_walk_tests.rs"]
 mod tests;
+
+/// Dedicated disposable image, no external inference or provider key.
+#[must_use]
+pub fn expenses_probe() -> Walk {
+    let look = Settling::UNDER_KVM;
+    let terminal = Chord::holding(&["ctrl", "alt"], "t");
+    let ret = Chord::key("ret");
+    let limit = Duration::from_secs(180);
+    first_start("expenses")
+        .press(Chord::key("esc"))
+        .press(Chord::with("meta_l","i"))
+        .look("settings-open",look)
+        .press(Chord::key("home"))
+        .press_times(&Chord::key("down"),2)
+        .press(Chord::key("tab"))
+        .press_times(&Chord::key("down"),crate::writing_in_vscodium_at_each_ask::ASK_EACH_TIME)
+        .look("on-ask-each-time",look)
+        .press(ret.clone())
+        .press(Chord::key("esc"))
+        .look("level-chosen",look)
+        .press(terminal.clone()).look("expenses-terminal",look)
+        .type_text(" python3 /usr/libexec/expenses-probe.py")
+        .mark().press(ret.clone())
+        .expect_line("Fresh synthetic files","expenses-ready",Since::Mark,limit)
+        .look_as_it_settles("expenses-source",look)
+        .point_at_the_band(alo_acting::said_of_a_band::TheKind::Terminal,"terminal",limit)
+        .look_as_it_settles("expenses-controller",look)
+        .the_controls_are(alo_acting::said_of_a_band::TheKind::Terminal,"terminal",&["Window actions","Minimise","Close"],limit)
+        .click_the_control("Minimise")
+        .expect_line("Calculator launched","calculator-ready",Since::Mark,limit)
+        .look_as_it_settles("expenses-calculator",look)
+        .expect_line("Task reached terminal state","probe-finished",Since::Mark,Duration::from_secs(215))
+        .wait(Duration::from_secs(4))
+        .look_as_it_settles("expenses-saved",look)
+        .press(terminal).wait(Duration::from_secs(2))
+        .type_text(" cat ~/ExpensesDemo/Result/summary.txt | systemd-cat -t expenses-readback; cat ~/ExpensesDemo/Result/summary.txt; echo")
+        .press(ret)
+        .wait(Duration::from_secs(3))
+        .look_as_it_settles("expenses-disk",look)
+        .expect_line("Stopped with no write","trial-Stopped | destination still empty",Since::Mark,Duration::from_secs(3))
+        .expect_line("Scoped editor approval","trial-This task only | org.aloworld.Geany",Since::Mark,Duration::from_secs(3))
+        .expect_line("Agent used Calculator","alo in an application: accessible.activate_control in org.aloworld.Galculator, done",Since::Mark,limit)
+        .expect_line("Geany opened","alo asked to open a file in org.aloworld.Geany,",Since::Mark,limit)
+        .expect_line("Agent saved","alo in an application: accessible.type_text in org.aloworld.Geany, done, and saved",Since::Mark,Duration::from_secs(8))
+        .expect_line("Agent confirmed","agent-confirmed",Since::Mark,Duration::from_secs(8))
+        .expect_line("Independent disk match","disk-confirmed",Since::Mark,limit)
+        .expect_line_saying("Terminal readback","expenses-readback","Subtotal 240.00 | Tax (15%) 36.00 | Total 276.00",Since::Mark,limit)
+}
