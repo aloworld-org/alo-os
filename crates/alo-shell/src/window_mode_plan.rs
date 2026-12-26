@@ -49,7 +49,9 @@ impl Surfaces {
         surface: &WlSurface,
     ) -> Option<crate::the_room_a_window_fills::ADisplaysRoom> {
         let rooms: Vec<_> = self.rooms.iter().map(|(_, room, _)| *room).collect();
-        let mut room = if rooms.is_empty() {
+        // Every non-fullscreen window needs room for Window actions, even
+        // when the application draws its own title and native buttons.
+        if rooms.is_empty() {
             crate::the_room_a_window_fills::ADisplaysRoom::of(
                 self.window_mode_output?,
                 crate::the_room_a_window_fills::WhatIsReserved::default(),
@@ -58,18 +60,7 @@ impl Surfaces {
             )
         } else {
             crate::the_room_a_window_fills::the_room_of(&rooms, crate::where_a_window_is(surface))
-        }?;
-        // A client header already occupies the top of its buffer. Keep the
-        // recovery strip on displays too small for the compact controls.
-        if matches!(
-            crate::window_edge_who_draws::decorations_of(surface),
-            crate::window_edge::Decorations::TheApplicationDraws(_)
-        ) && room.work.size.w >= crate::window_edge::THE_NARROWEST_EDGE_IS
-            && room.work.size.h > room.band
-        {
-            room.band = 0;
         }
-        Some(room)
     }
 
     /// Whether this window can be given a mode at all, and its role if it can.

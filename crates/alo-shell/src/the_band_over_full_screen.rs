@@ -147,19 +147,8 @@ impl crate::Server {
         let mut out = Vec::new();
         for surface in mapped {
             let mode = self.surfaces.requested_window_mode(surface);
-            // At the work area's top there is no spare row above a client
-            // header. Use the same transient top-edge access as full screen.
-            let client = matches!(
-                self.who_draws_the_header_of(surface),
-                crate::window_edge::Decorations::TheApplicationDraws(_)
-            );
-            if mode != crate::window_mode::Mode::FillingTheScreen
-                && !(client
-                    && matches!(
-                        mode,
-                        crate::window_mode::Mode::Maximized | crate::window_mode::Mode::InAShare(_)
-                    ))
-            {
+            // Maximised and tiled clients have their own reserved strip.
+            if mode != crate::window_mode::Mode::FillingTheScreen {
                 continue;
             }
             let window = crate::an_edge_in_its_displays_units::a_window_in_the_edges_units(

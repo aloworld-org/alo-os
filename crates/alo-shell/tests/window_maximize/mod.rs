@@ -493,19 +493,26 @@ fn window_maximize_refuses_foreign_child_popup_unmapped_and_dead_targets_and_for
     Ok(())
 }
 
-/// A client header must not leave a second empty row on a normal display.
+/// Native title buttons never replace alo's Window actions. Check a
+/// measured client and an unlisted installed app through the same path.
 #[test]
-fn client_header_fills_the_work_area() -> Result<(), Box<dyn std::error::Error>> {
-    let f = Fixture::new();
-    let mut app = mapped(&f);
-    let root = f.root();
-    f.render((1152, 864), false, 1)?;
-    maximize(&f, &root, true)?;
-    ack(&mut app)?;
-    assert_eq!(app.events.sizes.last(), Some(&(1152, 864)));
-    app.surface.commit();
-    app.sync();
-    assert_eq!(origin(&f, &root), (0.0, 0.0).into());
+fn maximized_clients_leave_room_for_window_actions() -> Result<(), Box<dyn std::error::Error>> {
+    for id in ["com.vscodium.codium", "org.example.Unlisted"] {
+        let f = Fixture::new();
+        let mut app = mapped(&f);
+        app.toplevel.set_app_id(id.to_owned());
+        app.surface.commit();
+        app.sync();
+        let root = f.root();
+        f.render((1152, 864), false, 1)?;
+        maximize(&f, &root, true)?;
+        ack(&mut app)?;
+        let band = alo_shell::THE_REGION_IS_TALL;
+        assert_eq!(app.events.sizes.last(), Some(&(1152, 864 - band)), "{id}");
+        app.surface.commit();
+        app.sync();
+        assert_eq!(origin(&f, &root), (0.0, f64::from(band)).into(), "{id}");
+    }
     Ok(())
 }
 
