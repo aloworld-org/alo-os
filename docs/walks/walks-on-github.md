@@ -13,6 +13,13 @@ there at the processor's own speed. The **Walk** workflow
 (`.github/workflows/walk.yml`) builds the image from `main`, writes a disk,
 boots it and walks it with `crates/alo-walking`, with nobody at a keyboard.
 
+The workflow uses the default 6144 MiB of guest RAM. When running
+`alo-walk` directly on a host with enough spare memory, add
+`--memory-mib 12288` to allocate 12 GiB for a larger guest. This leaves room
+above the 10 GB minimum listed for Qwen2.5 7B. The option only changes
+QEMU memory. Model installation, selection and provider requirements
+remain separate.
+
 For a focused walk from a fresh disk to an agent installing and using Kate,
 see [the first application task](first-application-task.md). It can also start
 from the second disk produced by the release installation test.
