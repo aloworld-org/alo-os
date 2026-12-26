@@ -316,24 +316,9 @@ fn dwell_reveals_choices_and_leaving_dismisses_without_moving_the_task() {
     use std::time::{Duration, Instant};
     let (_runtime, mut server, _) = a_task_window();
     let before = server.tasks().each_open_window();
-    let edge = the_edge_of_a_task_window(
-        in_the_edges_units(before.first().expect("task window").1, 100),
-        anywhere(),
-    );
-    let button = edge
-        .the_control(OnTheEdge::WindowActions)
-        .expect("window actions")
-        .target;
     let now = Instant::now();
     let tick = |s: &mut Server, ms| s.layout_hover_tick(now + Duration::from_millis(ms));
-    server
-        .pointer_motion(
-            f64::from(button.loc.x + 22),
-            f64::from(button.loc.y + 22),
-            1,
-        )
-        .expect("pointer");
-    server.the_edges_were_told_where_the_pointer_is();
+    point_at_actions(&mut server);
     tick(&mut server, 300);
     assert!(server.whose_bands_panel_is_open().is_none());
     tick(&mut server, 500);
@@ -355,4 +340,83 @@ fn dwell_reveals_choices_and_leaving_dismisses_without_moving_the_task() {
     tick(&mut server, 1200);
     assert!(server.whose_bands_panel_is_open().is_none());
     assert_eq!(server.tasks().each_open_window(), before);
+}
+
+fn point_at_actions(server: &mut Server) {
+    let before = server.tasks().each_open_window();
+    let edge = the_edge_of_a_task_window(
+        in_the_edges_units(before.first().expect("task window").1, 100),
+        anywhere(),
+    );
+    let button = edge
+        .the_control(OnTheEdge::WindowActions)
+        .expect("window actions")
+        .target;
+    server
+        .pointer_motion(
+            f64::from(button.loc.x + 22),
+            f64::from(button.loc.y + 22),
+            1,
+        )
+        .expect("pointer");
+    server.the_edges_were_told_where_the_pointer_is();
+}
+
+#[test]
+fn a_sheet_dismisses_hover_and_requires_fresh_entry_afterwards() {
+    use crate::the_application_sheet::AnApplicationWanted;
+    use std::time::{Duration, Instant};
+    let (_runtime, mut server, which) = a_task_window();
+    point_at_actions(&mut server);
+    let now = Instant::now() + Duration::from_secs(1);
+    server.layout_hover_tick(now);
+    assert!(server.an_alo_windows_band_is_taking_the_keys());
+    let wanted = AnApplicationWanted::by(which, "org.gnome.Papers", "Document Viewer");
+    let _ = server.application_sheet.wanted(wanted, now);
+    server.layout_hover_tick(now);
+    assert!(!server.an_alo_windows_band_is_taking_the_keys());
+    assert!(server.application_sheet.is_up());
+    server.pointer_motion(1., 1., 2).expect("away");
+    server.layout_hover_tick(now);
+    point_at_actions(&mut server);
+    server.layout_hover_tick(now + Duration::from_secs(1));
+    assert!(server.whose_bands_panel_is_open().is_none());
+    server.application_sheet.the_task_ended(which, now);
+    assert!(!server.application_sheet.is_up());
+    server.layout_hover_tick(now + Duration::from_secs(2));
+    assert!(server.whose_bands_panel_is_open().is_none());
+}
+
+#[test]
+fn an_approval_keeps_enter_unless_the_menu_was_explicitly_pinned() {
+    use crate::a_key_reaches_the_task_in_front::tests::{approve_by_keyboard, holding, in_english};
+    use std::time::{Duration, Instant};
+    for pinned in [false, true] {
+        let (_runtime, mut server, which) = a_task_window();
+        server.this_task_took_the_keyboard(which);
+        point_at_actions(&mut server);
+        let now = Instant::now() + Duration::from_secs(1);
+        server.layout_hover_tick(now);
+        let band = server.whose_bands_panel_is_open().expect("hover");
+        if pinned {
+            assert!(server.layout_hover.pin(&band));
+        }
+        let daemon = holding(7, "Open Document Viewer");
+        server.an_answer_came_back(
+            which,
+            "Open Papers".to_owned(),
+            false,
+            None,
+            Some(&daemon),
+            &in_english(),
+        );
+        server.layout_hover_tick(now + Duration::from_secs(1));
+        assert_eq!(server.an_alo_windows_band_is_taking_the_keys(), pinned);
+        assert!(server.the_change_waiting.is_asking());
+        assert!(server.the_change_waiting.selected().is_none());
+        assert!(server.a_task_is_taking_the_keys());
+        if !pinned {
+            approve_by_keyboard(&mut server, &daemon, 7);
+        }
+    }
 }

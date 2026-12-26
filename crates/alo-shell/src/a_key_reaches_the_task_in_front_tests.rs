@@ -1458,3 +1458,16 @@ fn terminal_approval_needs_a_confirmed_result() {
         assert!(task.what_it_changed().each().is_empty());
     }
 }
+
+/// Exercise the approval keys only when the desktop would route them to the task.
+pub(crate) fn approve_by_keyboard(server: &mut Server, daemon: &ADaemon, number: u64) {
+    assert!(daemon.approved.borrow().is_empty());
+    press(server, TAB, daemon);
+    assert_eq!(
+        server.the_change_waiting.selected(),
+        Some(WhichAnswer::AllowOnce)
+    );
+    assert!(!server.an_alo_windows_band_is_taking_the_keys());
+    press(server, ENTER, daemon);
+    assert_eq!(*daemon.approved.borrow(), [number]);
+}

@@ -63,6 +63,24 @@ impl Server {
         if self.layout_hover.dwell.as_ref().map(|d| &d.0) != target.as_ref() {
             self.layout_hover.dwell = target.clone().map(|band| (band, now, false));
         }
+        // A stationary pointer can land on Window actions as a task appears.
+        // A hover menu would take Enter after Tab selected an approval.
+        // Leave explicitly opened panels alone and require fresh pointer
+        // entry before dwelling again after the question.
+        if self.application_sheet.is_up()
+            || self
+                .the_task_with_the_keyboard
+                .and_then(|which| self.tasks().the(which))
+                .is_some_and(|task| task.permissions().asking().is_some())
+        {
+            if let Some((band, _)) = self.layout_hover.transient.take() {
+                self.the_menu_was_dismissed_on_the_band(&band, ByWhat::ThePointer);
+            }
+            if let Some((_, _, fired)) = &mut self.layout_hover.dwell {
+                *fired = true;
+            }
+            return;
+        }
         if let Some((band, last)) = self.layout_hover.transient.take() {
             if self.whose_bands_panel_is_open().as_ref() != Some(&band) {
                 return;
