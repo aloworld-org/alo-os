@@ -172,22 +172,35 @@ fn checking() -> bool {
         Ok(Some(HowCodeRuns::AskingEachTime))
     )
 }
-/// Reject aliases and control characters in the one-line request.
+/// Resolve every component without following links in the same system call
+/// that opens the file. Check the handle we read, even on later rechecks.
 fn read(file: &str) -> io::Result<String> {
-    let p = Path::new(file);
+    use rustix::fs::{CWD, Mode, OFlags, ResolveFlags, openat2};
+
     require(
-        p.is_absolute()
-            && file.ends_with(".txt")
+        file.ends_with(".txt")
+            && file
+                .strip_prefix('/')
+                .is_some_and(|rest| rest.split('/').all(|part| !matches!(part, "" | "." | "..")))
             && file
                 .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b))
-            && p.canonicalize()?.to_str() == Some(file)
-            && p.is_file(),
+                .all(|b| b.is_ascii_alphanumeric() || b"/._-".contains(&b)),
     )?;
+    // A substituted pipe must not block Stop while we check its type.
+    let flags = OFlags::RDONLY
+        .union(OFlags::CLOEXEC)
+        .union(OFlags::NONBLOCK)
+        .union(OFlags::NOCTTY);
+    let opened = std::fs::File::from(openat2(
+        CWD,
+        file,
+        flags,
+        Mode::empty(),
+        ResolveFlags::NO_SYMLINKS,
+    )?);
+    require(opened.metadata()?.is_file())?;
     let mut text = String::new();
-    std::fs::File::open(p)?
-        .take(4097)
-        .read_to_string(&mut text)?;
+    opened.take(4097).read_to_string(&mut text)?;
     Ok(text)
 }
 /// Read just the single expected pause. No free-form reply can issue authority.
@@ -509,6 +522,38 @@ mod tests {
         assert!(!save.verified(Some(&typed(false, 3))));
         assert!(!save.verified(Some(&typed(true, 2))));
     }
+    #[test]
+    fn each_read_rejects_a_replaced_parent_and_non_regular_files() -> io::Result<()> {
+        use rustix::fs::{CWD, Mode, mkfifoat};
+        use std::os::unix::fs::symlink;
+
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().canonicalize()?;
+        let folder = root.join("selected");
+        let moved = root.join("moved");
+        std::fs::create_dir(&folder)?;
+        let file = folder.join("input.txt");
+        std::fs::write(&file, "240")?;
+        assert_eq!(read(&file.to_string_lossy())?, "240");
+        for alias in ["./input.txt", "../selected/input.txt", "/input.txt"] {
+            assert!(read(&format!("{}/{alias}", folder.display())).is_err());
+        }
+        for invalid in ["input.csv", "new line.txt", "input\ncommand.txt"] {
+            let path = folder.join(invalid);
+            std::fs::write(&path, "240")?;
+            assert!(read(&path.to_string_lossy()).is_err());
+        }
+        std::fs::rename(&folder, &moved)?;
+        symlink(&moved, &folder)?;
+        assert!(matches!(read(&file.to_string_lossy()), Err(e)
+            if e.raw_os_error() == Some(rustix::io::Errno::LOOP.raw_os_error())));
+
+        let pipe = root.join("pipe.txt");
+        mkfifoat(CWD, &pipe, Mode::RUSR.union(Mode::WUSR))?;
+        assert!(read(&pipe.to_string_lossy()).is_err());
+        Ok(())
+    }
+
     #[test]
     fn source_and_destination_are_read_again_without_aliases() -> io::Result<()> {
         use std::os::unix::fs::symlink;
