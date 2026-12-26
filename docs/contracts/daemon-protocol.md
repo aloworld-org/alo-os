@@ -1205,6 +1205,24 @@ and the answer stops the change at the moment it would have run.
 {"waiting":{"changes":[{"number":7,"sentence":{"text":"…","came_from":"translation"},"lapses_in":300,"from":"the reception machine"}]}}
 ```
 
+A change in `proposed` or `waiting` can carry **`operation`**, a pair
+of strings identifying a validated verb and its target independently of
+translation. For `accessible.activate_control` only a button qualifies,
+and the second string is its name. For `accessible.type_text` the second
+string is the field name. For `open_file_in_application` it is empty,
+with the file identified in `touches`. Commands omit the pair. Clients
+that reject unknown fields need the matching protocol build.
+
+The person can explicitly run `alo-expenses /absolute/input.txt /absolute/blank.txt`
+with Calculator open, Ask each time selected and access configured in
+Settings. The person reviews one calculation and one exact Geany save.
+Only the ordered operations on that connection can use this approval.
+A missing pair, a remote change, unexpected touches or different text
+stops execution. Each change still consumes a separate daemon number and
+must return its own receipt. Stop prevents further dispatch. Activity
+shows individual actions until the result is closed. No task consent is
+persisted or applied to other conversations.
+
 A change in `proposed` or `waiting` carries **`touches`**: every file, folder
 and application its call names, in the order the call names them — exactly
 what the grants are asked about when it runs (`alo_capability::Call::asks`), so

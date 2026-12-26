@@ -425,4 +425,57 @@ mod tests {
         assert!(!Step::Save("summary.txt", "exact").permits(&serde_json::from_value(card)?));
         Ok(())
     }
+
+    #[test]
+    fn require_a_confirmed_receipt_before_moving_on() {
+        let key = Step::Key("2");
+        let press = |unanswered| Done::Pressed {
+            application: CALC.into(),
+            kind: "button".into(),
+            name: "2".into(),
+            unanswered,
+        };
+        assert!(key.verified(Some(&press(false))));
+        assert!(!key.verified(Some(&press(true))));
+        assert!(!Step::Key("1").verified(Some(&press(false))));
+        assert!(!key.verified(None));
+        let reached = |act: &str| Done::Reached {
+            application: EDIT.into(),
+            act: act.into(),
+            types_into: None,
+        };
+        let open = Step::Open("/tmp/summary.txt");
+        assert!(open.verified(Some(&reached(alo_protocol::VERIFIED_FILE))));
+        assert!(!open.verified(Some(&reached("started"))));
+        let save = Step::Save("summary.txt", "123");
+        let typed = |saved, characters| Done::Typed {
+            application: EDIT.into(),
+            name: "summary.txt".into(),
+            characters,
+            saved,
+            through_the_tree: false,
+        };
+        assert!(save.verified(Some(&typed(true, 3))));
+        assert!(!save.verified(Some(&typed(false, 3))));
+        assert!(!save.verified(Some(&typed(true, 2))));
+    }
+    #[test]
+    fn source_and_destination_are_read_again_without_aliases() -> io::Result<()> {
+        use std::os::unix::fs::symlink;
+        let dir = std::env::temp_dir()
+            .canonicalize()?
+            .join(format!("alo-expenses-{}", std::process::id()));
+        std::fs::create_dir(&dir)?;
+        let file = dir.join("amounts.txt");
+        let alias = dir.join("alias.txt");
+        std::fs::write(&file, "20")?;
+        symlink(&file, &alias)?;
+        assert_eq!(read(&file.to_string_lossy())?, "20");
+        assert!(read(&alias.to_string_lossy()).is_err());
+        std::fs::write(&file, "40")?;
+        assert_eq!(read(&file.to_string_lossy())?, "40");
+        std::fs::remove_file(alias)?;
+        std::fs::remove_file(file)?;
+        std::fs::remove_dir(dir)
+    }
 }

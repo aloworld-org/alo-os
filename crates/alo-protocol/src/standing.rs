@@ -439,6 +439,10 @@ mod tests {
         let waiting = approvals.waiting_at(the_moment()).next().unwrap();
         let (_, strings) = a_change_waiting();
         let standing = Standing::of(waiting, &strings, the_moment());
+        assert_eq!(
+            standing.operation(),
+            Some(("accessible.type_text", "hello.txt"))
+        );
         assert_eq!(standing.texts(), [crate::ATextToApprove::of("text", text)]);
 
         let back: Standing =
@@ -455,5 +459,46 @@ mod tests {
         assert!(older.texts().is_empty());
         let rename = Standing::of(the_change(&a_change_waiting().0), &strings, the_moment());
         assert!(!serde_json::to_string(&rename).unwrap().contains("texts"));
+    }
+
+    #[test]
+    fn only_a_button_and_an_exact_file_open_are_eligible() {
+        use alo_capability::Given;
+        let mut verbs = alo_adapters::fallback_verbs::fallback_verbs().unwrap();
+        alo_applications::declare_opening_a_file_into(&mut verbs).unwrap();
+        let app = ("application", Given::text("org.aloworld.Galculator"));
+        let press = |kind: &str| {
+            verbs
+                .call(
+                    "accessible.activate_control",
+                    &[
+                        app.clone(),
+                        ("kind", Given::text(kind)),
+                        ("name", Given::text("3")),
+                    ],
+                )
+                .unwrap()
+        };
+        assert_eq!(
+            Standing::operation_of(&press("button")),
+            Some(("accessible.activate_control".into(), "3".into()))
+        );
+        assert_eq!(Standing::operation_of(&press("check_box")), None);
+        let open = verbs
+            .call(
+                "open_file_in_application",
+                &[app, ("path", Given::text("/tmp/summary.txt"))],
+            )
+            .unwrap();
+        assert_eq!(
+            Standing::operation_of(&open),
+            Some(("open_file_in_application".into(), String::new()))
+        );
+        let (approvals, strings) = a_change_waiting();
+        assert!(
+            Standing::of(the_change(&approvals), &strings, the_moment())
+                .operation()
+                .is_none()
+        );
     }
 }
