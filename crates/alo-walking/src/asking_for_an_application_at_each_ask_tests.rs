@@ -139,3 +139,54 @@ fn papers_is_asked_for_and_is_not_what_was_given_before() {
     assert!(THE_ASK_FOR_AN_APPLICATION.contains("Papers"));
     assert_ne!(PAPERS, crate::writing_in_vscodium::VSCODIUM);
 }
+
+/// Replay the actual grant and card steps with simulated journal events.
+/// Only the grant key may be sent when the pending action is wrong.
+#[test]
+fn a_zero_character_card_alone_cannot_authorize_a_launch() {
+    use crate::Frame;
+    use alo_acting::said_on_the_log::a_card_is_up;
+    assert_eq!(OPEN_APPLICATION, alo_applications::verbs::OPEN_APPLICATION);
+    let section = for_this_task(Walk::named("papers"));
+    let approval = section.steps().iter()
+        .skip_while(|step| !matches!(step, Step::Look { name, .. } if name == "the-sheet-asks-for-papers"))
+        .skip(1)
+        .take_while(|step| !matches!(step, Step::ExpectLine { check, .. } if check == "after its approval alo opens Papers"))
+        .cloned()
+        .fold(Walk::named("grant and approve"), Walk::then);
+    for (verb, app, characters, allowed) in [
+        ("open_application", PAPERS, 0, true),
+        ("open_application", PAPERS, 12, false),
+        ("open_file_in_application", PAPERS, 0, false),
+        ("open_application", "org.gnome.Papers.preview", 0, false),
+    ] {
+        let frames = [0, 99, 99, 99, 99, 0, 0, 0]
+            .into_iter()
+            .map(|n| Frame::filled(16, 16, [n, n, n]))
+            .collect();
+        let mut machine = PicturesAndLines::showing(frames)
+            // A matching launch before the sheet was granted cannot count.
+            .saying(
+                Duration::ZERO,
+                &application_proposal("open_application", PAPERS),
+            )
+            .saying(Duration::from_secs(1), &application_proposal(verb, app))
+            .saying(Duration::from_secs(1), &a_card_is_up(characters));
+        let report = crate::walking::walk(
+            &mut machine,
+            &approval,
+            &nothing_set,
+            Pace {
+                hold: Duration::ZERO,
+                between: Duration::ZERO,
+            },
+        );
+        assert_eq!(report.passed(), allowed, "{}", report.as_text());
+        let expected = if allowed {
+            vec!["ret", "tab", "ret"]
+        } else {
+            vec!["ret"]
+        };
+        assert_eq!(machine.keys_pressed(), expected);
+    }
+}

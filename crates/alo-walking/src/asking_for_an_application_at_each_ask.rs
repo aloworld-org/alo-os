@@ -19,7 +19,8 @@
 //!    while it is up.
 //! 3. **Enter grants *This task*** — the length the keyboard starts on.
 //! 4. **The same action is asked again, on its own card**: the card's
-//!    sentence with nought characters of text. Tab moves to *Allow once* and
+//!    sentence with nought characters of text and the daemon’s pending launch
+//!    for exactly Papers. Tab moves to *Allow once* and
 //!    Enter chooses it.
 //! 5. **Papers opens**: the turn's own sentence for `open_application`, done.
 //! 6. **The task closes, and the grant goes with it**: the shell's sentence for
@@ -35,7 +36,9 @@
 
 use std::time::Duration;
 
-use alo_acting::said_on_the_log::{A_CARD_IS_UP, A_SHEET_ASKS_FOR, A_TASKS_GRANT_WENT};
+use alo_acting::said_on_the_log::{
+    A_CARD_IS_UP, A_SHEET_ASKS_FOR, A_TASKS_GRANT_WENT, APPLICATION_PROPOSAL, application_proposal,
+};
 
 use crate::in_every_shipped_application::{PAPERS, acted, done_in};
 use crate::keys::Chord;
@@ -50,6 +53,9 @@ pub const DOWN_TO_RUNNING_CODE: usize = 2;
 
 /// How long alo is given to say its last words once Papers is open.
 const THE_TURN_ENDS: Duration = Duration::from_secs(45);
+
+/// The launch verb on the daemon protocol.
+const OPEN_APPLICATION: &str = "open_application";
 
 /// What the person asks.
 pub const THE_ASK_FOR_AN_APPLICATION: &str = "Open Papers.";
@@ -96,9 +102,18 @@ pub fn for_this_task(walk: Walk) -> Walk {
         )
         .look("the-sheet-asks-for-papers", look.at_most(minutes(1)))
         // **This task**, where the keyboard starts: Enter grants it.
+        .mark()
         .press(ret.clone())
         .look("papers-given-for-this-task", look)
-        // **The same action, asked again, on its own card.**
+        // A file-opening card can also say zero characters (Walk 51963119545).
+        // Check the first proposal after the grant before pressing Allow once.
+        .expect_line_saying(
+            "the pending action is a launch of Papers",
+            APPLICATION_PROPOSAL,
+            &application_proposal(OPEN_APPLICATION, PAPERS),
+            Since::Mark,
+            minutes(3),
+        )
         .expect_line_saying(
             "the opening is asked again, on its own card",
             A_CARD_IS_UP,
@@ -111,7 +126,7 @@ pub fn for_this_task(walk: Walk) -> Walk {
         .press(ret)
         .expect_line_saying(
             "after its approval alo opens Papers",
-            &acted("open_application", PAPERS),
+            &acted(OPEN_APPLICATION, PAPERS),
             &done_in(PAPERS),
             Since::Mark,
             minutes(3),

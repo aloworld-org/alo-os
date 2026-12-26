@@ -418,7 +418,9 @@ impl<'a, 'm> Turning<'a, 'm> {
         self.became.push((id.as_u64(), Became::Waiting));
         if matches!(
             call.verb(),
-            alo_software::INSTALL_APPLICATION | alo_applications::OPEN_FILE_IN_APPLICATION
+            alo_software::INSTALL_APPLICATION
+                | alo_applications::OPEN_FILE_IN_APPLICATION
+                | alo_applications::verbs::OPEN_APPLICATION
         ) && let Some(alo_capability::Value::Application(identifier)) = call.value("application")
         {
             eprintln!(
