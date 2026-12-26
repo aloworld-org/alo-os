@@ -225,9 +225,17 @@ fn wait_for_editor(progress: &mut Child, sock: &mut UnixStream) -> io::Result<()
             "{message}"
         )
     };
-    send(progress, "Waiting for Geany access in Settings…")?;
-    for _ in 0..120 {
-        require(progress.try_wait()?.is_none() && checking())?;
+    for tick in 0..120 {
+        if progress.try_wait()?.is_some() {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "Stopped before opening Geany.",
+            ));
+        }
+        if tick == 0 {
+            send(progress, "Waiting for Geany access in Settings…")?;
+        }
+        require(checking())?;
         let now = std::time::SystemTime::now();
         if alo_remembering::remembered(&alo_remembering::this_persons_grants(), now)
             .is_ok_and(|g| g.permits(&Grantee::named("alo"), &Ask::Application(EDIT.into()), now))
@@ -293,6 +301,8 @@ impl Task<'_> {
                 wait_for_editor(progress, &mut sock)?;
                 log.push("Geany access restored. Continuing from Calculator result.".into());
             }
+            // Leave time to Stop between independently verified actions.
+            std::thread::sleep(Duration::from_secs(1));
             let c = pending(&mut lines, &door)?;
             require(
                 step.permits(&c)
@@ -309,6 +319,9 @@ impl Task<'_> {
             if let Some(entry) = log.last_mut() {
                 *entry = format!("{} — done", c.sentence().text());
             }
+            // Allow the native document and display to settle before rereading.
+            std::thread::sleep(Duration::from_millis(800));
+            require(progress.try_wait()?.is_none())?;
             writeln!(
                 sock,
                 "{}",
@@ -365,6 +378,12 @@ fn start() -> io::Result<()> {
     progress.wait()?;
     let message = if result.is_ok() {
         format!("Saved and verified in Geany\n\n{summary}\n\n{output}")
+    } else if result
+        .as_ref()
+        .is_err_and(|e| e.kind() == io::ErrorKind::Interrupted)
+        && read(output).is_ok_and(|text| text.is_empty())
+    {
+        "Stopped before saving. The destination is still empty.".into()
     } else {
         HALT.into()
     };
@@ -504,5 +523,22 @@ mod tests {
         std::fs::remove_file(alias)?;
         std::fs::remove_file(file)?;
         std::fs::remove_dir(dir)
+    }
+
+    #[test]
+    fn closing_progress_ends_the_pause_without_sending_a_grant() -> io::Result<()> {
+        let mut closed = Command::new("/usr/bin/true")
+            .stdin(Stdio::piped())
+            .spawn()?;
+        closed.wait()?;
+        let (mut client, mut peer) = UnixStream::pair()?;
+        let stopped = wait_for_editor(&mut closed, &mut client);
+        assert!(matches!(stopped,Err(e) if e.kind()==io::ErrorKind::Interrupted));
+        drop(closed);
+        drop(client);
+        let mut bytes = Vec::new();
+        peer.read_to_end(&mut bytes)?;
+        assert!(bytes.is_empty());
+        Ok(())
     }
 }
