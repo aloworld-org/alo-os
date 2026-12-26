@@ -49,7 +49,9 @@ fn main() -> ExitCode {
         }
     }
     let secret = |name: &str| std::env::var(name).ok().filter(|it| !it.is_empty());
-    let the_walk = if asked.first_task {
+    let the_walk = if secret(alo_walking::THE_PROVIDER_KEY).is_none() && !asked.first_task {
+        alo_walking::the_first_walk::expenses_probe()
+    } else if asked.first_task {
         if secret(alo_walking::THE_PROVIDER_KEY).is_none_or(|key| key.trim().is_empty()) {
             eprintln!("alo-walk: --first-task requires ALO_WALK_PROVIDER_KEY");
             return ExitCode::from(2);

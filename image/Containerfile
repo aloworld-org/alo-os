@@ -516,7 +516,8 @@ COPY --from=built /alo-os/target/${THE_TARGET}/release/alo-their-folders /usr/li
 # settings say German is given `Dokumente` in a throwaway home. A file being
 # there is not the same as it being read, which this repository has learnt
 # about a converter, a decoder and a language sheet.
-RUN dnf install --assumeyes --setopt=install_weak_deps=False xdg-user-dirs \
+COPY image/expenses-probe.py /usr/libexec/expenses-probe.py
+RUN dnf install --assumeyes --setopt=install_weak_deps=False geany galculator flatpak-spawn util-linux glycin-loaders dejavu-sans-fonts python3 xdg-user-dirs \
  && dnf clean all \
  && systemctl --global mask xdg-user-dirs.service \
  && test -L /etc/systemd/user/xdg-user-dirs.service \
@@ -561,6 +562,7 @@ COPY --from=built /alo-os/target/${THE_TARGET}/release/alo-sessiond /usr/libexec
 COPY --from=shell /alo-os/target/release/alo-compositor /usr/bin/alo-compositor
 COPY --from=shell /alo-os/target/release/alo-expenses /usr/bin/alo-expenses
 COPY image/expenses-dialog.py /usr/libexec/expenses-dialog.py
+COPY --from=shell /alo-os/target/release/expenses-trial /usr/libexec/expenses-trial
 COPY --from=shell /alo-os/target/release/alo-desktop /usr/bin/alo-desktop
 # The screens before sign-in, read aloud (ADR 0155): run as the sign-in login by
 # its own manager, never by a person, so it is in libexec rather than on the PATH.
@@ -649,6 +651,9 @@ RUN dnf install --assumeyes --setopt=install_weak_deps=False flatpak \
  && dnf clean all \
  && flatpak remote-add --if-not-exists --system flathub \
       https://dl.flathub.org/repo/flathub.flatpakrepo
+
+COPY image/expenses-bundles.sh /usr/libexec/expenses-bundles.sh
+RUN bash /usr/libexec/expenses-bundles.sh
 
 # **A file the person chooses reaches the application that asked**, through
 # upstream's documents portal ([ADR 0159](../docs/decisions/0159-a-chosen-file-reaches-an-application-through-the-documents-portal.md)).
