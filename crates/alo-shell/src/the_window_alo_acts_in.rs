@@ -139,6 +139,26 @@ fn the_task_at_work(tasks: &TheTasks) -> Option<WhichTask> {
 }
 
 impl crate::Server {
+    /// An approval can bring the task back into view while its editor
+    /// retains Wayland focus. Only keep that exact surface drawing while
+    /// the same task is working. Neither the view nor input focus moves.
+    pub(crate) fn the_task_covers_its_editor(&self, root: &WlSurface) -> bool {
+        let Some(holder) = self.the_task_with_the_keyboard else {
+            return false;
+        };
+        self.the_kind_in_front() == crate::which_window_is_in_front::AKindOfWindow::TaskWindows
+            && self.tasks().the_one_in_front() == Some(holder)
+            && self
+                .tasks()
+                .the(holder)
+                .is_some_and(|task| task.progress_word() == alo_tasks::words::EXECUTING)
+            && self.the_windows_alo_acts_in.acting.iter().any(|acted| {
+                acted.which == holder
+                    && acted.surface == *root
+                    && acted.application == "com.vscodium.codium"
+            })
+    }
+
     /// **alo is acting in this window**: it wears the task at work, for that
     /// task's turn. Answers which task, or [`None`] when no task is at work
     /// and nothing was marked.
