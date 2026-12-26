@@ -1512,3 +1512,57 @@ fn expenses_resume_after_typing_without_replaying_the_write() {
         assert!(calls.is_empty());
     }
 }
+
+/// A matching number cannot disambiguate a second, partially observed field.
+/// Exercise the real planner with synthetic window reports and no live apps.
+#[test]
+fn expenses_stop_when_an_incomplete_field_could_be_the_display() {
+    let calc = "org.aloworld.Galculator";
+    for index in [2, 4, 12] {
+        for incomplete in ["truncated", "unreadable", "conflicting"] {
+            let mut replies = replies_for(calc, "org.aloworld.Geany");
+            let ToAnAgent::Did(Done::WindowsShowed { windows, .. }) =
+                replies.get_mut(index).unwrap()
+            else {
+                panic!("expected a calculator observation");
+            };
+            let things = &mut windows.first_mut().unwrap().things;
+            let mut extra = things.iter().find(|t| t.is == "field").unwrap().clone();
+            extra.shows = Some("99".into());
+            match incomplete {
+                "truncated" => extra.cut_short = true,
+                "unreadable" => {
+                    extra.cannot_be_read = Some("not-described".into());
+                    extra.shows = None;
+                }
+                _ => {}
+            }
+            things.push(extra);
+            let (outcome, door) = drive_for(calc, replies, &|| false);
+            assert!(
+                matches!(outcome, WhatHappened::ItWasRefused { .. }),
+                "{index}: {incomplete}"
+            );
+            assert_eq!(door.asked.len(), index + 1);
+        }
+    }
+}
+
+/// Empty inputs and non-display labels do not supply a second result.
+#[test]
+fn expenses_accept_one_complete_display_beside_an_empty_field_and_label() {
+    let mut replies = expense_replies();
+    let ToAnAgent::Did(Done::WindowsShowed { windows, .. }) = replies.get_mut(12).unwrap() else {
+        panic!("expected a calculator observation");
+    };
+    let things = &mut windows.first_mut().unwrap().things;
+    let mut blank = things.iter().find(|t| t.is == "field").unwrap().clone();
+    let mut label = blank.clone();
+    blank.shows = Some(" ".into());
+    label.is = "text".into();
+    label.cut_short = true;
+    things.extend([blank, label]);
+    let (outcome, door) = expense_drive(replies, &|| false);
+    assert!(matches!(outcome, WhatHappened::ItWasAnsweredInWords { .. }));
+    assert_eq!(door.asked.len(), 19);
+}
