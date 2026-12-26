@@ -366,17 +366,11 @@ fn driving_from(
     for _ in 0..how_far.rounds() {
         if let Some(id) = launch
             && !steps.is_empty()
+            && !crate::explicit_launch::confirmed(id, &steps)
         {
-            return if crate::explicit_launch::confirmed(id, &steps) {
-                WhatHappened::ItWasAnsweredInWords {
-                    said: "I asked the desktop to open the application.".into(),
-                    after: steps,
-                }
-            } else {
-                WhatHappened::ItWasRefused {
-                    said: "I couldn't confirm the launch request.".into(),
-                    after: steps,
-                }
+            return WhatHappened::ItWasRefused {
+                said: "I couldn't confirm the launch request.".into(),
+                after: steps,
             };
         }
         if let (Some(target), Some(last)) = (window, steps.last())
@@ -494,12 +488,16 @@ fn driving_from(
                 crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
             }
             if let Some(id) = launch {
-                shown.push_str("\nOnly launch the named application. Return exactly this proposal without opening any file or inspecting a window.\n");
-                shown.push_str(
-                    &crate::explicit_launch::proposal(id)
-                        .written()
-                        .unwrap_or_default(),
-                );
+                if steps.is_empty() {
+                    shown.push_str("\nOnly launch the named application. Return exactly this proposal without opening any file.\n");
+                    shown.push_str(
+                        &crate::explicit_launch::proposal(id)
+                            .written()
+                            .unwrap_or_default(),
+                    );
+                } else {
+                    shown.push_str("\nThe desktop accepted the launch request. Answer in words now. Do not repeat the launch or open a document.\n");
+                }
             }
             let asked = FromAnAgent::Ask {
                 question: shown,
@@ -530,7 +528,21 @@ fn driving_from(
         };
 
         let said = if let Some(id) = launch {
-            let expected = crate::explicit_launch::proposal(id);
+            let expected = if steps.is_empty() {
+                crate::explicit_launch::proposal(id)
+            } else if alo_instructing::the_answer_in(&said).is_some() {
+                return WhatHappened::ItWasAnsweredInWords {
+                    said: "I asked the desktop to open the application.".into(),
+                    after: steps,
+                };
+            } else if steps.len() == 1 {
+                crate::explicit_launch::observe(id)
+            } else {
+                return WhatHappened::ItWasRefused {
+                    said: "I requested the launch but couldn't confirm the window.".into(),
+                    after: steps,
+                };
+            };
             if FromAnAgent::read(&said).ok().as_ref() != Some(&expected) {
                 return WhatHappened::ItWasRefused {
                     said: "The proposed action did not match the application you asked to open."

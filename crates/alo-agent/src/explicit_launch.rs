@@ -41,10 +41,31 @@ pub(crate) fn proposal(id: &str) -> FromAnAgent {
     }
 }
 
-/// A launch receipt confirms the request was sent, not window readiness.
+/// The only optional follow-up is observing the same application's window.
+pub(crate) fn observe(id: &str) -> FromAnAgent {
+    FromAnAgent::Read {
+        verb: alo_instructing::working_in_an_application::READ_WINDOW.into(),
+        given: vec![Argument::of("application", Given::text(id))],
+    }
+}
+
+/// The daemon confirms the launch request, not window readiness. A failed
+/// observation must never authorize another launch or a file operation.
 pub(crate) fn confirmed(id: &str, history: &[AStep]) -> bool {
-    matches!(history, [step] if proposal(id).written().is_ok_and(|line| step.matches_request(&line))
-        && crate::window_controls::executed(step) == Some(Done::of_an_application_act("open", id)))
+    let Some((step, rest)) = history.split_first() else {
+        return false;
+    };
+    proposal(id)
+        .written()
+        .is_ok_and(|line| step.matches_request(&line))
+        && crate::window_controls::executed(step) == Some(Done::of_an_application_act("open", id))
+        && match rest {
+            [] => true,
+            [read] => observe(id)
+                .written()
+                .is_ok_and(|line| read.matches_request(&line)),
+            _ => false,
+        }
 }
 
 #[cfg(test)]
