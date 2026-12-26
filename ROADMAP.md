@@ -48,6 +48,34 @@ saved file independently against the requested result. Use synthetic data.
 5. Demonstrate the full journey on a fresh Fedora VM with the live agent
    and production daemon. Preserve test evidence and list unsupported steps.
 
+### Fedora VM evidence, 26 December 2026
+
+**Workstreams 11 and 16.** The [expenses Walk](https://github.com/aloworld-org/alo-os/actions/runs/51945595585)
+on test build `8e856ef` passed all 56 checks with no skips. The installed
+agent and production daemon ran a deterministic task with synthetic data.
+The `alo-expenses` window asked once for the task and kept individual
+actions in Activity. The fixture scripted keyboard input and task grants
+for custom Calculator and Geany Flatpaks.
+
+- Five Calculator actions preceded a pause for Geany permission. After
+  the grant, the agent saved once in Geany without repeating the calculation.
+  An independent file check and terminal readback confirmed a subtotal of
+  240.00, tax of 36.00 and total of 276.00.
+- In a separate trial, Stop during the permission pause left the destination
+  empty. The fixture confirmed removal of task grants after both trials.
+
+Still to prove are reading the selected document through a separate app,
+the general Ask alo flow with local inference, ordinary app installations,
+interactive grant selection and recovery after a process restart.
+
+**Workstreams 1, 5 and 12.** The [desktop Walk](https://github.com/aloworld-org/alo-os/actions/runs/51944374199)
+on `main` at `eb96e6c` passed the window control sections and both
+VSCodium journeys (26 bytes at full access and 29 after approval).
+Papers opened, but the screen stayed unchanged for 60 seconds after
+the first close attempt. The second close and grant revocation checks
+never ran. With 266 passes, one failure, 33 skips and two checks unreached,
+this run cannot count toward five consecutive green desktop Walks.
+
 ### Launch review targets
 
 Require zero known critical bugs or security findings, unauthorized actions,
