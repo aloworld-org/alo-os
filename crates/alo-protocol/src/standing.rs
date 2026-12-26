@@ -46,6 +46,10 @@ use crate::wording::Wording;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Standing {
+    /// Exact operation and target for bounded desktop tasks. File paths,
+    /// application identities and inserted text stay in touches and texts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    operation: Option<(String, String)>,
     /// The number to answer it by.
     number: u64,
     /// What the person is being asked, in the language they read.
@@ -85,6 +89,28 @@ pub struct Standing {
 }
 
 impl Standing {
+    /// The checked verb and control name. Missing for commands, older peers
+    /// and any other argument shape, which require individual review.
+    #[must_use]
+    pub fn operation(&self) -> Option<(&str, &str)> {
+        self.operation
+            .as_ref()
+            .map(|(verb, name)| (verb.as_str(), name.as_str()))
+    }
+
+    /// Keep control identity independent of display names and translations.
+    fn operation_of(call: &alo_capability::Call) -> Option<(String, String)> {
+        let name = match (call.verb(), call.values().len()) {
+            ("accessible.activate_control", 3) if call.value("kind")?.describe() == "button" => {
+                call.value("name")?.describe()
+            }
+            ("open_file_in_application", 2) => String::new(),
+            ("accessible.type_text", 3) => call.value("name")?.describe(),
+            _ => return None,
+        };
+        Some((call.verb().to_owned(), name))
+    }
+
     /// A change waiting, as it goes on the wire.
     ///
     /// `now` is the machine's moment, as everywhere else in this workspace:
@@ -93,6 +119,7 @@ impl Standing {
     #[must_use]
     pub fn of(waiting: &Waiting, strings: &Strings, now: SystemTime) -> Self {
         Self {
+            operation: Self::operation_of(waiting.proposal.call()),
             number: waiting.id.as_u64(),
             sentence: Wording::of(&waiting.proposal.sentence(strings)),
             lapses_in: waiting
@@ -138,6 +165,7 @@ impl Standing {
     ) -> Self {
         Self {
             number: waiting.id.as_u64(),
+            operation: None,
             sentence: Wording::of(&waiting.sentence(strings)),
             lapses_in: waiting.lapses_in(now).map(|left| left.as_secs().max(1)),
             from: None,
@@ -411,6 +439,10 @@ mod tests {
         let waiting = approvals.waiting_at(the_moment()).next().unwrap();
         let (_, strings) = a_change_waiting();
         let standing = Standing::of(waiting, &strings, the_moment());
+        assert_eq!(
+            standing.operation(),
+            Some(("accessible.type_text", "hello.txt"))
+        );
         assert_eq!(standing.texts(), [crate::ATextToApprove::of("text", text)]);
 
         let back: Standing =
@@ -427,5 +459,46 @@ mod tests {
         assert!(older.texts().is_empty());
         let rename = Standing::of(the_change(&a_change_waiting().0), &strings, the_moment());
         assert!(!serde_json::to_string(&rename).unwrap().contains("texts"));
+    }
+
+    #[test]
+    fn only_a_button_and_an_exact_file_open_are_eligible() {
+        use alo_capability::Given;
+        let mut verbs = alo_adapters::fallback_verbs::fallback_verbs().unwrap();
+        alo_applications::declare_opening_a_file_into(&mut verbs).unwrap();
+        let app = ("application", Given::text("org.aloworld.Galculator"));
+        let press = |kind: &str| {
+            verbs
+                .call(
+                    "accessible.activate_control",
+                    &[
+                        app.clone(),
+                        ("kind", Given::text(kind)),
+                        ("name", Given::text("3")),
+                    ],
+                )
+                .unwrap()
+        };
+        assert_eq!(
+            Standing::operation_of(&press("button")),
+            Some(("accessible.activate_control".into(), "3".into()))
+        );
+        assert_eq!(Standing::operation_of(&press("check_box")), None);
+        let open = verbs
+            .call(
+                "open_file_in_application",
+                &[app, ("path", Given::text("/tmp/summary.txt"))],
+            )
+            .unwrap();
+        assert_eq!(
+            Standing::operation_of(&open),
+            Some(("open_file_in_application".into(), String::new()))
+        );
+        let (approvals, strings) = a_change_waiting();
+        assert!(
+            Standing::of(the_change(&approvals), &strings, the_moment())
+                .operation()
+                .is_none()
+        );
     }
 }
