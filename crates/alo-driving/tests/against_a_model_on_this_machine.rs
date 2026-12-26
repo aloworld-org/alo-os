@@ -62,7 +62,7 @@
 //! | `ALO_DRIVING_ENDPOINT` | Where the runtime is, defaulting to `alo_models::ollama::DEFAULT_ENDPOINT` |
 //! | `ALO_DRIVING_ROUNDS` | How many times to put the whole set, defaulting to one. A model is not deterministic, and `measured.rs` says repeats are a bigger sample rather than a different method |
 //! | `ALO_DRIVING_ASKED` | `in-the-envelope` to hold the answer to the protocol's envelope (ADR 0032), which earns `drives_verbs_in_the_envelope`; `held-to-the-whole-call` to hold every token of it to a grammar for the whole call, served by `llama.cpp`'s server on `127.0.0.1:8081` (ADR 0035, task 17); unset to ask freely, which earns `drives_verbs` |
-//! | `ALO_DRIVING_INSTRUCTIONS` | `one-example-per-door` to open every prompt with `alo_driving::ONE_EXAMPLE_PER_DOOR` (ADR 0034); unset for the instructions every grade before it was earned under. The run prints their digest, which the grade records |
+//! | `ALO_DRIVING_INSTRUCTIONS` | `current` for the instructions shown to a turn today, `one-example-per-door` to open every prompt with `alo_driving::ONE_EXAMPLE_PER_DOOR` (ADR 0034); unset for the instructions every grade before it was earned under. The run prints their digest, which the grade records |
 //!
 //! The loop itself is `tests/measuring/mod.rs`, shared with
 //! `against_a_file_brought_to_this_machine.rs`, so a catalogue entry and a file
@@ -129,12 +129,39 @@ fn the_fixed_set_put_to_a_model_that_exists() {
              `{other}`"
         ),
     };
-    let instructions = match measuring::said(WHICH_INSTRUCTIONS).as_deref() {
-        None => alo_driving::Instructions::AsFirstWritten,
-        Some("one-example-per-door") => alo_driving::Instructions::OneExamplePerDoor,
-        Some(other) => {
-            panic!("{WHICH_INSTRUCTIONS} is `one-example-per-door` or unset, not `{other}`")
-        }
-    };
+    let instructions = instructions_for(measuring::said(WHICH_INSTRUCTIONS).as_deref());
     measuring::the_fixed_set_put_to(&model, &endpoint, rounds, asked, instructions);
+}
+
+/// Keep historical measurements reproducible while following production on request.
+fn instructions_for(choice: Option<&str>) -> alo_driving::Instructions {
+    use alo_driving::Instructions;
+    match choice {
+        None => Instructions::AsFirstWritten,
+        Some("one-example-per-door") => Instructions::OneExamplePerDoor,
+        Some("current") => Instructions::SHOWN_TO_A_TURN,
+        Some(other) => panic!(
+            "{WHICH_INSTRUCTIONS} is `current`, `one-example-per-door` or unset, not `{other}`"
+        ),
+    }
+}
+
+#[test]
+fn current_follows_the_agent_and_historical_choices_stay_fixed() {
+    use alo_driving::Instructions;
+    assert_eq!(
+        instructions_for(Some("current")),
+        Instructions::SHOWN_TO_A_TURN
+    );
+    assert_eq!(instructions_for(None), Instructions::AsFirstWritten);
+    assert_eq!(
+        instructions_for(Some("one-example-per-door")),
+        Instructions::OneExamplePerDoor
+    );
+}
+
+#[test]
+#[should_panic(expected = "ALO_DRIVING_INSTRUCTIONS")]
+fn an_unknown_choice_never_silently_measures_a_different_prompt() {
+    let _ = instructions_for(Some("curent"));
 }
