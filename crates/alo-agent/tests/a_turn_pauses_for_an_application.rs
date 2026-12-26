@@ -540,3 +540,166 @@ fn literal_vscodium_edit_needs_its_own_approval() {
     }
     assert_eq!(door.asked.len(), 3);
 }
+
+/// Simulated replies for the standalone launch in Fedora Walk 51963119545.
+#[test]
+fn a_plain_launch_never_opens_a_document_or_proposes_a_second_action() {
+    use alo_instructing::TheApplicationsInstalled;
+    use alo_protocol::{Done, ToAPerson};
+    let app = "org.gnome.Papers";
+    let reach = WhatItMayReach::nothing().with_these_applications(Some(
+        TheApplicationsInstalled::of([(app, Some("Document Viewer"))]),
+    ));
+    let open = OPEN_CODIUM.replace("com.vscodium.codium", app);
+    let drive = |door: &mut ADoorThatAnswers, steps| {
+        alo_agent::driving_on(
+            &TheConversationSoFar::nothing(),
+            None,
+            "Open Papers.",
+            &the_verbs(),
+            &reach,
+            door,
+            HowFar::THE_ORDINARY.pausing_for_an_application(),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+            steps,
+        )
+    };
+    for wrong in [
+        r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"org.gnome.Papers"},{"named":"path","is":"/work/private.pdf"}]}}}"#,
+        OPEN_CODIUM,
+        AN_ANSWER,
+    ] {
+        let mut door = ADoorThatAnswers {
+            answers: vec![the_model_said(wrong)],
+            asked: vec![],
+        };
+        assert!(matches!(
+            drive(&mut door, vec![]),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert!(
+            matches!(door.asked.as_slice(), [FromAnAgent::Ask {question, ..}] if question.contains(&open))
+        );
+    }
+    let mut door = ADoorThatAnswers {
+        answers: vec![the_model_said(&open), refused()],
+        asked: vec![],
+    };
+    assert!(matches!(
+        drive(&mut door, vec![]),
+        WhatHappened::AnApplicationWasRefused { .. }
+    ));
+    let mut door = ADoorThatAnswers {
+        answers: vec![the_model_said(&open), waiting_as(1, "Open")],
+        asked: vec![],
+    };
+    let waiting = drive(&mut door, vec![]);
+    assert!(matches!(waiting, WhatHappened::AChangeIsWaiting { .. }));
+    for (act, id, confirmed) in [
+        ("open", app, true),
+        ("close", app, false),
+        ("open", "other", false),
+    ] {
+        let history = waiting
+            .going_on_after(&ToAPerson::Did(Done::of_an_application_act(act, id)))
+            .unwrap();
+        let mut resumed = ADoorThatAnswers {
+            answers: vec![the_model_said(AN_ANSWER)],
+            asked: vec![],
+        };
+        let result = drive(&mut resumed, history);
+        assert_eq!(
+            matches!(result, WhatHappened::ItWasAnsweredInWords { .. }),
+            confirmed
+        );
+        assert_eq!(resumed.asked.len(), usize::from(confirmed));
+    }
+    let history = waiting
+        .going_on_after(&ToAPerson::Did(Done::of_an_application_act("open", app)))
+        .unwrap();
+    let look = r#"{"format":1,"asks":{"read":{"verb":"accessible.read_window","given":[{"named":"application","is":"org.gnome.Papers"}]}}}"#;
+    let wrong = look.replace(app, "other");
+    let mut unrelated = history.clone();
+    unrelated.push(alo_instructing::AStep::of(&wrong, "unavailable"));
+    let mut duplicate = history.clone();
+    duplicate.extend(history.clone());
+    for invalid in [unrelated, duplicate] {
+        let mut resumed = ADoorThatAnswers {
+            answers: vec![],
+            asked: vec![],
+        };
+        assert!(matches!(
+            drive(&mut resumed, invalid),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert!(resumed.asked.is_empty());
+    }
+    for action in [open.as_str(), &wrong] {
+        let mut resumed = ADoorThatAnswers {
+            answers: vec![the_model_said(action)],
+            asked: vec![],
+        };
+        assert!(matches!(
+            drive(&mut resumed, history.clone()),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert!(matches!(
+            resumed.asked.as_slice(),
+            [FromAnAgent::Ask { .. }]
+        ));
+    }
+    for followup in [open.as_str(), look, &wrong] {
+        let mut resumed = ADoorThatAnswers {
+            answers: vec![the_model_said(look), refused(), the_model_said(followup)],
+            asked: vec![],
+        };
+        assert!(matches!(
+            drive(&mut resumed, history.clone()),
+            WhatHappened::ItWasRefused { .. }
+        ));
+        assert!(matches!(
+            resumed.asked.as_slice(),
+            [
+                FromAnAgent::Ask { .. },
+                FromAnAgent::Read { .. },
+                FromAnAgent::Ask { .. }
+            ]
+        ));
+    }
+}
+
+/// A window-scoped request and a follow-up each retain their original context.
+#[test]
+fn a_launch_hint_requires_both_a_new_conversation_and_no_window() {
+    use alo_instructing::{AnEarlierTurn, TheApplicationsInstalled, TheWindowOffered};
+    let reach = WhatItMayReach::nothing().with_these_applications(Some(
+        TheApplicationsInstalled::of([("org.gnome.Papers", None)]),
+    ));
+    let window = TheWindowOffered::of("Notes", "org.example.Notes").unwrap();
+    let earlier = TheConversationSoFar::of(vec![AnEarlierTurn::ThePersonSaid("before".into())]);
+    for (prior, target) in [
+        (earlier, None),
+        (TheConversationSoFar::nothing(), Some(&window)),
+    ] {
+        let mut door = ADoorThatAnswers {
+            answers: vec![the_model_said(AN_ANSWER)],
+            asked: vec![],
+        };
+        let outcome = driving_until_stopped(
+            &prior,
+            target,
+            "Open Papers.",
+            &the_verbs(),
+            &reach,
+            &mut door,
+            HowFar::THE_ORDINARY,
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+        );
+        assert!(matches!(outcome, WhatHappened::ItWasAnsweredInWords { .. }));
+        assert!(
+            matches!(door.asked.as_slice(), [FromAnAgent::Ask {question, ..}] if !question.contains("Only launch the named application"))
+        );
+    }
+}
