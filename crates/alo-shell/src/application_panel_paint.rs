@@ -177,11 +177,26 @@ mod tests {
             heading: (0, 0).into(),
             divider: Rectangle::from_size((1, 620).into()),
             before_alo: None,
-            rows: Vec::new(),
+            rows: vec![crate::window_menu::MenuRow {
+                does: crate::window_menu::WhatARowDoes::HelpWithThisWindow,
+                row: Rectangle::new((14, 558).into(), (324, 46).into()),
+            }],
         };
         for scale in [100, 125, 200] {
             let px = |n| crate::window_menu_paint::scaled(n, scale);
             let (layers, text) = draw(&menu, &mut fonts, scale, px(620));
+            let title = alo_drawing::area::Point::from((px(54), px(16)));
+            assert!(text.iter().any(|ink| ink.area.loc == title));
+            if scale == 200 {
+                // Both curves must follow the display scale. The inner edge
+                // is inset by two physical pixels on each side.
+                let outer = Rectangle::new((28, 1116).into(), (648, 92).into());
+                let inner = Rectangle::new((30, 1118).into(), (644, 88).into());
+                let outline = super::a_rounded_fill(outer, 30.0, [212, 218, 222]);
+                let fill = super::a_rounded_fill(inner, 28.0, [255; 3]);
+                assert!(layers.contains(&outline.ok_or("missing reference outline")?));
+                assert!(layers.contains(&fill.ok_or("missing reference fill")?));
+            }
             let bubble = layers.last().ok_or("missing question")?.area;
             let mut turns = text.iter().rev();
             let question = turns.next().ok_or("missing question text")?.area;
