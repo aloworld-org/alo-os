@@ -68,6 +68,66 @@ pub(crate) fn confirmed(id: &str, history: &[AStep]) -> bool {
         }
 }
 
+/// Recognize a terminal description only. The subject must still pass target().
+pub(crate) fn description_subject(request: &str) -> Option<String> {
+    let lower = request.trim().to_ascii_lowercase();
+    let sentence = lower.strip_suffix('.').unwrap_or(&lower);
+    [
+        " and tell me what its window shows",
+        " and describe its window",
+    ]
+    .into_iter()
+    .find_map(|ending| sentence.strip_suffix(ending).map(str::to_owned))
+}
+
+/// Quote a small sample of accessible labels, never editable field values.
+/// No window content is parsed as a request or sent for another inference.
+pub(crate) fn describe(id: &str, answer: &alo_protocol::ToAnAgent) -> Option<String> {
+    let alo_protocol::ToAnAgent::Did(Done::WindowsShowed {
+        application,
+        windows,
+        ..
+    }) = answer
+    else {
+        return None;
+    };
+    let [window] = windows.as_slice() else {
+        return None;
+    };
+    if application != id {
+        return None;
+    }
+    let mut labels = Vec::new();
+    for raw in std::iter::once(&window.title).chain(
+        window
+            .things
+            .iter()
+            .filter(|t| {
+                !t.cut_short
+                    && t.cannot_be_read.is_none()
+                    && matches!(t.is.as_str(), "button" | "label" | "menu item" | "tab")
+            })
+            .map(|t| &t.name),
+    ) {
+        let label = raw.trim();
+        if label.is_empty()
+            || label.contains(char::is_control)
+            || label.chars().count() > 80
+            || labels.contains(&label)
+        {
+            continue;
+        }
+        labels.push(label);
+        if labels.len() == 4 {
+            break;
+        }
+    }
+    if labels.is_empty() {
+        return None;
+    }
+    Some(format!("The window shows “{}”.", labels.join("”, “")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -103,5 +163,76 @@ mod tests {
             assert_eq!(target(text, &reach), Ok(None), "{text}");
         }
         assert_eq!(target("Open Reader", &WhatItMayReach::not_said()), Ok(None));
+    }
+}
+
+#[cfg(test)]
+mod description_tests {
+    use super::*;
+    use alo_protocol::{AWindowShowed, OneThingShown, ToAnAgent};
+
+    #[test]
+    fn only_bounded_distinct_readable_labels_are_quoted() {
+        let label = |name: &str| OneThingShown {
+            is: "label".into(),
+            name: name.into(),
+            shows: Some("private".into()),
+            greyed_out: false,
+            on: None,
+            cannot_be_read: None,
+            cut_short: false,
+            selected: None,
+            value: None,
+        };
+        let window = |things| AWindowShowed {
+            title: String::new(),
+            things,
+        };
+        let reply = |windows| {
+            ToAnAgent::Did(Done::WindowsShowed {
+                application: "app".into(),
+                windows,
+                not_all_read: true,
+                told: vec![],
+            })
+        };
+        let mut things = vec![
+            label(" "),
+            label("a\nb"),
+            label(&"x".repeat(81)),
+            OneThingShown {
+                cut_short: true,
+                ..label("partial")
+            },
+            OneThingShown {
+                cannot_be_read: Some("hidden".into()),
+                ..label("secret")
+            },
+            OneThingShown {
+                is: "entry".into(),
+                ..label("input")
+            },
+        ];
+        assert_eq!(describe("app", &reply(vec![window(things.clone())])), None);
+        things.extend([
+            label(&"a".repeat(80)),
+            label("B"),
+            label(" B "),
+            label("C"),
+            label("D"),
+            label("E"),
+        ]);
+        let shown = window(things);
+        assert_eq!(
+            describe("app", &reply(vec![shown.clone(), shown.clone()])),
+            None
+        );
+        assert_eq!(
+            describe("app", &reply(vec![shown])),
+            Some(format!(
+                "The window shows “{}”, “B”, “C”, “D”.",
+                "a".repeat(80)
+            ))
+        );
     }
 }

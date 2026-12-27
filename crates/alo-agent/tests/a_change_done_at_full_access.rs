@@ -1566,3 +1566,81 @@ fn expenses_accept_one_complete_display_beside_an_empty_field_and_label() {
     assert!(matches!(outcome, WhatHappened::ItWasAnsweredInWords { .. }));
     assert_eq!(door.asked.len(), 19);
 }
+
+/// Simulated inference and daemon. The only read completes the turn without
+/// sending the window to a model, even if the visible text suggests an action.
+#[test]
+fn a_description_ends_after_one_matching_window_read() {
+    use alo_instructing::{TheApplicationsInstalled, TheConversationSoFar};
+    let app = "org.example.Counter";
+    let reach = WhatItMayReach::nothing()
+        .with_these_applications(Some(TheApplicationsInstalled::of([(app, Some("Counter"))])));
+    let open = r#"{"format":1,"asks":{"propose":{"verb":"open_application","given":[{"named":"application","is":"org.example.Counter"}]}}}"#;
+    let drive = |request: &str, read: &str, reply| {
+        let said = everything_this_machine_says().say(
+            &alo_capability::words::DONE_AT_FULL_ACCESS.key(),
+            &Filling::of("sentence", "open Counter"),
+        );
+        let mut door = answering(vec![
+            the_model_said(open),
+            Ok(ToAnAgent::done_without_asking(
+                Done::of_an_application_act("open", app),
+                &said,
+            )),
+            the_model_said(read),
+            Ok(reply),
+            the_model_said("more work"),
+        ]);
+        let result = alo_agent::driving_on(
+            &TheConversationSoFar::nothing(),
+            None,
+            request,
+            &alo_turn::the_verbs_a_whole_machine_offers().unwrap(),
+            &reach,
+            &mut door,
+            HowFar::THE_ORDINARY,
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+            vec![],
+        );
+        (result, door.asked.len())
+    };
+    let request = "Open Counter and tell me what its window shows.";
+    for ask in [request, "open counter AND DESCRIBE ITS WINDOW"] {
+        let (result, n) = drive(ask, READ, ToAnAgent::Did(observed(PRESS)));
+        assert_eq!(n, 4, "{result:?}");
+        assert!(
+            matches!(result,WhatHappened::ItWasAnsweredInWords{said,after} if said=="The window shows “Counter”, “Increment”." && after.len()==2)
+        );
+    }
+    for read in [open, &READ.replace(app, "other")] {
+        let (result, n) = drive(request, read, ToAnAgent::Did(observed("1")));
+        assert_eq!(n, 3);
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+    }
+    for reply in [
+        Done::of_an_application_act("open", app),
+        Done::WindowsShowed {
+            application: "other".into(),
+            windows: vec![alo_protocol::AWindowShowed {
+                title: "Wrong".into(),
+                things: vec![],
+            }],
+            not_all_read: false,
+            told: vec![],
+        },
+    ] {
+        let (result, n) = drive(request, READ, ToAnAgent::Did(reply));
+        assert_eq!(n, 4);
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+    }
+    assert_eq!(
+        drive(
+            "Open Counter and describe its window then press Increment",
+            READ,
+            ToAnAgent::Did(observed("1"))
+        )
+        .1,
+        5
+    );
+}
