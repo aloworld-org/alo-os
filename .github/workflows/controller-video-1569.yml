@@ -1,0 +1,131 @@
+name: Fedora controller evidence
+on:
+  push:
+    branches: [codex/controller-video-1569]
+    paths: [.github/workflows/controller-video-1569.yml]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8fe34c75dd414e502b54113c1fff10f62c77a653
+          persist-credentials: false
+      - run: test "$(git rev-parse HEAD)" = 8fe34c75dd414e502b54113c1fff10f62c77a653
+      - uses: actions/checkout@v4
+        with:
+          ref: 8fe34c75dd414e502b54113c1fff10f62c77a653
+          path: image-source
+          persist-credentials: false
+      - name: Build the walk harness
+        run: cargo build --release --locked -p alo-walking
+
+      # Nothing is deleted to make room: measured on 2026-11-14, the runner had
+      # 86 GB free before anything ran, and the image and the disk together
+      # used about 9 GB of it. Said on every run, so a smaller runner says so.
+      - name: Say how much room the runner has
+        run: df -h /
+
+      # GitHub's own documented rule for KVM on its hosted Linux runners.
+      - name: Give this job the processor's virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "KVM: \`/dev/kvm\` is readable and writable by this job." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "KVM: \`/dev/kvm\` is not usable by this job, so nothing is walked." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Install the emulator and its firmware
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf ffmpeg
+          qemu-system-x86_64 --version
+
+      - name: Build the walk image from main, or from the branch asked for
+        working-directory: image-source
+        run: |
+          start=$(date +%s)
+          sudo podman build -f image/Containerfile -t localhost/alo-os:walk . > "$RUNNER_TEMP/image-build.log" 2>&1 || { tail -40 "$RUNNER_TEMP/image-build.log"; exit 1; }
+          echo "The image was built in $(( $(date +%s) - start )) s." | tee -a "$GITHUB_STEP_SUMMARY"
+          sudo podman image prune -f > /dev/null
+          df -h /
+      - name: Write the walk disk
+        run: |
+          start=$(date +%s)
+          mkdir -p walk
+          truncate -s 20G walk/alo.raw
+          sudo podman run --rm --privileged --pid=host \
+            --security-opt label=type:unconfined_t \
+            -v /var/lib/containers:/var/lib/containers \
+            -v "$PWD/walk":/output \
+            localhost/alo-os:walk \
+            bootc install to-disk --via-loopback --wipe \
+              --filesystem btrfs /output/alo.raw
+          sudo chown "$(id -u):$(id -g)" walk/alo.raw
+          echo "The disk was written in $(( $(date +%s) - start )) s, $(du -h walk/alo.raw | cut -f1) of it used." | tee -a "$GITHUB_STEP_SUMMARY"
+          sudo podman rmi localhost/alo-os:walk > /dev/null || true
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd walk/vars.fd
+      - name: Walk the desktop without a provider key
+        run: |
+          target/release/alo-walk \
+            --disk walk/alo.raw \
+            --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
+            --variables walk/vars.fd \
+            --out the-walk \
+            --scratch walk
+      - name: Export the desktop sequence
+        run: |
+          set -eu
+          cd the-walk
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          sequence = [
+              ('the-desktop-for-the-pointer', 1.5),
+              ('text-editor', 2.5),
+              ('vscodium', 3),
+              ('band-application-at-rest', 2),
+              ('band-application-after-window-actions', 3),
+              ('band-application-the-panel-closed', 1.5),
+              ('band-application-pointed-for-close', 1.5),
+              ('band-application-after-close', 1),
+              ('band-application-own-header-at-rest', 2),
+              ('band-application-own-header-after-window-actions', 3),
+              ('band-application-own-header-the-panel-closed', 1.5),
+              ('band-task-at-rest', 3),
+              ('band-task-after-window-actions', 2.5),
+              ('band-task-the-panel-closed', 2),
+              ('band-task-pointed-for-close', 1.5),
+              ('band-task-after-close', 2),
+          ]
+          with open('../frames.txt','w') as f:
+              for stem, seconds in sequence:
+                  frame, = [p for p in Path('.').glob('*.png') if re.fullmatch(r'[0-9]+-'+stem+r'\.png',p.name)]
+                  print(f"file 'the-walk/{frame.name}'\nduration {seconds}",file=f)
+              print(f"file 'the-walk/{frame.name}'",file=f)
+          PY
+          cd ..
+          ffmpeg -v error -f concat -safe 0 -i frames.txt -vf fps=24,format=yuv420p -c:v libx264 -crf 16 -movflags +faststart alo-controllers.mp4
+          ffmpeg -xerror -v error -i alo-controllers.mp4 -f null -
+          ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames,duration alo-controllers.mp4
+          sha256sum alo-controllers.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alo-controllers-video
+          path: alo-controllers.mp4
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fedora-evidence
+          path: the-walk
+          retention-days: 7
