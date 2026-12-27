@@ -875,3 +875,24 @@ fn disconnected_before_answer_does_not_log_private_text() {
     the_daemon_answers(&mut turn.daemon, &the_model_said(AN_ANSWER));
     disconnected(turn);
 }
+
+/// Help must finish locally even when there is no daemon to accept a turn.
+#[test]
+fn help_is_written_without_opening_the_daemon() {
+    let folder = tempfile::tempdir().unwrap();
+    for flag in ["--help", "-h"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_alo-agent"))
+            .arg("--at")
+            .arg(folder.path().join("missing.sock"))
+            .arg(flag)
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(output.stderr.is_empty());
+        assert!(
+            output
+                .stdout
+                .starts_with(b"alo-agent: drive one request to its end.\n")
+        );
+    }
+}
