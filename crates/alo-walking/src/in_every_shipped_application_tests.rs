@@ -143,9 +143,9 @@ fn the_phrases_are_the_sentences_own_words() {
 fn the_person_makes_the_three_files_and_says_so() {
     let line = making_the_files();
     for made in [
-        "touch note.txt",
+        "set -C && : > note.txt",
         "base64 -d > picture.png",
-        "tar czf box.tar.gz note.txt",
+        "tar czf - note.txt > box.tar.gz",
     ] {
         assert!(line.contains(made), "{line}");
     }
@@ -277,4 +277,77 @@ fn dolphins_first_read_may_pass_after_a_retry() {
             "{check}"
         );
     }
+}
+
+/// Exercise the actual typed commands with a synthetic home. Stand in for
+/// journald only, leaving the file operations and SHA-256 tool intact.
+#[test]
+fn only_the_fresh_exact_note_passes() -> std::io::Result<()> {
+    use std::process::Command;
+    let home = Command::new("mktemp")
+        .args(["-d", "/tmp/alo-note.XXXXXXXXXX"])
+        .output()?;
+    assert!(home.status.success());
+    let dir = String::from_utf8_lossy(&home.stdout);
+    let dir = std::path::Path::new(dir.trim());
+    let run = |line: &str| {
+        Command::new("bash")
+            .args(["--noprofile", "--norc", "-c"])
+            .arg(format!(
+                r#"systemd-cat() {{ shift 2; "$@"; }}
+{line}"#
+            ))
+            .env("HOME", dir)
+            .output()
+    };
+    let note = dir.join("note.txt");
+    assert!(run(&making_the_files())?.status.success());
+    assert_eq!(std::fs::metadata(&note)?.len(), 0);
+    let walk = at_full_access(Walk::named("every-application"));
+    let Some((line, digest)) = walk.steps().windows(4).find_map(|steps| match steps {
+        [
+            Step::Type(line),
+            Step::Mark,
+            Step::Press(_),
+            Step::ExpectLine {
+                phrase,
+                and_says: Some(expected),
+                since: Since::Mark,
+                ..
+            },
+        ] if phrase == THE_NOTE => Some((line, expected)),
+        _ => None,
+    }) else {
+        panic!("missing independent check")
+    };
+    for text in [
+        String::new(),
+        format!("{THE_TEXT}{THE_TEXT}"),
+        format!("{THE_TEXT}\n"),
+        THE_TEXT.to_owned(),
+    ] {
+        std::fs::write(&note, &text)?;
+        let output = run(line)?;
+        assert!(output.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).contains(digest),
+            text == THE_TEXT
+        );
+    }
+    assert!(!run(&making_the_files())?.status.success());
+    assert_eq!(std::fs::read_to_string(&note)?, THE_TEXT);
+    std::fs::remove_file(&note)?;
+    assert!(!run(line)?.status.success());
+    std::os::unix::fs::symlink("picture.png", &note)?;
+    assert!(!run(line)?.status.success());
+    for file in ["note.txt", "picture.png", "box.tar.gz"] {
+        std::fs::remove_file(dir.join(file))?;
+    }
+    std::fs::write(dir.join("box.tar.gz"), "existing")?;
+    assert!(!run(&making_the_files())?.status.success());
+    assert_eq!(std::fs::read_to_string(dir.join("box.tar.gz"))?, "existing");
+    for file in ["note.txt", "picture.png", "box.tar.gz"] {
+        std::fs::remove_file(dir.join(file))?;
+    }
+    std::fs::remove_dir(dir)
 }
