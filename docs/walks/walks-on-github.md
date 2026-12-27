@@ -17,6 +17,30 @@ For a focused walk from a fresh disk to an agent installing and using Kate,
 see [the first application task](first-application-task.md). It can also start
 from the second disk produced by the release installation test.
 
+## Preparing a local model for a disposable guest
+
+The model service inside Fedora allows only loopback traffic. On a Linux
+host with the complete `qwen2.5:7b-instruct-q4_K_M` Ollama store already
+available, stage the measured `grade-qwen7` profile offline. The first path
+is the store containing `blobs/`. The second must be new and needs about
+4.7 GB free.
+
+```sh
+cargo run --offline -p alo-walking --example stage_local_model -- \
+  /path/to/ollama/models /path/to/new-walk-models
+```
+
+The tool verifies the weights, template, system message and licence against
+the measured manifest. It supplies the original configuration and generation
+parameters, including seed 42 and temperature zero. It writes the manifest
+last. A failed copy can leave an empty destination, so use a fresh path
+for a retry. Keep the resulting store out of Git and uploaded Walk artifacts.
+
+This prepares files only. It does not install them in the guest, select a
+model, grant access, or enable the every-application checks. The original
+CPU measurement used Ollama 0.34.0 with `LLAMA_ARG_REPACK=0`. Its result
+applies to this profile, not to other sampling settings.
+
 ## How to run it
 
 **It runs by itself after every merge to `main`**, on the merged commit, and

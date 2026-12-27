@@ -33,6 +33,8 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+sha2 = { workspace = true }
+tempfile = "3"
 alo-adapters = { path = "../alo-adapters" }
 alo-applications = { path = "../alo-applications" }
 # Reads the pictures a walk kept, in `tests/fixtures`, so a check is held to
