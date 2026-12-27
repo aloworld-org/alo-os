@@ -190,7 +190,7 @@ pub fn local_journey() -> Walk {
         )
         .press(Chord::holding(&["ctrl", "alt"], "t"))
         .look("local-model-terminal", Settling::UNDER_KVM.at_most(minute))
-        .type_text(" systemd-cat -t alo-walk-local /usr/libexec/select_walk_model --fresh-walk")
+        .type_text(" systemd-cat -t alo-walk-local /usr/libexec/select_walk_model --fresh-walk --first-english")
         .mark()
         .press(Chord::key("ret"))
         .expect_line_saying(

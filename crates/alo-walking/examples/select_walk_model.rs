@@ -10,7 +10,8 @@
 //! current instructions. Each of list, read, find, rename, move, archive,
 //! open, focus, close and arrange drove in all four fixed-seed rounds.
 //! Those were proposals only, with LLAMA_ARG_REPACK=0 and CPU inference.
-//! This test instrument never changes an existing settings file or a catalogue grade.
+//! The default refuses existing settings. The scripted English first boot
+//! opts in to carrying over only the exact language file the desktop writes.
 
 use alo_choosing::{Choosing, Chosen, Picked, Settings, Which};
 use alo_models::{Driving, Installed, MeasuredOn, Weights};
@@ -112,13 +113,71 @@ fn select(path: &Path, version: &Value, tags: &Value) -> io::Result<()> {
     Ok(())
 }
 
-fn main() -> io::Result<()> {
-    if !env::args_os()
-        .skip(1)
-        .eq([std::ffi::OsString::from("--fresh-walk")])
-    {
-        return Err(io::Error::other("usage: select_walk_model --fresh-walk"));
+/// First sign-in saves the language before the Walk can reach a terminal.
+/// Accept exactly that fixture, including the format and absence of any choice.
+const ENGLISH: &str = "format = 3\n\n[reading]\nlanguages = [\"en\"]\n";
+
+/// Report invalid settings without logging their contents.
+fn bad_settings() -> io::Error {
+    io::Error::other("unexpected Walk login settings")
+}
+
+/// Refuse even a link to a valid fixture.
+fn check_language(path: &Path) -> io::Result<()> {
+    if !path.symlink_metadata()?.is_file() || fs::read(path)? != ENGLISH.as_bytes() {
+        return Err(io::Error::other(
+            "expected only the first English login language",
+        ));
     }
+    Ok(())
+}
+
+/// Stage and validate the whole choice before moving the fixture. Revalidate
+/// the file actually moved and never replace a concurrent writer's settings.
+fn first_english(path: &Path, version: &Value, tags: &Value) -> io::Result<()> {
+    check_language(path)?;
+    let pending = tempfile::tempdir_in(path.parent().ok_or_else(bad_settings)?)?;
+    let staged = pending.path().join("selected");
+    select(&staged, version, tags)?;
+    let initial = Settings::at(path).map_err(|_| bad_settings())?;
+    Choosing::at(&staged)
+        .map_err(|_| bad_settings())?
+        .reading(initial.languages().to_vec())
+        .map_err(|_| bad_settings())?;
+    publish(path, pending, &staged)
+}
+
+/// Move the old entry aside so the final hard link cannot clobber a new one.
+fn publish(path: &Path, pending: tempfile::TempDir, staged: &Path) -> io::Result<()> {
+    let original = pending.path().join("original");
+    fs::rename(path, &original)?;
+    if let Err(error) = check_language(&original).and_then(|()| fs::hard_link(staged, path)) {
+        if fs::hard_link(&original, path).is_err() {
+            // A concurrent change must survive even if restoration is impossible.
+            let saved = pending.keep();
+            return Err(io::Error::other(format!(
+                "original retained in {}",
+                saved.display()
+            )));
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
+fn main() -> io::Result<()> {
+    let args = env::args_os().skip(1).collect::<Vec<_>>();
+    let choose = match args.as_slice() {
+        [flag] if flag == "--fresh-walk" => select,
+        [flag, language] if flag == "--fresh-walk" && language == "--first-english" => {
+            first_english
+        }
+        _ => {
+            return Err(io::Error::other(
+                "usage: select_walk_model --fresh-walk [--first-english]",
+            ));
+        }
+    };
     let path = alo_choosing::where_it_is(
         env::var_os(alo_choosing::CONFIG_HOME).as_deref(),
         env::var_os(alo_choosing::HOME).as_deref(),
@@ -130,7 +189,7 @@ fn main() -> io::Result<()> {
         .timeout_global(Some(Duration::from_secs(5)))
         .build()
         .into();
-    select(&path, &read(&agent, "version")?, &read(&agent, "tags")?)?;
+    choose(&path, &read(&agent, "version")?, &read(&agent, "tags")?)?;
     println!("Walk selected local grade-qwen7 {DIGEST}");
     Ok(())
 }
@@ -142,6 +201,72 @@ mod tests {
 
     fn profile() -> Value {
         json!({"name":"grade-qwen7:latest","size":SIZE,"digest":DIGEST,"details":{"quantization_level":"Q4_K_M"}})
+    }
+
+    #[test]
+    fn a_changed_entry_or_failed_link_restores_the_original() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.toml");
+        let staged = dir.path().join("selected");
+        fs::write(&path, ENGLISH)?;
+        assert!(publish(&path, tempfile::tempdir_in(dir.path())?, &staged).is_err());
+        assert_eq!(fs::read_to_string(&path)?, ENGLISH);
+        fs::write(&staged, "new")?;
+        fs::write(&path, "changed")?;
+        assert!(publish(&path, tempfile::tempdir_in(dir.path())?, &staged).is_err());
+        assert_eq!(fs::read_to_string(path)?, "changed");
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_language_file_is_never_a_fixture() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let target = dir.path().join("other");
+        let path = dir.path().join("settings.toml");
+        fs::write(&target, ENGLISH)?;
+        std::os::unix::fs::symlink(&target, &path)?;
+        assert!(check_language(&path).is_err());
+        assert_eq!(fs::read_link(path)?, target);
+        Ok(())
+    }
+
+    #[test]
+    fn only_the_desktops_initial_language_is_carried_over() -> io::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("settings.toml");
+        let version = json!({"version":"0.34.0"});
+        let tags = json!({"models":[profile()]});
+        fs::write(&path, ENGLISH)?;
+        let languages = Settings::at(&path)
+            .map_err(|_| bad_settings())?
+            .languages()
+            .to_vec();
+        let fixture = dir.path().join("desktop");
+        Choosing::at(&fixture)
+            .map_err(|_| bad_settings())?
+            .reading(languages)
+            .map_err(|_| bad_settings())?;
+        assert_eq!(fs::read_to_string(fixture)?, ENGLISH);
+        assert!(select(&path, &version, &tags).is_err());
+        assert!(first_english(&path, &version, &json!({})).is_err());
+        assert_eq!(fs::read_to_string(&path)?, ENGLISH);
+        first_english(&path, &version, &tags)?;
+        let settings = Settings::at(&path).map_err(|_| bad_settings())?;
+        assert_eq!(settings.languages()[0].tag(), "en");
+        assert!(settings.weights().is_some_and(|w| w.can_be_the_agent()));
+        let selected = fs::read(&path)?;
+        assert!(first_english(&path, &version, &tags).is_err());
+        assert_eq!(fs::read(&path)?, selected);
+        for other in [
+            ENGLISH.replace("en", "fr"),
+            format!("{ENGLISH}\n[setup]\nanswered = true\n"),
+        ] {
+            fs::write(&path, &other)?;
+            assert!(first_english(&path, &version, &tags).is_err());
+            assert_eq!(fs::read_to_string(&path)?, other);
+        }
+        Ok(())
     }
 
     #[test]

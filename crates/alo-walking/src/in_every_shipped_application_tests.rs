@@ -394,6 +394,6 @@ fn local_selection_precedes_all_33_required_checks() {
     };
     assert!(
         matches!(before, [.., Step::Type(command), Step::Mark, Step::Press(_), Step::ExpectLine { phrase, and_says: Some(receipt), since: Since::Mark, .. }]
-        if command.contains("/usr/libexec/select_walk_model --fresh-walk") && phrase == "alo-walk-local[" && receipt == &expected)
+        if command.contains("/usr/libexec/select_walk_model --fresh-walk --first-english") && phrase == "alo-walk-local[" && receipt == &expected)
     );
 }
