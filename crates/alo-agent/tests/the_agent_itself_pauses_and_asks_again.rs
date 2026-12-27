@@ -819,3 +819,59 @@ fn explicit_open_holds_only_the_requested_file_until_answered() {
     let mut extra = String::new();
     assert_eq!(turn.daemon.read_line(&mut extra).unwrap(), 0);
 }
+
+/// Keep the input open so the Stop watcher cannot mask a lost reply socket.
+/// The simulated daemon must see EOF, never another request or a replay.
+fn disconnected(mut turn: ATurn) {
+    let mut extra = String::new();
+    assert_eq!(turn.daemon.read_line(&mut extra).unwrap(), 0);
+    let output = turn.agent.wait_with_output().unwrap();
+    let journal = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1), "{journal}");
+    assert_eq!(journal, "alo-agent: could not deliver the reply\n");
+}
+
+#[test]
+fn disconnected_after_execution_does_not_replay_or_panic() {
+    use alo_protocol::what_the_agent_says_back::{WITH_ACTION_REPORTS, WITH_OUTCOME_REPORTS};
+    for marker in [None, Some(WITH_ACTION_REPORTS), Some(WITH_OUTCOME_REPORTS)] {
+        let mut turn = start_with_marker(true, true, marker);
+        automatic_open(&mut turn.daemon);
+        assert!(matches!(
+            the_next_request(&mut turn.daemon),
+            FromAnAgent::Ask { .. }
+        ));
+        turn.output
+            .get_ref()
+            .shutdown(std::net::Shutdown::Read)
+            .unwrap();
+        the_daemon_answers(&mut turn.daemon, &the_model_said(AN_ANSWER));
+        disconnected(turn);
+    }
+}
+
+#[test]
+fn disconnected_before_grant_does_not_wait_for_permission() {
+    let mut turn = a_turn(true);
+    turn.output
+        .get_ref()
+        .shutdown(std::net::Shutdown::Read)
+        .unwrap();
+    the_call_is_refused(&mut turn.daemon);
+    disconnected(turn);
+}
+
+#[test]
+fn disconnected_before_answer_does_not_log_private_text() {
+    let mut turn = a_turn(true);
+    assert!(matches!(
+        the_next_request(&mut turn.daemon),
+        FromAnAgent::Ask { .. }
+    ));
+    turn.output
+        .get_ref()
+        .shutdown(std::net::Shutdown::Read)
+        .unwrap();
+    the_daemon_answers(&mut turn.daemon, &the_model_said(AN_ANSWER));
+    disconnected(turn);
+}
