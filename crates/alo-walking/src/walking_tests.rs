@@ -1129,3 +1129,71 @@ fn a_band_is_pointed_at_again_by_its_latest_line() {
     assert!(report.passed(), "{}", report.as_text());
     assert_eq!(machine.pointed, vec![(420, 73), (420, 73)]);
 }
+
+/// A stale success or a fresh wrong digest must stop before any app keys.
+#[test]
+fn local_selection_failure_leaves_all_applications_unreached() {
+    use crate::step::Step;
+    let journey = crate::in_every_shipped_application::local_journey();
+    let tail = journey.steps().iter().skip_while(
+        |step| !matches!(step, Step::ExpectLine { phrase, .. } if phrase == "alo-walk-local["),
+    );
+    let probe = tail.cloned().fold(
+        Walk::named("selection").wait(Duration::from_secs(1)).mark(),
+        Walk::then,
+    );
+    let mut machine = PicturesAndLines::showing(screens())
+        .saying(Duration::ZERO, "alo-walk-local[12]: Walk selected local grade-qwen7 bd75424089debbbafb2ef0582587f6f33cddf6e3ef7d1f3a2ca806cf74c05a16")
+        .saying(Duration::from_secs(2), "alo-walk-local[13]: Walk selected local grade-qwen7 wrong");
+    let report = walk(&mut machine, &probe, &nothing_set, QUICK);
+    let checks = verdicts(&report);
+    assert_eq!(checks.len(), 35); // selection, 33 app checks and local chat
+    assert_eq!(
+        checks.first().map(|(_, verdict)| *verdict),
+        Some(Verdict::Failed)
+    );
+    assert!(
+        checks
+            .iter()
+            .skip(1)
+            .all(|(_, verdict)| *verdict == Verdict::NotReached)
+    );
+    assert!(machine.keys_pressed().is_empty());
+}
+
+#[test]
+fn local_chat_requires_loopback_and_http_success() {
+    let journey = crate::in_every_shipped_application::local_journey();
+    let check = journey
+        .steps()
+        .iter()
+        .rev()
+        .take(1)
+        .cloned()
+        .fold(Walk::named("chat"), Walk::then);
+    for (line, passes) in [
+        (
+            r#"ollama[12]: [GIN] | 200 | 1s | 127.0.0.1 | POST     "/api/chat""#,
+            true,
+        ),
+        (
+            r#"ollama[12]: [GIN] | 404 | 1s | 127.0.0.1 | POST     "/api/chat""#,
+            false,
+        ),
+        (
+            r#"ollama[12]: [GIN] | 200 | 1s | 127.0.0.1 | GET      "/api/tags""#,
+            false,
+        ),
+        (
+            r#"ollama[12]: [GIN] | 200 | 1s | 192.0.2.1 | POST     "/api/chat""#,
+            false,
+        ),
+    ] {
+        let mut machine = PicturesAndLines::showing(screens()).saying(Duration::from_secs(1), line);
+        assert_eq!(
+            walk(&mut machine, &check, &nothing_set, QUICK).passed(),
+            passes,
+            "{line}"
+        );
+    }
+}

@@ -40,7 +40,7 @@
 //!
 //! # Only when asked for
 //!
-//! The section runs only when `ALO_WALK_EVERY_APPLICATION` is set (to a word
+//! In the desktop Walk the section runs only when `ALO_WALK_EVERY_APPLICATION` is set (to a word
 //! of its own, since the walk redacts every variable it reads) — by the
 //! *Walk* workflow's *every application* box — so that until every check here
 //! passes, a walk after each merge to `main` is not red because of it.
@@ -175,6 +175,39 @@ fn asking(walk: Walk, picture: &str, ask: &str) -> Walk {
         .look(picture, Settling::UNDER_KVM)
         .mark()
         .press(Chord::key("ret"))
+}
+
+/// The explicit local journey requires the entire section, with no secret
+/// or optional gate. A missing selector or wrong manifest stops it before
+/// any requests. The guest is disposable and the first-start choice scripted.
+#[must_use]
+pub fn local_journey() -> Walk {
+    let minute = Duration::from_secs(60);
+    let walk = crate::the_first_walk::first_start("local-applications")
+        .expect_line_saying(
+            "the test account chose full access",
+            "how much can alo do:", "AtFullTrust was chosen", Since::Boot, minute,
+        )
+        .press(Chord::holding(&["ctrl", "alt"], "t"))
+        .look("local-model-terminal", Settling::UNDER_KVM.at_most(minute))
+        .type_text(" systemd-cat -t alo-walk-local /usr/libexec/select_walk_model --fresh-walk")
+        .mark()
+        .press(Chord::key("ret"))
+        .expect_line_saying(
+            "the measured local profile was selected",
+            "alo-walk-local[",
+            "Walk selected local grade-qwen7 bd75424089debbbafb2ef0582587f6f33cddf6e3ef7d1f3a2ca806cf74c05a16",
+            Since::Mark, minute,
+        );
+    // The selector only lists models. Require a successful chat as well,
+    // because deterministic actions alone cannot establish local inference.
+    every_application(walk).expect_line_saying(
+        "the local runtime served a chat",
+        r#" 127.0.0.1 | POST     "/api/chat""#,
+        "| 200 |",
+        Since::Boot,
+        minute,
+    )
 }
 
 /// Then walk every shipped application, at full access.
