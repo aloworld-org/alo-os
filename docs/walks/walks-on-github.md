@@ -96,6 +96,18 @@ and `ALO_WALK_EVERY_APPLICATION` unset. The local mode defaults to
 12288 MiB and refuses less than 10240 MiB. The first boot still needs
 network access to install applications from Flathub.
 
+The guest defaults to four virtual CPUs. On a dedicated KVM host with
+sufficient capacity, add e.g. `--vcpus 16` to the command below. Requests
+above four must fit the parallelism available to the runner. Check the
+guest's Ollama thread count and prompt processing rate in `serial.log`
+before comparing results. More virtual CPUs alone do not guarantee speed.
+
+In [Walk 52079985575](https://github.com/aloworld-org/alo-os/actions/runs/52079985575)
+the four-thread guest processed the first 1,024 tokens at 7.38 tokens per
+second. The 4,801-token Text Editor prompt alone needs over 16 tokens per
+second to fit the 300-second window, before model loading and generation.
+The CPU option changes neither the deadline nor the checks.
+
 ```sh
 "${CARGO_TARGET_DIR:-target}/release/alo-walk" --local-applications \
   --disk walk/alo.raw --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \

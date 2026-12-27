@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! alo-walk --disk alo.raw --firmware OVMF_CODE_4M.fd --variables vars.fd \
-//!          --out the-walk --scratch walk-scratch [--no-kvm] [--first-task | --local-applications] [--memory-mib N]
+//!          --out the-walk --scratch walk-scratch [--no-kvm] [--first-task | --local-applications] [--memory-mib N] [--vcpus N]
 //! ```
 //!
 //! Into `--out`, which is what a workflow uploads: one picture per look,
@@ -53,6 +53,11 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let available = std::thread::available_parallelism().map(|n| n.get());
+    if let Err(why) = check_capacity(asked.booting.processors, available) {
+        eprintln!("alo-walk: {why}");
+        return ExitCode::from(2);
+    }
     for directory in [&asked.out, &asked.scratch] {
         if let Err(why) = std::fs::create_dir_all(directory) {
             eprintln!("alo-walk: {} could not be made: {why}", directory.display());
@@ -142,6 +147,22 @@ fn main() -> ExitCode {
     }
 }
 
+/// A larger VM needs real host capacity. Keep the original four-CPU
+/// configuration usable on small machines, including emulated runs.
+fn check_capacity(requested: u32, available: std::io::Result<usize>) -> Result<(), String> {
+    if requested <= 4 {
+        return Ok(());
+    }
+    let capacity =
+        available.map_err(|why| format!("cannot check host capacity for --vcpus: {why}"))?;
+    if requested as usize > capacity {
+        return Err(format!(
+            "--vcpus requested {requested} but only {capacity} available"
+        ));
+    }
+    Ok(())
+}
+
 /// Read the command line.
 fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let mut disk = None;
@@ -152,6 +173,7 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let mut journey = Journey::Desktop;
     let mut kvm = true;
     let mut memory = None;
+    let mut processors = None;
     let mut given = arguments.into_iter();
     while let Some(argument) = given.next() {
         let mut value = || {
@@ -177,6 +199,16 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
                 };
             }
             "--no-kvm" => kvm = false,
+            "--vcpus" => {
+                if processors.is_some() {
+                    return Err("--vcpus may only be specified once".to_owned());
+                }
+                let count = given
+                    .next()
+                    .and_then(|s| s.parse::<std::num::NonZeroU32>().ok())
+                    .ok_or_else(|| "--vcpus needs a positive integer".to_owned())?;
+                processors = Some(count.get());
+            }
             "--memory-mib" => {
                 if memory.is_some() {
                     return Err("--memory-mib may only be specified once".to_owned());
@@ -213,7 +245,7 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
             qmp_port: 4444,
             kvm,
             memory,
-            processors: 4,
+            processors: processors.unwrap_or(4),
         },
         out: absolute(needed(out, "--out")?),
         scratch,
@@ -244,6 +276,48 @@ mod tests {
                 .map(|s| (*s).to_owned())
                 .collect(),
         )
+    }
+
+    #[test]
+    fn larger_local_guest_changes_only_the_cpu_count() -> Result<(), String> {
+        for mode in [&[][..], &["--first-task"], &["--local-applications"]] {
+            assert_eq!(request(mode)?.booting.processors, 4);
+        }
+        let mut expected = request(&["--local-applications"])?.booting;
+        expected.processors = 16;
+        let larger = request(&["--vcpus", "16", "--local-applications"])?.booting;
+        assert_eq!(larger, expected);
+        assert!(
+            larger
+                .arguments()
+                .windows(2)
+                .any(|pair| pair == ["-smp", "16"])
+        );
+        super::check_capacity(4, Ok(2))?;
+        super::check_capacity(2, Ok(1))?;
+        assert!(super::check_capacity(5, Ok(4)).is_err());
+        super::check_capacity(16, Ok(16))?;
+        super::check_capacity(16, Ok(17))?;
+        assert!(super::check_capacity(16, Ok(15)).is_err());
+        assert!(super::check_capacity(16, Err(std::io::Error::other("unknown"))).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_cpu_counts_never_reach_qemu() {
+        for extra in [
+            &["--vcpus"][..],
+            &["--vcpus", "0"],
+            &["--vcpus", "-1"],
+            &["--vcpus", "16x"],
+            &["--vcpus", "4294967296"],
+            &["--vcpus", "4", "--vcpus", "8"],
+        ] {
+            assert!(
+                matches!(request(extra), Err(why) if why.contains("--vcpus")),
+                "{extra:?}"
+            );
+        }
     }
 
     #[test]
