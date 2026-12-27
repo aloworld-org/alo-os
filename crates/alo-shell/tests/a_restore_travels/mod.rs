@@ -258,3 +258,30 @@ fn a_restore_of_a_window_out_of_sight_looks_at_it() {
         at.y
     );
 }
+
+/// A visible client with its controller above the screen must be reframed.
+/// Exercise a mapped Wayland client without relying on an installed app ID.
+#[test]
+fn restoring_a_visible_client_recovers_its_clipped_controller() {
+    let f = fixture();
+    let (_app, surface) = a_frame(&f);
+    let origin = f.backend(|s| s.the_camera()).at();
+    let client = (origin.x + 40, origin.y + 30);
+    f.backend({
+        let surface = surface.clone();
+        move |s| s.place_window(&surface, client)
+    })
+    .expect("place the mapped client");
+    for minimized in [true, false] {
+        f.backend({
+            let surface = surface.clone();
+            move |s| s.set_window_minimized(&surface, minimized).ok()
+        })
+        .expect("minimise and restore");
+    }
+    let at = f.backend(|s| s.the_camera()).at();
+    let window = f.backend(move |_| alo_shell::where_a_window_is(&surface));
+    assert_eq!((window.loc.x, window.loc.y), client);
+    assert!(window.loc.y - alo_shell::THE_STRIP_IS_TALL >= at.y);
+    assert!(window.loc.y + window.size.h <= at.y + VIEWPORT.1);
+}

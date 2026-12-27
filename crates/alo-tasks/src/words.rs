@@ -153,9 +153,8 @@ pub const DECLINING: Word = Word::saying("tasks.control.declining", "Sending ref
 pub const FOLLOWING_UP: Word = Word::saying("tasks.control.following-up", "Following up")
     .noting("The agent received an outcome and continues the same turn.");
 /// Retry loads an editable draft and never automatically sends the request.
-pub const INTERRUPTED: Word =
-    Word::saying("tasks.control.interrupted", "Interrupted · F5 to retry")
-        .noting("Retry loads an editable draft and never automatically sends the request.");
+pub const INTERRUPTED: Word = Word::saying("tasks.control.interrupted", "Interrupted · F5 to edit")
+    .noting("Retry loads an editable draft and never automatically sends the request.");
 /// Only approvals and outgoing replies wait. Running work can continue.
 pub const ON_HOLD: Word = Word::saying("tasks.control.on-hold", "On hold · F6 to resume")
     .noting("Only approvals and outgoing replies wait. Running work can continue.");

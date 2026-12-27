@@ -179,14 +179,14 @@ fn placed(size: (i32, i32), per_cent: u16) -> (TheTasks, Rectangle<i32, Physical
 }
 
 /// **At 200 a task window asks for twice the pixels**, on a display with twice
-/// the pixels each way — the design's 1040 × 800 becomes 2080 × 1600 — and it
+/// the pixels each way — the design's 704 × 512 becomes 1408 × 1024 — and it
 /// still leaves room above it for its edge at that scale.
 #[test]
 fn at_two_hundred_a_task_window_is_placed_twice_the_size() {
     let (_, sparse) = placed((1920, 1080), 100);
     let (_, dense) = placed((3840, 2160), 200);
-    assert_eq!((sparse.size.w, sparse.size.h), (1040, 800));
-    assert_eq!((dense.size.w, dense.size.h), (2080, 1600));
+    assert_eq!((sparse.size.w, sparse.size.h), (704, 512));
+    assert_eq!((dense.size.w, dense.size.h), (1408, 1024));
     let edge = 2 * crate::window_edge::THE_REGION_IS_TALL;
     assert!(
         dense.loc.y >= edge,
@@ -225,7 +225,7 @@ fn a_press_inside_a_window_at_two_hundred_finds_it() {
 fn two_displays_at_two_scales_each_get_a_window_of_their_own() {
     let (_, laptop) = placed((2560, 1600), 200);
     let (_, monitor) = placed((1920, 1080), 100);
-    assert_eq!(monitor.size.w, 1040);
+    assert_eq!(monitor.size.w, 704);
     assert_eq!(laptop.size.w, 2 * monitor.size.w);
     let on_the_laptop = drawn(laptop, two_times());
     let on_the_monitor = drawn(monitor, DisplayScale::ONE);

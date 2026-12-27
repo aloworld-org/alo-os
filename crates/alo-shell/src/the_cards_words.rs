@@ -128,7 +128,7 @@ pub const NO_WORD_BACK: Word = Word::saying(
 /// 2026-10-27).
 pub const IT_STOPPED_WITHOUT_FINISHING: Word = Word::saying(
     "the-card.it-stopped-without-finishing",
-    "alo stopped without finishing this.",
+    "alo stopped before finishing. Check the work so far before trying again.",
 )
 .noting(
     "Said by the agent in the conversation when it stopped without an answer and without anything \

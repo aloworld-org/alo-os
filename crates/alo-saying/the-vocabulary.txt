@@ -2351,7 +2351,7 @@ tasks.control.denied	Declined
 tasks.control.executing	Executing
 tasks.control.following-up	Following up
 tasks.control.hint	F7 Task details
-tasks.control.interrupted	Interrupted · F5 to retry
+tasks.control.interrupted	Interrupted · F5 to edit
 tasks.control.on-hold	On hold · F6 to resume
 tasks.control.planning	Planning
 tasks.rail.name	alo task, {state}: {task}
