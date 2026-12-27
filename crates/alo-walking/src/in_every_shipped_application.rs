@@ -91,6 +91,9 @@ pub const THE_FILES_ARE_MADE: &str = "alo-walk-the-files-are-made";
 /// The journal tag the person's check of the note goes under.
 pub const THE_NOTE: &str = "alo-walk-the-note";
 
+/// SHA-256 of THE_TEXT alone, with no appended bytes or newline.
+const NOTE_DIGEST: &str = "31111bc2421749d6baf853240ca8c493b03f3dd221661436da342ae30a106d91";
+
 /// A one-pixel PNG, as base64: every character of it has a key.
 const A_PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
@@ -101,9 +104,9 @@ const A_PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 #[must_use]
 pub fn making_the_files() -> String {
     format!(
-        " cd ~ && touch note.txt && echo {A_PICTURE} | base64 -d > picture.png && \
-         tar czf box.tar.gz note.txt && systemd-cat -t {THE_FILES_ARE_MADE} ls note.txt \
-         picture.png box.tar.gz"
+        " (cd ~ && set -C && : > note.txt && echo {A_PICTURE} | base64 -d > picture.png && \
+         tar czf - note.txt > box.tar.gz && systemd-cat -t {THE_FILES_ARE_MADE} ls note.txt \
+         picture.png box.tar.gz)"
     )
 }
 
@@ -235,13 +238,13 @@ fn every_application(walk: Walk) -> Walk {
         .look("every-app-text-editor", look.at_most(minutes(1)))
         .press(Chord::key("esc"))
         .press(terminal)
-        .type_text(&format!(" systemd-cat -t {THE_NOTE} cat ~/note.txt"))
+        .type_text(&format!(" test -f ~/note.txt && test ! -L ~/note.txt && systemd-cat -t {THE_NOTE} sha256sum ~/note.txt"))
         .mark()
         .press(ret)
         .expect_line_saying(
             "note.txt holds what alo typed",
             THE_NOTE,
-            THE_TEXT,
+            NOTE_DIGEST,
             Since::Mark,
             minutes(1),
         );
