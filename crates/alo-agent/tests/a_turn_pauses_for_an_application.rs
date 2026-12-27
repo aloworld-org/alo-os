@@ -445,19 +445,31 @@ fn the_workspace_home_hint_is_only_for_a_fresh_unscoped_request() {
 /// model response that could replace the literal text with a command.
 #[test]
 fn literal_vscodium_edit_needs_its_own_approval() {
+    check_literal_edit("com.vscodium.codium", "VSCodium");
+}
+
+#[test]
+fn literal_text_editor_edit_needs_its_own_approval() {
+    check_literal_edit("org.gnome.TextEditor", "Text Editor");
+}
+
+/// Exercise the same receipt and refusal cases in each editor.
+fn check_literal_edit(app: &str, label: &str) {
     use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders};
     use alo_protocol::{Done, ToAPerson};
-    let app = "com.vscodium.codium";
+
     let reach = WhatItMayReach::nothing()
         .in_this_home(ThePersonsFolders::of(std::path::Path::new("/home/alo"), []))
         .with_these_applications(Some(TheApplicationsInstalled::of([(app, None)])));
-    let open = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"path","is":"/home/alo/asked.txt"}]}}}"#;
-    let request = "Open the file asked.txt in my home folder in VSCodium, type exactly this text into it: Written by alo after each yes and then save it.";
+    let line = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"path","is":"/home/alo/asked.txt"}]}}}"#;
+    let open = line.replace("com.vscodium.codium", app);
+    let open = open.as_str();
+    let request = "Open the file asked.txt in my home folder in VSCodium, type exactly this text into it: Written by alo after each yes and then save it.".replace("VSCodium", label);
     let drive = |door: &mut ADoorThatAnswers, steps| {
         alo_agent::driving_on(
             &TheConversationSoFar::nothing(),
             None,
-            request,
+            &request,
             &the_verbs(),
             &reach,
             door,
@@ -491,7 +503,7 @@ fn literal_vscodium_edit_needs_its_own_approval() {
         assert_eq!(refused.asked.len(), 1);
     }
     let first = drive(&mut door, vec![]);
-    let target = Some(("asked.txt".into(), "asked.txt - VSCodium".into()));
+    let target = Some(("asked.txt".into(), "asked.txt - editor".into()));
     for (act, editor, target) in [
         ("open-file", app, None),
         ("open-file", app, Some(("other.txt".into(), "Other".into()))),
@@ -507,7 +519,7 @@ fn literal_vscodium_edit_needs_its_own_approval() {
     let opened = ToAPerson::Did(Done::of_a_file_opened(
         "open-file",
         app,
-        Some(("asked.txt".into(), "asked.txt - VSCodium".into())),
+        Some(("asked.txt".into(), "asked.txt - editor".into())),
     ));
     let second = drive(&mut door, first.going_on_after(&opened).unwrap());
     assert!(matches!(
@@ -517,7 +529,7 @@ fn literal_vscodium_edit_needs_its_own_approval() {
     assert_eq!(
         door.asked.get(2).unwrap().clone(),
         the_proposal(
-            r#"{"format":1,"asks":{"propose":{"verb":"accessible.type_text","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"name","is":"asked.txt"},{"named":"text","is":"Written by alo after each yes"}]}}}"#
+            &r#"{"format":1,"asks":{"propose":{"verb":"accessible.type_text","given":[{"named":"application","is":"com.vscodium.codium"},{"named":"name","is":"asked.txt"},{"named":"text","is":"Written by alo after each yes"}]}}}"#.replace("com.vscodium.codium",app)
         )
     );
     let other = ToAPerson::Did(Done::of_a_typing("org.other", "asked.txt", 29, true, true));

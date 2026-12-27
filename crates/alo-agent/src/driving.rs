@@ -464,14 +464,14 @@ fn driving_from(
                 Ok(Some(line)) => line,
                 Ok(None) => {
                     return WhatHappened::ItWasAnsweredInWords {
-                        said: "I asked VSCodium to save. I haven't verified the file on disk."
+                        said: "I asked the editor to save. I haven't verified the file on disk."
                             .into(),
                         after: steps,
                     };
                 }
                 Err(()) => {
                     return WhatHappened::ItWasRefused {
-                        said: "I couldn't confirm the VSCodium edit.".into(),
+                        said: "I couldn't confirm the edit.".into(),
                         after: steps,
                     };
                 }
@@ -554,13 +554,13 @@ fn driving_from(
         } else if let Some(edit) = literal.as_ref().filter(|_| steps.is_empty()) {
             let Ok(call) = FromAnAgent::read(&said) else {
                 return WhatHappened::ItWasRefused {
-                    said: "I couldn't read the VSCodium proposal.".into(),
+                    said: "I couldn't read the editor proposal.".into(),
                     after: steps,
                 };
             };
             if !edit.openings().any(|open| *open == call) {
                 return WhatHappened::ItWasRefused {
-                    said: "I couldn't match the requested VSCodium file.".into(),
+                    said: "I couldn't match the requested editor file.".into(),
                     after: steps,
                 };
             }
