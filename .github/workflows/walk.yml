@@ -28,7 +28,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 5c0971ce58132ba5bf2247f8f930fedc7e161dc9
+          ref: 821cb0207b642c4ec95b93d78fffefcdf1ff6c4c
           persist-credentials: false
       - name: Fetch and verify the four public model layers
         run: |
@@ -89,7 +89,7 @@ jobs:
           binary = Path('crates/alo-walking/src/bin/alo-walk.rs')
           journey = 'alo_walking::in_every_shipped_application::local_journey()'
           assert binary.read_text().count(journey) == 1
-          binary.write_text(binary.read_text().replace(journey,'independent_requests('+journey+')') + '/// Only the disposable diagnostic runner continues independent requests\n/// after failures. Never change any keys, predicates, timings or verdicts.\nfn independent_requests(original: alo_walking::Walk) -> alo_walking::Walk {\n    use alo_walking::{Step, Walk};\n    let mut walk = Walk::named("local-applications");\n    let mut requests = 0;\n    for (index, step) in original.steps().iter().enumerate() {\n        if let Some(\n            [\n                Step::Press(_),\n                Step::Press(_),\n                Step::Type(_),\n                Step::Look { name, .. },\n                ..,\n            ],\n        ) = original.steps().get(index..)\n            && name.starts_with("every-app-")\n            && name.ends_with("-ask")\n        {\n            let needs = match name.as_str() {\n                "every-app-in-dolphin-ask" | "every-app-close-dolphin-ask" => {\n                    vec!["every-app-dolphin-ask"]\n                }\n                _ => vec![],\n            };\n            walk = walk.then(Step::Section {\n                name: name.clone(),\n                needs,\n            });\n            requests += 1;\n        }\n        if matches!(step, Step::ExpectLine { check, .. } if check == "the local runtime served a chat")\n        {\n            walk = walk.then(Step::Section {\n                name: "local chat evidence".into(),\n                needs: vec![],\n            });\n        }\n        walk = walk.then(step.clone());\n    }\n    assert_eq!(requests, 8);\n    assert!(\n        walk.steps()\n            .iter()\n            .filter(|s| !matches!(s, Step::Section { .. }))\n            .eq(original.steps().iter())\n    );\n    walk\n}\n\n#[test]\nfn original_checks_survive() {\n    let _ = independent_requests(alo_walking::in_every_shipped_application::local_journey());\n}\n')
+          binary.write_text(binary.read_text().replace(journey,'independent_requests('+journey+')') + '/// Only the disposable diagnostic runner continues independent requests\n/// after failures. Never change any keys, predicates, timings or verdicts.\nfn independent_requests(original: alo_walking::Walk) -> alo_walking::Walk {\n    use alo_walking::{Step, Walk};\n    let mut walk = Walk::named("local-applications");\n    let mut requests = 0;\n    let mut original_positions = Vec::new();\n    for (index, step) in original.steps().iter().enumerate() {\n        if let Some(\n            [\n                Step::Press(_),\n                Step::Press(_),\n                Step::Type(_),\n                Step::Look { name, .. },\n                ..,\n            ],\n        ) = original.steps().get(index..)\n            && name.starts_with("every-app-")\n            && name.ends_with("-ask")\n        {\n            let needs = match name.as_str() {\n                "every-app-in-dolphin-ask" | "every-app-close-dolphin-ask" => {\n                    vec!["every-app-dolphin-ask"]\n                }\n                _ => vec![],\n            };\n            walk = walk.then(Step::Section {\n                name: name.clone(),\n                needs,\n            });\n            walk = walk.mark().expect_line_saying(\n                &format!("no active request before {name}"),\n                "Walk observer:", "no active asking service",\n                alo_walking::Since::Mark, std::time::Duration::from_secs(1800),\n            );\n            requests += 1;\n        }\n        if matches!(step, Step::ExpectLine { check, .. } if check == "the local runtime served a chat")\n        {\n            walk = walk.then(Step::Section {\n                name: "local chat evidence".into(),\n                needs: vec![],\n            });\n        }\n        original_positions.push(walk.steps().len());\n        walk = walk.then(step.clone());\n    }\n    assert_eq!(requests, 8);\n    assert!(\n        original_positions.into_iter().filter_map(|pos| walk.steps().get(pos))\n            .eq(original.steps().iter())\n    );\n    walk\n}\n\n#[test]\nfn original_checks_survive() {\n    let _ = independent_requests(alo_walking::in_every_shipped_application::local_journey());\n}\n')
           PY
           cargo build --release --locked -p alo-walking --bin alo-walk --example stage_local_model --example select_walk_model
           git restore --worktree crates/alo-walking/src/in_every_shipped_application.rs crates/alo-walking/src/bin/alo-walk.rs
@@ -100,6 +100,20 @@ jobs:
           target/release/examples/stage_local_model --containerfile > Modelfile.walk
           install -m 0755 target/release/examples/select_walk_model models/select_walk_model
           cp prefix models/
+          cat > models/idle.py <<'PY'
+          import subprocess
+          import time
+          def idle():
+              result = subprocess.run(['systemctl','list-units','--plain','--no-legend','--no-pager','--state=active,activating,deactivating,reloading','alo-asking@*.service'], capture_output=True, timeout=8)
+              return result.returncode == 0 and not result.stdout.strip()
+          quiet = 0
+          for _ in range(5400):
+              time.sleep(3)
+              quiet = quiet + 1 if idle() else 0
+              if quiet >= 2:
+                  print('Walk observer: no active asking service',flush=True)
+          PY
+          echo 'COPY --chown=0:0 --chmod=0444 idle.py /usr/share/alo-walk/idle.py' >> Modelfile.walk
           cat > models/warm_guest <<'PY'
           #!/usr/bin/python3
           """Warm only public production instructions, before any application request."""
@@ -125,6 +139,10 @@ jobs:
           if data.get('done') is not True or data.get('eval_count') != 1 or data.get('prompt_eval_count',0) < 4000:
               raise ValueError('incomplete prefix')
           print('Public instructions warmed', data['prompt_eval_count'], data['total_duration'])
+
+          # Observe systemd from outside the agent. Do not terminate or change a request.
+          import subprocess
+          subprocess.Popen(['/usr/bin/python3','/usr/share/alo-walk/idle.py'],stdin=subprocess.DEVNULL,start_new_session=True)
           PY
           echo 'COPY --chown=0:0 --chmod=0755 select_walk_model warm_guest /usr/libexec/' >> Modelfile.walk
           echo 'COPY --chown=0:0 --chmod=0444 prefix /usr/share/alo-walk/prefix' >> Modelfile.walk
