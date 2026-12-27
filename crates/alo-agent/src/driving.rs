@@ -343,9 +343,10 @@ fn driving_from(
             };
         }
     };
+    let description = crate::explicit_launch::description_subject(request);
     let launch = if earlier.is_empty() && window.is_none() && verbs.of("open_application").is_some()
     {
-        match crate::explicit_launch::target(request, may_reach) {
+        match crate::explicit_launch::target(description.as_deref().unwrap_or(request), may_reach) {
             Ok(id) => id,
             Err(()) => {
                 return WhatHappened::ItWasRefused {
@@ -487,7 +488,7 @@ fn driving_from(
             if steps.is_empty() && earlier.is_empty() && window.is_none() {
                 crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
             }
-            if let Some(id) = launch {
+            if let Some(id) = launch.filter(|_| description.is_none()) {
                 if steps.is_empty() {
                     shown.push_str("\nOnly launch the named application. Return exactly this proposal without opening any file.\n");
                     shown.push_str(
@@ -530,7 +531,7 @@ fn driving_from(
         let said = if let Some(id) = launch {
             let expected = if steps.is_empty() {
                 crate::explicit_launch::proposal(id)
-            } else if alo_instructing::the_answer_in(&said).is_some() {
+            } else if description.is_none() && alo_instructing::the_answer_in(&said).is_some() {
                 return WhatHappened::ItWasAnsweredInWords {
                     said: "I asked the desktop to open the application.".into(),
                     after: steps,
@@ -641,6 +642,16 @@ fn driving_from(
                     // it came from — this module's header is the argument, and
                     // the bound is what ends it.
                     steps.push(AStep::of(&said, &as_a_step(&answer)));
+                    if let Some(id) = launch.filter(|_| description.is_some()) {
+                        return match crate::explicit_launch::describe(id, &answer) {
+                            Some(said) => WhatHappened::ItWasAnsweredInWords { said, after: steps },
+                            None => WhatHappened::ItWasRefused {
+                                said: "I couldn't confirm what the application's window shows."
+                                    .into(),
+                                after: steps,
+                            },
+                        };
+                    }
                 }
                 Err(not_answered) => return could_not_be_asked(not_answered, steps),
             },
