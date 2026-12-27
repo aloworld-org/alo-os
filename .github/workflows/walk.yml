@@ -26,3 +26,24 @@ jobs:
           assert shutil.disk_usage(os.environ['RUNNER_TEMP']).free >= 50 * 1024**3
           PY
           podman --version
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Verify the public model source without a provider
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          data = pathlib.Path('crates/alo-walking/examples/grade-qwen7.json').read_bytes()
+          assert hashlib.sha256(data).hexdigest() == 'bd75424089debbbafb2ef0582587f6f33cddf6e3ef7d1f3a2ca806cf74c05a16'
+          for layer in json.loads(data)['layers']:
+              if 'from' not in layer:
+                  continue
+              url = 'https://registry.ollama.ai/v2/library/qwen2.5/blobs/' + layer['digest']
+              body = subprocess.check_output(['curl','-fsSL','--proto','=https','--range','0-16383','--max-filesize','16384','--retry','2',url])
+              assert len(body) == min(layer['size'],16384)
+              if layer['size'] <= 16384:
+                  assert hashlib.sha256(body).hexdigest() == layer['digest'][7:]
+              print(layer['mediaType'], len(body))
+          PY
