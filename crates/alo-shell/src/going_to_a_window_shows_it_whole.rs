@@ -141,7 +141,13 @@ impl crate::Server {
             room.h = crate::the_task_windows_find_room::room_for_task(room.h, taken.size.h, scale);
         }
         let at = self.the_camera().at();
-        if keep_visible && Rectangle::new((at.x, at.y).into(), room).contains_rect(taken) {
+        let view = Rectangle::new((at.x, at.y).into(), room);
+        // On a display too narrow for even the smallest controller, moving
+        // the camera cannot reveal it. Keep a visible client in place.
+        let minimum = strip.round_a_size((0, 0).into());
+        if keep_visible
+            && (view.contains_rect(taken) || (room.w < minimum.w && view.overlaps(window)))
+        {
             return None;
         }
         let (x, y) = where_the_view_looks(taken, room);
