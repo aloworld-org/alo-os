@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! alo-walk --disk alo.raw --firmware OVMF_CODE_4M.fd --variables vars.fd \
-//!          --out the-walk --scratch walk-scratch [--no-kvm] [--first-task] [--memory-mib N]
+//!          --out the-walk --scratch walk-scratch [--no-kvm] [--first-task | --local-applications] [--memory-mib N]
 //! ```
 //!
 //! Into `--out`, which is what a workflow uploads: one picture per look,
@@ -21,6 +21,17 @@ use alo_walking::qemu::Qemu;
 use alo_walking::redacting;
 use alo_walking::{Booting, Pace, the_first_walk, walk};
 
+/// A focused Walk cannot fall through to the normal desktop provider steps.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Journey {
+    /// Regular desktop coverage.
+    Desktop,
+    /// Hosted first task.
+    FirstTask,
+    /// All application checks with the measured guest model.
+    LocalApplications,
+}
+
 /// What the command line named.
 struct Asked {
     /// The machine to boot.
@@ -29,8 +40,8 @@ struct Asked {
     out: PathBuf,
     /// Where what is not kept goes.
     scratch: PathBuf,
-    /// Require the application task instead of the general desktop checks.
-    first_task: bool,
+    /// Which checks to require.
+    journey: Journey,
 }
 
 /// Boot, walk, keep, and say.
@@ -50,7 +61,18 @@ fn main() -> ExitCode {
     }
     let secret = |name: &str| std::env::var(name).ok().filter(|it| !it.is_empty());
     let every_app = alo_walking::in_every_shipped_application::EVERY_APPLICATION;
-    let requires_provider = match (asked.first_task, secret(every_app).is_some()) {
+    if asked.journey == Journey::LocalApplications {
+        for name in [alo_walking::THE_PROVIDER_KEY, every_app] {
+            if std::env::var_os(name).is_some_and(|value| !value.is_empty()) {
+                eprintln!("alo-walk: --local-applications refuses {name}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let requires_provider = match (
+        asked.journey == Journey::FirstTask,
+        secret(every_app).is_some(),
+    ) {
         (true, true) => {
             eprintln!("alo-walk: {every_app} requires the desktop walk");
             return ExitCode::from(2);
@@ -65,10 +87,10 @@ fn main() -> ExitCode {
         eprintln!("alo-walk: {request} requires ALO_WALK_PROVIDER_KEY");
         return ExitCode::from(2);
     }
-    let the_walk = if asked.first_task {
-        alo_walking::first_task::journey()
-    } else {
-        the_first_walk()
+    let the_walk = match asked.journey {
+        Journey::Desktop => the_first_walk(),
+        Journey::FirstTask => alo_walking::first_task::journey(),
+        Journey::LocalApplications => alo_walking::in_every_shipped_application::local_journey(),
     };
     let mut machine = match Qemu::boot(&asked.booting, &asked.out, &asked.scratch) {
         Ok(machine) => machine,
@@ -127,7 +149,7 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let mut variables = None;
     let mut out = None;
     let mut scratch = None;
-    let mut first_task = false;
+    let mut journey = Journey::Desktop;
     let mut kvm = true;
     let mut memory = None;
     let mut given = arguments.into_iter();
@@ -144,7 +166,16 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
             "--variables" => variables = Some(value()?),
             "--out" => out = Some(value()?),
             "--scratch" => scratch = Some(value()?),
-            "--first-task" => first_task = true,
+            "--first-task" | "--local-applications" => {
+                if journey != Journey::Desktop {
+                    return Err("choose only one journey".to_owned());
+                }
+                journey = if argument == "--first-task" {
+                    Journey::FirstTask
+                } else {
+                    Journey::LocalApplications
+                };
+            }
             "--no-kvm" => kvm = false,
             "--memory-mib" => {
                 if memory.is_some() {
@@ -163,8 +194,17 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let scratch = needed(scratch, "--scratch")?;
     let absolute = |it: PathBuf| std::path::absolute(&it).unwrap_or(it);
     let scratch = absolute(scratch);
+    let memory = if journey == Journey::LocalApplications {
+        let mib = memory.unwrap_or(12288);
+        if mib < 10240 {
+            return Err("--local-applications needs at least 10240 MiB".to_owned());
+        }
+        mib
+    } else {
+        memory.unwrap_or(6144)
+    };
     Ok(Asked {
-        first_task,
+        journey,
         booting: Booting {
             disk: absolute(needed(disk, "--disk")?),
             firmware: absolute(needed(firmware, "--firmware")?),
@@ -172,7 +212,7 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
             serial: scratch.join("serial.raw.log"),
             qmp_port: 4444,
             kvm,
-            memory: memory.unwrap_or(6144),
+            memory,
             processors: 4,
         },
         out: absolute(needed(out, "--out")?),
@@ -218,6 +258,18 @@ mod tests {
                 .arguments()
                 .windows(2)
                 .any(|pair| pair == ["-m", "12288"])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn local_guest_has_room_for_the_model() -> Result<(), String> {
+        assert_eq!(request(&["--local-applications"])?.booting.memory, 12288);
+        assert_eq!(
+            request(&["--local-applications", "--memory-mib", "10240"])?
+                .booting
+                .memory,
+            10240
         );
         Ok(())
     }

@@ -72,6 +72,45 @@ digest `bd75424089debbbafb2ef0582587f6f33cddf6e3ef7d1f3a2ca806cf74c05a16`.
 Availability alone does not select the model in alo, grant access, or
 enable the every-application checks.
 
+### Run the 33 application checks with the local model
+
+Use a fresh, disposable x86-64 Fedora guest. Build the selector from the
+same revision as the harness and add it to the verified image above.
+The build context below contains only the test executable. Neither this
+image nor the model store belongs in a release or a Walk artifact.
+
+```sh
+set -eu
+cargo build --locked --offline --release -p alo-walking --bin alo-walk --example select_walk_model
+helper=$(mktemp -d)
+install -m 0755 "${CARGO_TARGET_DIR:-target}/release/examples/select_walk_model" "$helper/select_walk_model"
+sudo podman build --pull=never --network=none -t localhost/alo-os:walk-local-apps -f - "$helper" <<'EOF'
+FROM localhost/alo-os:walk-qwen7
+COPY --chown=0:0 --chmod=0755 select_walk_model /usr/libexec/select_walk_model
+EOF
+```
+
+Prepare a disposable Walk disk from `localhost/alo-os:walk-local-apps`
+and a fresh OVMF variables file. Run with both `ALO_WALK_PROVIDER_KEY`
+and `ALO_WALK_EVERY_APPLICATION` unset. The local mode defaults to
+12288 MiB and refuses less than 10240 MiB. The first boot still needs
+network access to install applications from Flathub.
+
+```sh
+"${CARGO_TARGET_DIR:-target}/release/alo-walk" --local-applications \
+  --disk walk/alo.raw --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
+  --variables walk/vars.fd --out the-walk --scratch walk-scratch
+```
+
+This scripts full access at first sign-in. It checks the recorded choice,
+runs the selector in the new login and requires a fresh journal line with
+the measured digest before making the synthetic files. An existing settings
+file stops selection. The 33 checks are the same steps as the optional
+desktop section. Failures leave subsequent checks marked not reached.
+The last check requires an HTTP 200 for a loopback Ollama chat during this
+boot. It cannot establish which individual steps involved inference.
+The hosted workflow and its provider requirements are unchanged.
+
 ## How to run it
 
 **It runs by itself after every merge to `main`**, on the merged commit, and

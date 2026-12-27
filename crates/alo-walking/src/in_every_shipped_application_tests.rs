@@ -351,3 +351,49 @@ fn only_the_fresh_exact_note_passes() -> std::io::Result<()> {
     }
     std::fs::remove_dir(dir)
 }
+
+#[test]
+fn local_selection_precedes_all_33_required_checks() {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(include_bytes!("../examples/grade-qwen7.json"));
+    let expected = format!("Walk selected local grade-qwen7 {digest:x}");
+    let journey = local_journey();
+    assert!(journey.secrets().is_empty());
+    let steps = journey.steps();
+    for step in steps {
+        if let Step::Type(text) = step {
+            assert!(keys::typing(text).is_ok(), "{text}");
+        }
+    }
+    let desktop = at_full_access(Walk::named("desktop"));
+    let Some((Step::OnlyWithFor { .. }, required)) = desktop.steps().split_first() else {
+        panic!("missing desktop opt-in");
+    };
+    assert_eq!(
+        required
+            .iter()
+            .filter(|s| matches!(s, Step::Look { .. } | Step::ExpectLine { .. }))
+            .count(),
+        33
+    );
+    let Some((
+        Step::ExpectLine {
+            phrase,
+            and_says: Some(status),
+            ..
+        },
+        body,
+    )) = steps.split_last()
+    else {
+        panic!("missing local inference check");
+    };
+    assert!(phrase.contains("/api/chat"));
+    assert_eq!(status, "| 200 |");
+    let Some(before) = body.strip_suffix(required) else {
+        panic!("local checks diverged")
+    };
+    assert!(
+        matches!(before, [.., Step::Type(command), Step::Mark, Step::Press(_), Step::ExpectLine { phrase, and_says: Some(receipt), since: Since::Mark, .. }]
+        if command.contains("/usr/libexec/select_walk_model --fresh-walk") && phrase == "alo-walk-local[" && receipt == &expected)
+    );
+}
