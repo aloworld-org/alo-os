@@ -2208,7 +2208,9 @@ dependencies = [
  "alo-appearance",
  "alo-applications",
  "alo-capability",
+ "alo-choosing",
  "alo-cursors",
+ "alo-models",
  "alo-picking",
  "alo-software",
  "image",
@@ -2216,6 +2218,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.20",
+ "ureq",
 ]
 
 [[package]]
