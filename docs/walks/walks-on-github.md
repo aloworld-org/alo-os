@@ -104,8 +104,11 @@ network access to install applications from Flathub.
 
 This scripts full access at first sign-in. It checks the recorded choice,
 runs the selector in the new login and requires a fresh journal line with
-the measured digest before making the synthetic files. An existing settings
-file stops selection. The 33 checks are the same steps as the optional
+the measured digest before making the synthetic files. The desktop saves English
+before the terminal opens. The Walk passes `--first-english` to preserve
+that exact language-only file. Any other contents stop selection.
+Without this flag the selector still requires a missing settings file.
+The 33 checks are the same steps as the optional
 desktop section. Failures leave subsequent checks marked not reached.
 The last check requires an HTTP 200 for a loopback Ollama chat during this
 boot. It cannot establish which individual steps involved inference.
