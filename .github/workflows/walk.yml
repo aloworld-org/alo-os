@@ -71,7 +71,7 @@ jobs:
           if home != P('/home/alo'):
               os.execv(selector, [selector, *args])
           path = P(os.environ.get('XDG_CONFIG_HOME',home/'.config'))/'alo/settings.toml'
-          if args != ['--fresh-walk'] or path != home/'.config/alo/settings.toml' or path.resolve()!=path:
+          if args != ['--fresh-walk'] or path != home/'.config/alo/settings.toml' or path.resolve() != P('/var/home/alo/.config/alo/settings.toml'):
               sys.exit('unexpected fixture')
           expected = {'format':3,'reading':{'languages':['en']}}
           def check(file):
