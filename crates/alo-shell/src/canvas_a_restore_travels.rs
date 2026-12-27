@@ -30,8 +30,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 impl crate::Server {
     /// Take the person to this window, wherever it is, without moving it.
     ///
-    /// Answers whether the view moved: `false` where the window is already on the
-    /// Place being looked at, which is the ordinary case and must cost nothing.
+    /// Returns whether the Place or camera changed.
     ///
     /// **The Place is read and never written.** The only write in this function is
     /// to what the person is looking at.
@@ -50,6 +49,7 @@ impl crate::Server {
         somewhere_else || looked
     }
 
+    /// Reframe a floating window when its controls or content are out of view.
     fn look_at_this_window(&mut self, window: &WlSurface, somewhere_else: bool) -> bool {
         let Some(frame) = self
             .the_frames_on_the_plane()

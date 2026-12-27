@@ -130,7 +130,7 @@ impl crate::Server {
             .the_controls_of_the_display_for(None)
             .and_then(crate::canvas_fixed_controls::FixedControls::labelled)
             .and_then(|drawn| drawn.dock_band)
-            .filter(|band| band.size.w > 0 && band.size.h > 0);
+            .filter(|band| band.size.w.min(band.size.h).is_positive());
         let mut room = the_room_on_the_plane(screen, dock, zoom)?;
         let strip = ItsStrip::at(self.the_display_scale_edges_are_measured_at());
         let taken = strip.round(window);

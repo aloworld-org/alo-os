@@ -123,3 +123,23 @@ fn the_suggestion_yields_to_the_minimum_task_at_every_scale() {
         assert_eq!(super::room_for_task(boundary + 1, 400, scale), 401);
     }
 }
+
+#[test]
+fn returning_to_a_task_keeps_the_reply_above_the_ask_suggestion() {
+    let (_directory, mut server) = a_seat_with_the_dock_and_the_panel("task-return");
+    server.surfaces.popups.output_size = Some(DISPLAY.into());
+    let origin = server.the_camera().at();
+    let task = Rectangle::new((origin.x + 40, origin.y + 120).into(), (704, 512).into());
+    assert_eq!(server.camera_for_window(task, true, false), None);
+    let at = server
+        .camera_for_window(task, true, true)
+        .expect("reserve reply space");
+    assert_eq!(task.loc.y - at.y, 54 + (DOCK_TOP - 104 - 54 - 512) / 2);
+    assert_eq!(
+        server
+            .camera_for_window(task, false, false)
+            .expect("other place")
+            .y,
+        origin.y + 120 - 54 - (DOCK_TOP - 54 - 512) / 2
+    );
+}
