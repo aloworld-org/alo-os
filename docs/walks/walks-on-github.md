@@ -43,10 +43,34 @@ parameters, including seed 42 and temperature zero. It writes the manifest
 last. A failed copy can leave an empty destination, so use a fresh path
 for a retry. Keep the resulting store out of Git and uploaded Walk artifacts.
 
-This prepares files only. It does not install them in the guest, select a
-model, grant access, or enable the every-application checks. The original
-CPU measurement used Ollama 0.34.0 with `LLAMA_ARG_REPACK=0`. Its result
-applies to this profile, not to other sampling settings.
+### Put the profile in a disposable Fedora image
+
+After building the usual local `localhost/alo-os:walk` image, use the
+fresh store above as the entire build context. Keep the recipe outside
+that directory. The second build uses no network and pulls no base image.
+
+```sh
+recipe=$(mktemp)
+cargo run --offline -p alo-walking --example stage_local_model -- \
+  --containerfile > "$recipe" &&
+sudo podman build --pull=never --network=none -f "$recipe" \
+  -t localhost/alo-os:walk-qwen7 /path/to/new-walk-models
+```
+
+Use `localhost/alo-os:walk-qwen7` only for a fresh disposable Walk disk.
+Allow room for the additional 4.7 GB layer and boot with
+`--memory-mib 12288`. Keep this image local and out of release builds.
+The recipe copies just the six blobs and manifest named by the measured
+profile, verifies their hashes in the image and makes them readable by
+the model service group. A systemd drop-in points the existing service
+at that read-only store, disables startup pruning and sets
+`LLAMA_ARG_REPACK=0` as measured on Ollama 0.34.0. The service retains
+its loopback network boundary and cloud prohibition.
+
+Check that the guest runtime lists `grade-qwen7:latest` with manifest
+digest `bd75424089debbbafb2ef0582587f6f33cddf6e3ef7d1f3a2ca806cf74c05a16`.
+Availability alone does not select the model in alo, grant access, or
+enable the every-application checks.
 
 ## How to run it
 
