@@ -61,7 +61,7 @@ pub(crate) fn hint(
         && let Some(open) = home_document(request, reach)
         && let Ok(line) = open.written()
     {
-        shown.push_str("\nThe requested home document and editor resolve to this opening proposal. Use this exact path. Wait for the result before typing or saving.\n");
+        shown.push_str("\nThe requested home document and application resolve to this opening proposal. Use this exact path. Wait for the result before typing or saving.\n");
         shown.push_str(&line);
     }
 }
@@ -69,24 +69,48 @@ pub(crate) fn hint(
 /// Supply the model with the explicit home-relative target. Never alter
 /// a proposal after the model returns it or treat this hint as a grant.
 fn home_document(request: &str, reach: &alo_instructing::WhatItMayReach) -> Option<FromAnAgent> {
-    Some(home_request(request, reach)?.0)
+    Some(home_request(request, reach)?.open)
 }
 
 /// Installed application identifier, independent of its display name.
 const EDITOR: &str = "com.vscodium.codium";
 
+/// A named home document, bound to an installed application before inference.
+struct HomeRequest<'a> {
+    /// Preserve the user's spelling of the leaf name.
+    name: &'a str,
+    /// The installed desktop ID, also used to verify both receipts.
+    app: &'a str,
+    /// An opening hint carries no authority.
+    open: FromAnAgent,
+    /// Only editors support an exact write.
+    literal: Option<&'a str>,
+}
+
 /// Keep literal text separate from the file name and from all model output.
 fn home_request<'a>(
     request: &'a str,
-    reach: &alo_instructing::WhatItMayReach,
-) -> Option<(FromAnAgent, &'a str, Option<&'a str>)> {
-    let (name, rest) = request
+    reach: &'a alo_instructing::WhatItMayReach,
+) -> Option<HomeRequest<'a>> {
+    let (name, action) = request
         .trim()
         .strip_prefix("Open the file ")?
-        .split_once(" in my home folder in VSCodium")?;
-    let literal = if matches!(rest, "" | ".") {
+        .split_once(" in my home folder in ")?;
+    let (label, rest) = action.split_at(action.find([',', '.']).unwrap_or(action.len()));
+    let app = match label {
+        "VSCodium" => EDITOR,
+        "Text Editor" => "org.gnome.TextEditor",
+        _ => crate::explicit_launch::target(&format!("Open {label}"), reach).ok()??,
+    };
+    let literal = if matches!(
+        rest,
+        "" | "." | ", then tell me what its window shows." | ", then tell me what is inside it."
+    ) {
         None
     } else {
+        if !matches!(app, EDITOR | "org.gnome.TextEditor") {
+            return None;
+        }
         let text = rest
             .strip_prefix(", type exactly this text into it: ")?
             .strip_suffix(" and then save it.")?;
@@ -107,20 +131,25 @@ fn home_request<'a>(
         .applications()?
         .applications()
         .iter()
-        .any(|(id, _)| id == EDITOR)
+        .any(|(id, _)| id == app)
     {
         return None;
     }
     let file = std::path::Path::new(reach.home()?.home()).join(name);
-    Some((opening(file.to_str()?), name, literal))
+    Some(HomeRequest {
+        open: opening(app, file.to_str()?),
+        app,
+        name,
+        literal,
+    })
 }
 
 /// Preserve the submitted path spelling through the grant boundary.
-fn opening(path: &str) -> FromAnAgent {
+fn opening(app: &str, path: &str) -> FromAnAgent {
     FromAnAgent::Propose {
         verb: "open_file_in_application".into(),
         given: vec![
-            Argument::of("application", Given::text(EDITOR)),
+            Argument::of("application", Given::text(app)),
             Argument::of("path", Given::text(path)),
         ],
     }
@@ -128,6 +157,8 @@ fn opening(path: &str) -> FromAnAgent {
 
 /// A fresh workspace request for a literal edit needs no generated text.
 pub(crate) struct LiteralEdit {
+    /// Only this application can acknowledge the edit.
+    app: String,
     /// First proposal must match the installed application and home file.
     open: FromAnAgent,
     /// The Fedora home link spelling, only at full access. The daemon
@@ -147,12 +178,19 @@ impl LiteralEdit {
         request: &str,
         reach: &alo_instructing::WhatItMayReach,
     ) -> Option<Self> {
-        let (open, name, text) = home_request(request, reach)?;
-        let text = text?;
+        let HomeRequest {
+            open,
+            name,
+            app,
+            literal: Some(text),
+        } = home_request(request, reach)?
+        else {
+            return None;
+        };
         let write = FromAnAgent::Propose {
             verb: alo_instructing::working_in_an_application::TYPE_TEXT.into(),
             given: vec![
-                Argument::of("application", Given::text(EDITOR)),
+                Argument::of("application", Given::text(app)),
                 Argument::of("name", Given::text(name)),
                 Argument::of("text", Given::text(text)),
             ],
@@ -162,11 +200,12 @@ impl LiteralEdit {
                 .home()?
                 .home()
                 .strip_prefix("/var/home/")
-                .map(|user| opening(&format!("/home/{user}/{name}")))
+                .map(|user| opening(app, &format!("/home/{user}/{name}")))
         } else {
             None
         };
         Some(Self {
+            app: app.into(),
             open,
             linked,
             write,
@@ -190,7 +229,7 @@ impl LiteralEdit {
             open.written()
                 .is_ok_and(|line| first.matches_request(&line))
         }) || !matches!(executed(first),Some(Done::Reached{act,application,types_into:Some(target)})
-               if act=="open-file" && application==EDITOR && target.name==self.name)
+               if act=="open-file" && application==self.app && target.name==self.name)
         {
             return Err(());
         }
@@ -200,7 +239,7 @@ impl LiteralEdit {
             [last]
                 if last.matches_request(&write)
                     && matches!(executed(last),Some(Done::Typed{application,name,characters,saved:true,..})
-                if application==EDITOR && name==self.name && characters==self.count) =>
+                if application==self.app && name==self.name && characters==self.count) =>
             {
                 Ok(None)
             }
@@ -212,6 +251,42 @@ impl LiteralEdit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn opening_hints_require_the_installed_target_and_exact_home_leaf() {
+        use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders, WhatItMayReach};
+        let reach = WhatItMayReach::nothing()
+            .in_this_home(ThePersonsFolders::of(
+                std::path::Path::new("/var/home/anna"),
+                [],
+            ))
+            .with_these_applications(Some(TheApplicationsInstalled::of([
+                ("org.gnome.Loupe", None),
+                ("org.kde.ark", None),
+                ("org.example.Other", Some("Text Editor")),
+            ])));
+        let stem = "Open the file report.png in my home folder in ";
+        for (action, id) in [
+            (
+                "Loupe, then tell me what its window shows.",
+                "org.gnome.Loupe",
+            ),
+            ("Ark, then tell me what is inside it.", "org.kde.ark"),
+        ] {
+            assert_eq!(
+                home_document(&format!("{stem}{action}"), &reach),
+                Some(opening(id, "/var/home/anna/report.png"))
+            );
+        }
+        for action in [
+            "Text Editor.",
+            "Ark, type exactly this text into it: X and then save it.",
+            "Loupe, then erase it.",
+            "Missing.",
+        ] {
+            assert!(home_document(&format!("{stem}{action}"), &reach).is_none());
+        }
+    }
+
     #[test]
     fn only_a_direct_home_child_and_installed_editor_have_a_bound_first_step() {
         use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders, WhatItMayReach};
@@ -255,14 +330,19 @@ mod tests {
             let edit = LiteralEdit::requested(request, &reach.clone().at_full_access(full))
                 .ok_or("missing edit")?;
             assert_eq!(
-                edit.openings().any(|o| *o == opening("/home/anna/a.txt")),
+                edit.openings()
+                    .any(|o| *o == opening(EDITOR, "/home/anna/a.txt")),
                 full
             );
             assert!(
                 edit.openings()
-                    .any(|o| *o == opening("/var/home/anna/a.txt"))
+                    .any(|o| *o == opening(EDITOR, "/var/home/anna/a.txt"))
             );
-            assert!(!edit.openings().any(|o| *o == opening("/home/other/a.txt")));
+            assert!(
+                !edit
+                    .openings()
+                    .any(|o| *o == opening(EDITOR, "/home/other/a.txt"))
+            );
         }
         Ok(())
     }
