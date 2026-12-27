@@ -331,8 +331,8 @@ struct ChatResponse {
     /// What the model wrote, absent on a reply that is not an answer.
     #[serde(default)]
     message: Option<ChatSaid>,
-    /// How many tokens of the question were read, beside those read from the
-    /// runtime's cache — together, what the window held of the question.
+    /// Prompt tokens reported by the runtime. In Ollama 0.34.0 this
+    /// already includes the tokens restored from the cache.
     #[serde(default)]
     prompt_eval_count: Option<u64>,
     /// The tokens of the question the runtime had cached from before.
@@ -770,6 +770,30 @@ impl Ollama {
         self.chat(question, of_model, None, road)
     }
 
+    /// Ollama v0.34.0 llm/llama_server.go, llamaServerTimings.promptEvalCount,
+    /// reports CacheN + PromptN. Only rely on that convention when the same
+    /// endpoint confirms the pin. Never send the question to this resource.
+    fn reports_inclusive_prompt_count(&self) -> bool {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .proxy(None)
+            .max_redirects(0)
+            .timeout_global(Some(QUICK_TIMEOUT))
+            .build()
+            .into();
+        let Ok(mut response) = agent.get(format!("{}/api/version", self.endpoint)).call() else {
+            return false;
+        };
+        response.status() == 200
+            && response
+                .body_mut()
+                .with_config()
+                .limit(4096)
+                .read_json::<serde_json::Value>()
+                .is_ok_and(|body| {
+                    body.get("version").and_then(serde_json::Value::as_str) == Some("0.34.0")
+                })
+    }
+
     /// One question put to the runtime, held to `format` where one is given,
     /// on the road the caller named.
     fn chat(
@@ -836,12 +860,24 @@ impl Ollama {
         // **Only where the runtime reported its counts**, which the pinned one
         // does on every answer; a runtime that says nothing is not guessed at.
         if let Some(read) = said.prompt_eval_count {
-            let read = read.saturating_add(said.prompt_eval_cached_count.unwrap_or(0));
+            let cached = said.prompt_eval_cached_count.unwrap_or(0);
+            let wrote = said.eval_count.unwrap_or(0);
+            // Use the smaller count for detecting truncation. Never let the
+            // cache disguise an impossibly short read or a truly full window.
+            if how_much_a_model_reads::the_runtime_read_less_than_it_was_sent(read, question)
+                || how_much_a_model_reads::the_window_was_full(read, wrote, window)
+            {
+                return Err(RuntimeError::TooLongForTheModel(of_model.to_owned()));
+            }
+            // Only check the runtime version when the two interpretations
+            // disagree. Require complete, consistent counts in that case.
             if how_much_a_model_reads::the_window_was_full(
-                read,
-                said.eval_count.unwrap_or(0),
+                read.saturating_add(cached),
+                wrote,
                 window,
-            ) || how_much_a_model_reads::the_runtime_read_less_than_it_was_sent(read, question)
+            ) && (!self.reports_inclusive_prompt_count()
+                || cached > read
+                || said.eval_count.is_none())
             {
                 return Err(RuntimeError::TooLongForTheModel(of_model.to_owned()));
             }
@@ -1865,6 +1901,65 @@ mod tests {
             Err(RuntimeError::TooLongForTheModel("a-model".to_owned()))
         );
         assert_eq!(asked.len(), 1, "the runtime was asked the question anyway");
+    }
+
+    /// A live 0.34.0 probe reported 4181 total, 4167 cached and 14
+    /// evaluated. Counting the prefix twice would overflow an 8192 window.
+    #[test]
+    fn only_a_confirmed_inclusive_count_avoids_double_counting() {
+        const ANSWER: &str = r#"{"message":{"content":"yes"},"prompt_eval_count":4181,"prompt_eval_cached_count":4167,"eval_count":1}"#;
+        const PIN: &str = r#"{"version":"0.34.0"}"#;
+        const ALL_CACHED: &str = r#"{"message":{"content":"yes"},"prompt_eval_count":4096,"prompt_eval_cached_count":4096,"eval_count":1}"#;
+        const INCONSISTENT: &str = r#"{"message":{"content":"yes"},"prompt_eval_count":4100,"prompt_eval_cached_count":4101,"eval_count":1}"#;
+        const MISSING: &str = r#"{"message":{"content":"yes"},"prompt_eval_count":4100,"prompt_eval_cached_count":4100}"#;
+        for (replies, allowed) in [
+            (&[(200, ANSWER), (200, PIN)][..], true),
+            (&[(200, ALL_CACHED), (200, PIN)][..], true),
+            (&[(200, INCONSISTENT), (200, PIN)][..], false),
+            (&[(200, MISSING), (200, PIN)][..], false),
+            (&[(200, ANSWER), (201, PIN)][..], false),
+            (
+                &[(200, ANSWER), (200, r#"{"version":"0.34.1"}"#)][..],
+                false,
+            ),
+            (&[(200, ANSWER), (200, "invalid")][..], false),
+        ] {
+            let (url, server) = serving_each(replies);
+            let answer = Ollama::at(&url, catalogue()).answers("a question", "a-model");
+            if allowed {
+                assert_eq!(answer, Ok("yes".to_owned()));
+            } else {
+                assert_eq!(
+                    answer,
+                    Err(RuntimeError::TooLongForTheModel("a-model".to_owned()))
+                );
+            }
+            assert!(server.join().unwrap()[1].starts_with("GET /api/version "));
+        }
+    }
+
+    /// Cache hits must never turn truncated or full responses into passes.
+    #[test]
+    fn a_cached_prefix_cannot_hide_a_cut_or_full_answer() {
+        for (response, size) in [
+            (
+                r#"{"message":{"content":"yes"},"prompt_eval_count":8191,"prompt_eval_cached_count":4000,"eval_count":1}"#,
+                30,
+            ),
+            (
+                r#"{"message":{"content":"yes"},"prompt_eval_count":10,"prompt_eval_cached_count":8,"eval_count":1}"#,
+                61,
+            ),
+        ] {
+            // A valid rejection needs only the first exchange.
+            let (url, server) = serving(response, 200);
+            let answer = Ollama::at(&url, catalogue()).answers(&"x".repeat(size), "a-model");
+            assert_eq!(
+                answer,
+                Err(RuntimeError::TooLongForTheModel("a-model".to_owned()))
+            );
+            server.join().unwrap();
+        }
     }
 
     /// **A window the runtime says was full is refused after the answer**:
