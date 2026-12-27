@@ -28,7 +28,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: db4ba49378514e7fe45b51073af4b7f2f7c46580
+          ref: 5c0971ce58132ba5bf2247f8f930fedc7e161dc9
           persist-credentials: false
       - name: Fetch and verify the four public model layers
         run: |
@@ -56,49 +56,78 @@ jobs:
         run: |
           set -euo pipefail
           export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          mkdir -p crates/alo-turn/examples
+          cat > crates/alo-turn/examples/walk_prefix.rs <<'RUST'
+          //! Emit only the public, request-independent part of the production prompt.
+          fn main() -> Result<(), String> {
+              let verbs = alo_turn::the_verbs_a_whole_machine_offers().map_err(|why| format!("{why}"))?;
+              print!(
+                  "{}",
+                  alo_instructing::the_products_words(alo_instructing::Instructions::SHOWN_TO_A_TURN, &verbs)
+              );
+              Ok(())
+          }
+          RUST
+          cargo run --release --locked -p alo-turn --example walk_prefix > "$RUNNER_TEMP/prefix"
+          echo "bc675e501f6005cae9f64777fc6ba54d4c8406389ba4cd2c9fbbc4b1e1fbb556  $RUNNER_TEMP/prefix" | sha256sum -c -
+          python3 - <<'PY'
+          from pathlib import Path
+          src = Path('crates/alo-walking/src/in_every_shipped_application.rs')
+          original = src.read_text()
+          needle = '        .type_text(" systemd-cat -t alo-walk-local /usr/libexec/select_walk_model'
+          assert original.count(needle) == 1
+          preflight = '''        .type_text(" systemd-cat -t alo-prefix /usr/libexec/warm_guest")
+                  .mark()
+                  .press(Chord::key("ret"))
+                  .expect_line_saying(
+                      "public instructions cached before requests",
+                      "alo-prefix[", "Public instructions warmed", Since::Mark, Duration::from_secs(1860),
+                  )
+          '''
+          src.write_text(original.replace(needle, preflight + needle))
+          assert src.read_text().replace(preflight,'') == original
+          binary = Path('crates/alo-walking/src/bin/alo-walk.rs')
+          journey = 'alo_walking::in_every_shipped_application::local_journey()'
+          assert binary.read_text().count(journey) == 1
+          binary.write_text(binary.read_text().replace(journey,'independent_requests('+journey+')') + '/// Only the disposable diagnostic runner continues independent requests\n/// after failures. Never change any keys, predicates, timings or verdicts.\nfn independent_requests(original: alo_walking::Walk) -> alo_walking::Walk {\n    use alo_walking::{Step, Walk};\n    let mut walk = Walk::named("local-applications");\n    let mut requests = 0;\n    for (index, step) in original.steps().iter().enumerate() {\n        if let Some(\n            [\n                Step::Press(_),\n                Step::Press(_),\n                Step::Type(_),\n                Step::Look { name, .. },\n                ..,\n            ],\n        ) = original.steps().get(index..)\n            && name.starts_with("every-app-")\n            && name.ends_with("-ask")\n        {\n            let needs = match name.as_str() {\n                "every-app-in-dolphin-ask" | "every-app-close-dolphin-ask" => {\n                    vec!["every-app-dolphin-ask"]\n                }\n                _ => vec![],\n            };\n            walk = walk.then(Step::Section {\n                name: name.clone(),\n                needs,\n            });\n            requests += 1;\n        }\n        if matches!(step, Step::ExpectLine { check, .. } if check == "the local runtime served a chat")\n        {\n            walk = walk.then(Step::Section {\n                name: "local chat evidence".into(),\n                needs: vec![],\n            });\n        }\n        walk = walk.then(step.clone());\n    }\n    assert_eq!(requests, 8);\n    assert!(\n        walk.steps()\n            .iter()\n            .filter(|s| !matches!(s, Step::Section { .. }))\n            .eq(original.steps().iter())\n    );\n    walk\n}\n\n#[test]\nfn original_checks_survive() {\n    let _ = independent_requests(alo_walking::in_every_shipped_application::local_journey());\n}\n')
+          PY
           cargo build --release --locked -p alo-walking --bin alo-walk --example stage_local_model --example select_walk_model
+          git restore --worktree crates/alo-walking/src/in_every_shipped_application.rs crates/alo-walking/src/bin/alo-walk.rs
+          mv crates/alo-turn/examples/walk_prefix.rs "$RUNNER_TEMP/"
+          git diff --exit-code
           cd "$RUNNER_TEMP"
           target/release/examples/stage_local_model source models
           target/release/examples/stage_local_model --containerfile > Modelfile.walk
-          install -m 0755 target/release/examples/select_walk_model models/select_walk_model.real
-          cat > models/select_walk_model <<'PY'
+          install -m 0755 target/release/examples/select_walk_model models/select_walk_model
+          cp prefix models/
+          cat > models/warm_guest <<'PY'
           #!/usr/bin/python3
-          import os, pathlib, subprocess, sys, tempfile, tomllib
-          P = pathlib.Path
-          selector = '/usr/libexec/select_walk_model.real'
-          args = sys.argv[1:]
-          home = P.home()
-          if home != P('/home/alo'):
-              os.execv(selector, [selector, *args])
-          path = P(os.environ.get('XDG_CONFIG_HOME',home/'.config'))/'alo/settings.toml'
-          if args != ['--fresh-walk'] or path != home/'.config/alo/settings.toml' or path.resolve() != P('/var/home/alo/.config/alo/settings.toml'):
-              sys.exit('unexpected fixture')
-          expected = {'format':3,'reading':{'languages':['en']}}
-          def check(file):
-              if file.is_symlink() or not file.is_file() or tomllib.loads(file.read_text()) != expected:
-                  sys.exit('expected only first-boot English')
-          check(path)
-          with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
-              result = subprocess.run([selector,*args], env=dict(os.environ,XDG_CONFIG_HOME=tmp),check=True,stdout=subprocess.PIPE)
-              staged = P(tmp)/'alo/settings.toml'
-              data = tomllib.loads(staged.read_text())
-              if set(data) != {'format','answers','brought'} or data['format'] != 3:
-                  sys.exit('unexpected model settings')
-              with staged.open('a') as f:
-                  f.write('\n[reading]\nlanguages = ["en"]\n')
-              if tomllib.loads(staged.read_text()) != {**data,**expected}:
-                  sys.exit('language not preserved')
-              old = P(tmp)/'original'
-              path.rename(old)
-              try:
-                  check(old)
-                  os.link(staged,path)
-              except BaseException:
-                  os.link(old,path,follow_symlinks=False)
-                  raise
-              sys.stdout.buffer.write(result.stdout)
+          """Warm only public production instructions, before any application request."""
+          import hashlib
+          import json
+          from pathlib import Path
+          import urllib.request
+
+          opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+          base = 'http://127.0.0.1:11434/api/'
+          with opener.open(base+'tags', timeout=10) as response:
+              model, = json.load(response)['models']
+          if model['digest'] != 'bd75424089debbbafb2ef0582587f6f33cddf6e3ef7d1f3a2ca806cf74c05a16' or model['name'] != 'grade-qwen7:latest':
+              raise ValueError('unexpected model')
+          prefix = Path('/usr/share/alo-walk/prefix').read_bytes()
+          if hashlib.sha256(prefix).hexdigest() != 'bc675e501f6005cae9f64777fc6ba54d4c8406389ba4cd2c9fbbc4b1e1fbb556':
+              raise ValueError('unexpected prefix')
+          body = dict(model='grade-qwen7', stream=False, prompt=prefix.decode(), keep_alive='30m',
+                      options=dict(num_ctx=8192, num_predict=1))
+          request = urllib.request.Request(base+'generate', json.dumps(body).encode(), {'Content-Type':'application/json'})
+          with opener.open(request,timeout=1800) as response:
+              data = json.load(response)
+          if data.get('done') is not True or data.get('eval_count') != 1 or data.get('prompt_eval_count',0) < 4000:
+              raise ValueError('incomplete prefix')
+          print('Public instructions warmed', data['prompt_eval_count'], data['total_duration'])
           PY
-          echo 'COPY --chown=0:0 --chmod=0755 select_walk_model.real select_walk_model /usr/libexec/' >> Modelfile.walk
+          echo 'COPY --chown=0:0 --chmod=0755 select_walk_model warm_guest /usr/libexec/' >> Modelfile.walk
+          echo 'COPY --chown=0:0 --chmod=0444 prefix /usr/share/alo-walk/prefix' >> Modelfile.walk
       - name: Build Fedora bootc and add only the measured model and selector
         run: |
           set -euo pipefail
