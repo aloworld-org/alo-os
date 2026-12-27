@@ -60,8 +60,45 @@ jobs:
           cd "$RUNNER_TEMP"
           target/release/examples/stage_local_model source models
           target/release/examples/stage_local_model --containerfile > Modelfile.walk
-          install -m 0755 target/release/examples/select_walk_model models/select_walk_model
-          echo 'COPY --chown=0:0 --chmod=0755 select_walk_model /usr/libexec/select_walk_model' >> Modelfile.walk
+          install -m 0755 target/release/examples/select_walk_model models/select_walk_model.real
+          cat > models/select_walk_model <<'PY'
+          #!/usr/bin/python3
+          import os, pathlib, subprocess, sys, tempfile, tomllib
+          P = pathlib.Path
+          selector = '/usr/libexec/select_walk_model.real'
+          args = sys.argv[1:]
+          home = P.home()
+          if home != P('/home/alo'):
+              os.execv(selector, [selector, *args])
+          path = P(os.environ.get('XDG_CONFIG_HOME',home/'.config'))/'alo/settings.toml'
+          if args != ['--fresh-walk'] or path != home/'.config/alo/settings.toml' or path.resolve()!=path:
+              sys.exit('unexpected fixture')
+          expected = {'format':3,'reading':{'languages':['en']}}
+          def check(file):
+              if file.is_symlink() or not file.is_file() or tomllib.loads(file.read_text()) != expected:
+                  sys.exit('expected only first-boot English')
+          check(path)
+          with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+              result = subprocess.run([selector,*args], env=dict(os.environ,XDG_CONFIG_HOME=tmp),check=True,stdout=subprocess.PIPE)
+              staged = P(tmp)/'alo/settings.toml'
+              data = tomllib.loads(staged.read_text())
+              if set(data) != {'format','answers','brought'} or data['format'] != 3:
+                  sys.exit('unexpected model settings')
+              with staged.open('a') as f:
+                  f.write('\n[reading]\nlanguages = ["en"]\n')
+              if tomllib.loads(staged.read_text()) != {**data,**expected}:
+                  sys.exit('language not preserved')
+              old = P(tmp)/'original'
+              path.rename(old)
+              try:
+                  check(old)
+                  os.link(staged,path)
+              except BaseException:
+                  os.link(old,path,follow_symlinks=False)
+                  raise
+              sys.stdout.buffer.write(result.stdout)
+          PY
+          echo 'COPY --chown=0:0 --chmod=0755 select_walk_model.real select_walk_model /usr/libexec/' >> Modelfile.walk
       - name: Build Fedora bootc and add only the measured model and selector
         run: |
           set -euo pipefail
