@@ -9,7 +9,7 @@ concurrency:
 jobs:
   fedora:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 300
     steps:
       - name: Check KVM, RAM and disk on the isolated VM host
         run: |
@@ -28,22 +28,94 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: db4ba49378514e7fe45b51073af4b7f2f7c46580
           persist-credentials: false
-      - name: Verify the public model source without a provider
+      - name: Fetch and verify the four public model layers
         run: |
           set -euo pipefail
+          git log -1 --oneline
+          grep -F 'ARG THE_RUNTIME=0.34.0' image/Containerfile
+          cd "$RUNNER_TEMP"
+          mkdir -p source/blobs
           python3 - <<'PY'
-          import hashlib, json, pathlib, subprocess
-          data = pathlib.Path('crates/alo-walking/examples/grade-qwen7.json').read_bytes()
+          import hashlib, json, os, pathlib, subprocess
+          data = pathlib.Path(os.environ['GITHUB_WORKSPACE'], 'crates/alo-walking/examples/grade-qwen7.json').read_bytes()
           assert hashlib.sha256(data).hexdigest() == 'bd75424089debbbafb2ef0582587f6f33cddf6e3ef7d1f3a2ca806cf74c05a16'
           for layer in json.loads(data)['layers']:
               if 'from' not in layer:
                   continue
               url = 'https://registry.ollama.ai/v2/library/qwen2.5/blobs/' + layer['digest']
-              body = subprocess.check_output(['curl','-fsSL','--proto','=https','--range','0-16383','--max-filesize','16384','--retry','2',url])
-              assert len(body) == min(layer['size'],16384)
-              if layer['size'] <= 16384:
-                  assert hashlib.sha256(body).hexdigest() == layer['digest'][7:]
-              print(layer['mediaType'], len(body))
+              path = pathlib.Path('source/blobs',layer['digest'].replace(':','-'))
+              subprocess.run(['curl','-fsSL','--proto','=https','--max-filesize',str(layer['size']),'--retry','4','--retry-all-errors','--max-time','1200','-o',str(path),url],check=True)
+              assert path.stat().st_size == layer['size']
+              with path.open('rb') as f:
+                  assert hashlib.file_digest(f, 'sha256').hexdigest() == layer['digest'][7:]
+              print(layer['mediaType'], layer['size'], 'verified')
           PY
+      - name: Build the merged harness and selector, then stage the measured profile
+        run: |
+          set -euo pipefail
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          cargo build --release --locked -p alo-walking --bin alo-walk --example stage_local_model --example select_walk_model
+          cd "$RUNNER_TEMP"
+          target/release/examples/stage_local_model source models
+          target/release/examples/stage_local_model --containerfile > Modelfile.walk
+          install -m 0755 target/release/examples/select_walk_model models/select_walk_model
+          echo 'COPY --chown=0:0 --chmod=0755 select_walk_model /usr/libexec/select_walk_model' >> Modelfile.walk
+      - name: Build Fedora bootc and add only the measured model and selector
+        run: |
+          set -euo pipefail
+          sudo podman build -f image/Containerfile -t localhost/alo-os:walk . > "$RUNNER_TEMP/image-build.log" 2>&1 || { tail -50 "$RUNNER_TEMP/image-build.log"; exit 1; }
+          cd "$RUNNER_TEMP"
+          sudo podman build --network=none --pull=never -f Modelfile.walk -t localhost/alo-os:walk-local-apps models
+          df -h .
+      - name: Verify discovery as the model service account with no external network
+        run: |
+          set -euo pipefail
+          sudo podman run --rm --read-only --network=none --user=60991:60991 \
+            -e HOME=/tmp -e OLLAMA_MODELS=/usr/share/alo-walk/models \
+            -e OLLAMA_NO_CLOUD=1 -e OLLAMA_NOPRUNE=1 -e LLAMA_ARG_REPACK=0 \
+            --entrypoint /bin/bash localhost/alo-os:walk-local-apps -ec '
+              ollama serve > /tmp/ollama.log 2>&1 &
+              for i in {1..30}; do
+                if ollama list 2>/dev/null | grep -F grade-qwen7; then
+                  /usr/libexec/select_walk_model --fresh-walk
+                  exit 0
+                fi
+                sleep 1
+              done
+              tail -10 /tmp/ollama.log
+              exit 1'
+      - name: Provision a fresh 32 GiB sparse guest disk and firmware
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-x86 qemu-utils ovmf
+          cd "$RUNNER_TEMP"
+          mkdir local-guest
+          test "$(df --output=avail -B1 . | tail -1)" -gt 21474836480
+          truncate -s 32G local-guest/alo.raw
+          sudo podman run --rm --privileged --pid=host \
+            --security-opt label=type:unconfined_t \
+            -v /var/lib/containers:/var/lib/containers \
+            -v "$PWD/local-guest":/output \
+            localhost/alo-os:walk-local-apps \
+            bootc install to-disk --via-loopback --filesystem btrfs /output/alo.raw
+          sudo chown "$(id -u):$(id -g)" local-guest/alo.raw
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd local-guest/vars.fd
+          df -h .
+      - name: Run the 33 application checks with local inference
+        run: |
+          set -euo pipefail
+          guest="$RUNNER_TEMP/local-guest"
+          "$RUNNER_TEMP/target/release/alo-walk" --local-applications --memory-mib 12288 \
+            --disk "$guest/alo.raw" --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
+            --variables "$guest/vars.fd" --out the-walk --scratch "$guest"
+          grep -F '0 skipped, 0 not reached' the-walk/report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: the-walk
+          path: the-walk/
+          retention-days: 7
+          if-no-files-found: warn
