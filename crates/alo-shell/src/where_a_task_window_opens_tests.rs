@@ -41,11 +41,11 @@ fn it_asks_for_the_designs_own_size_when_there_is_room() {
 /// **On a smaller display it is cut to the display, not left overflowing it.**
 #[test]
 fn it_is_cut_to_a_display_smaller_than_the_design() {
-    let small = Size::from((800, 600));
-    let asked = what_size_it_asks_for(small, ONE).expect("800 by 600 is above the floor");
+    let small = Size::from((640, 480));
+    let asked = what_size_it_asks_for(small, ONE).expect("640 by 480 is above the floor");
 
-    assert_eq!(asked.w, 800, "it is no wider than the display");
-    assert_eq!(asked.h, 600, "it is no taller than the display");
+    assert_eq!(asked.w, 640, "it is no wider than the display");
+    assert_eq!(asked.h, 480, "it is no taller than the display");
     assert!(asked.w < i32::try_from(AS_LARGE_AS_THE_DESIGN_DRAWS_IT.0).unwrap_or(0));
 }
 

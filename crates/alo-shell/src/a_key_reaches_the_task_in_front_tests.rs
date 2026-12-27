@@ -793,7 +793,7 @@ fn a_turn_that_stopped_without_answering_says_so_and_is_no_longer_working() {
     assert!(!is_working(&server), "the window still says alo is working");
     assert_eq!(
         the_last_thing_said(&server, which),
-        "alo stopped without finishing this."
+        "alo stopped before finishing. Check the work so far before trying again."
     );
     assert!(
         !server.the_change_waiting.is_asking(),

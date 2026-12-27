@@ -99,16 +99,11 @@ impl crate::Server {
     /// **Where the view goes to show `frame` whole**, band and all, above the
     /// Dock, at the zoom the person has. [`None`] before anything is drawn,
     /// where there is no screen to fit it to.
-    pub(crate) fn where_the_view_shows_it_whole(&self, frame: Frame) -> Option<At> {
-        let screen = self.surfaces.popups.output_size?;
-        let zoom = crate::scene::drawn_at(self.the_camera());
-        let dock = self
-            .the_controls_of_the_display_for(None)
-            .and_then(crate::canvas_fixed_controls::FixedControls::labelled)
-            .and_then(|drawn| drawn.dock_band)
-            .filter(|band| band.size.w > 0 && band.size.h > 0);
-        let room = the_room_on_the_plane(screen, dock, zoom)?;
-        let strip = ItsStrip::at(self.the_display_scale_edges_are_measured_at());
+    pub(crate) fn where_the_view_shows_it_whole(
+        &self,
+        frame: Frame,
+        keep_visible: bool,
+    ) -> Option<At> {
         let size = frame.size();
         let window = Rectangle::<i32, Logical>::new(
             (frame.at().x, frame.at().y).into(),
@@ -118,7 +113,38 @@ impl crate::Server {
             )
                 .into(),
         );
-        let (x, y) = where_the_view_looks(strip.round(window), room);
+        self.camera_for_window(window, keep_visible, false)
+    }
+
+    /// Keep a focused window in place if its full controller and body fit.
+    /// The camera moves, never the client or its input coordinates.
+    pub(crate) fn camera_for_window(
+        &self,
+        window: Rectangle<i32, Logical>,
+        keep_visible: bool,
+        task: bool,
+    ) -> Option<At> {
+        let screen = self.surfaces.popups.output_size?;
+        let zoom = crate::scene::drawn_at(self.the_camera());
+        let dock = self
+            .the_controls_of_the_display_for(None)
+            .and_then(crate::canvas_fixed_controls::FixedControls::labelled)
+            .and_then(|drawn| drawn.dock_band)
+            .filter(|band| band.size.w > 0 && band.size.h > 0);
+        let mut room = the_room_on_the_plane(screen, dock, zoom)?;
+        let strip = ItsStrip::at(self.the_display_scale_edges_are_measured_at());
+        let taken = strip.round(window);
+        if task {
+            let scale = crate::display_scale::DisplayScale::of_per_cent(
+                self.the_scale_edges_are_measured_at,
+            );
+            room.h = crate::the_task_windows_find_room::room_for_task(room.h, taken.size.h, scale);
+        }
+        let at = self.the_camera().at();
+        if keep_visible && Rectangle::new((at.x, at.y).into(), room).contains_rect(taken) {
+            return None;
+        }
+        let (x, y) = where_the_view_looks(taken, room);
         At::checked(x, y)
     }
 }

@@ -21,17 +21,8 @@
 //!
 //! # What travelling is
 //!
-//! Two things and no more: the Place the person is on becomes the window's, and
-//! the camera looks at the window — **where it must**. On the Place already
-//! shown, a window any part of which is on the screen is left where the person
-//! sees it, and the camera does not move: *a restore on the Place already being
-//! looked at moves nobody*. Until 2026-11-09 the camera was pointed at every
-//! restored window, which put the window's corner at the screen's corner and
-//! its band, which is above it, off the top — unseen while maximise put windows
-//! at the plane's origin, and the first thing a maximised window restored from
-//! the panel did once maximise kept the band. The window is not moved, not resized, not
-//! raised and not activated — `crate::window_minimize`'s own note already says
-//! revealing neither activates nor raises, and travelling does not change that.
+//! Focus keeps the current view when the whole window and its controller
+//! fit. A sliver of the client is insufficient to reach its actions.
 
 use alo_canvas::Place;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
@@ -59,9 +50,6 @@ impl crate::Server {
         somewhere_else || looked
     }
 
-    /// Put the camera where this window is, if the canvas can say where that is
-    /// and the person cannot already see it: always on another Place, and on
-    /// this one only when no part of it is on the screen.
     fn look_at_this_window(&mut self, window: &WlSurface, somewhere_else: bool) -> bool {
         let Some(frame) = self
             .the_frames_on_the_plane()
@@ -70,35 +58,17 @@ impl crate::Server {
         else {
             return false;
         };
-        if !somewhere_else && self.is_in_sight(frame) {
+        if !somewhere_else
+            && self.surfaces.requested_window_mode(window) != crate::window_mode::Mode::Normal
+        {
             return false;
         }
-        // **Where the window shows whole**, band and all, above the Dock
-        // (`crate::going_to_a_window_shows_it_whole`). Until 2026-11-13 this
-        // was the window's own corner, which put its band off the top of the
-        // screen. The corner is kept only where there is no screen to fit to.
-        let at = self
-            .where_the_view_shows_it_whole(frame)
-            .unwrap_or(frame.at());
-        self.look_at_the_canvas(at).is_some()
-    }
-
-    /// Whether any of this frame is on the screen through the camera now.
-    ///
-    /// `false` before anything is drawn, where there is no screen to be on, so
-    /// the restore looks at the window as it always did.
-    fn is_in_sight(&self, frame: alo_canvas::Frame) -> bool {
-        let Some(screen) = self.surfaces.popups.output_size else {
-            return false;
+        let target = if self.surfaces.popups.output_size.is_none() {
+            Some(frame.at())
+        } else {
+            self.where_the_view_shows_it_whole(frame, !somewhere_else)
         };
-        let size = frame.size();
-        let wide = |units: u32| i32::try_from(units).unwrap_or(i32::MAX);
-        let on_the_plane = smithay::utils::Rectangle::new(
-            (frame.at().x, frame.at().y).into(),
-            (wide(size.width()), wide(size.height())).into(),
-        );
-        crate::the_terminal_on_the_plane::on_the_screen(on_the_plane, self.the_camera())
-            .overlaps(smithay::utils::Rectangle::from_size(screen))
+        target.and_then(|at| self.look_at_the_canvas(at)).is_some()
     }
 
     /// Which Place this window is on, for a caller that wants to check rather than
