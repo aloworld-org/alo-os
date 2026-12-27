@@ -51,27 +51,36 @@ fn copy_blob(input: impl Read, output: &mut impl Write, size: u64, digest: &str)
     Ok(())
 }
 
-/// Build a fresh store using only the files named by the embedded manifest.
-fn stage(source: &Path, destination: &Path, manifest: &[u8]) -> io::Result<()> {
-    let metadata: Value = serde_json::from_slice(manifest)?;
+/// A blob name must be a single hexadecimal digest.
+fn blob_digest(item: &Value) -> io::Result<&str> {
+    item.get("digest")
+        .and_then(Value::as_str)
+        .and_then(|s| s.strip_prefix("sha256:"))
+        .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+        .ok_or_else(|| invalid("invalid blob digest"))
+}
+
+/// Enumerate exactly the files both staging and image assembly must use.
+fn blobs(metadata: &Value) -> io::Result<impl Iterator<Item = &Value>> {
     let layers = metadata
         .get("layers")
         .and_then(Value::as_array)
         .ok_or_else(|| invalid("missing layers"))?;
+    let config = metadata
+        .get("config")
+        .ok_or_else(|| invalid("missing config"))?;
+    Ok(layers.iter().chain([config]))
+}
+
+/// Build a fresh store using only the files named by the embedded manifest.
+fn stage(source: &Path, destination: &Path, manifest: &[u8]) -> io::Result<()> {
+    let metadata: Value = serde_json::from_slice(manifest)?;
     // Never merge into an existing store. The private staging directory is
     // discarded on failure, and the manifest becomes visible last.
     fs::create_dir(destination)?;
     let staging = tempfile::tempdir_in(destination)?;
-    let config = metadata
-        .get("config")
-        .ok_or_else(|| invalid("missing config"))?;
-    for item in layers.iter().chain([config]) {
-        let digest = item
-            .get("digest")
-            .and_then(Value::as_str)
-            .and_then(|s| s.strip_prefix("sha256:"))
-            .filter(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit()))
-            .ok_or_else(|| invalid("invalid blob digest"))?;
+    for item in blobs(&metadata)? {
+        let digest = blob_digest(item)?;
         let size = item
             .get("size")
             .and_then(Value::as_u64)
@@ -102,11 +111,44 @@ fn stage(source: &Path, destination: &Path, manifest: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
+/// Emit a build recipe for a disposable bootc image. Never take build
+/// instructions, paths or expected hashes from the writable staging area.
+fn containerfile(mut out: impl Write, manifest: &[u8]) -> io::Result<()> {
+    let metadata: Value = serde_json::from_slice(manifest)?;
+    let store = "/usr/share/alo-walk/models";
+    writeln!(out, "FROM localhost/alo-os:walk")?;
+    let mut checks = Vec::new();
+    for item in blobs(&metadata)? {
+        let digest = blob_digest(item)?;
+        let file = format!("blobs/sha256-{digest}");
+        writeln!(
+            out,
+            "COPY --chown=0:60991 --chmod=0440 {file} {store}/{file}"
+        )?;
+        checks.push(format!("'{digest}  {file}'"));
+    }
+    let file = format!("{PROFILE}/latest");
+    writeln!(
+        out,
+        "COPY --chown=0:60991 --chmod=0440 {file} {store}/{file}"
+    )?;
+    checks.push(format!("'{:x}  {file}'", Sha256::digest(manifest)));
+    let drop_in = "/usr/lib/systemd/system/alo-modeld.service.d";
+    writeln!(
+        out,
+        "RUN cd {store} && printf '%s\\n' {} | sha256sum --strict --check - && mkdir -p {drop_in} && printf '%s\\n' '[Service]' 'Environment=OLLAMA_MODELS={store}' 'Environment=LLAMA_ARG_REPACK=0' 'Environment=OLLAMA_NOPRUNE=1' > {drop_in}/90-walk-model.conf",
+        checks.join(" ")
+    )
+}
+
 fn main() -> io::Result<()> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if matches!(args.as_slice(), [flag] if flag == "--containerfile") {
+        return containerfile(io::stdout().lock(), MANIFEST);
+    }
     let [source, destination] = args.as_slice() else {
         return Err(invalid(
-            "usage: stage_local_model OLLAMA_MODELS NEW_DIRECTORY",
+            "usage: stage_local_model --containerfile | OLLAMA_MODELS NEW_DIRECTORY",
         ));
     };
     stage(Path::new(source), Path::new(destination), MANIFEST)
@@ -115,6 +157,66 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_uses_only_the_pinned_profile() -> io::Result<()> {
+        let mut output = Vec::new();
+        containerfile(&mut output, MANIFEST)?;
+        let recipe = String::from_utf8_lossy(&output);
+        assert!(recipe.starts_with("FROM localhost/alo-os:walk\n"));
+        assert_eq!(recipe.lines().count(), 9);
+        let metadata: Value = serde_json::from_slice(MANIFEST)?;
+        let mut files = vec![format!("{PROFILE}/latest")];
+        for item in blobs(&metadata)? {
+            files.push(format!("blobs/sha256-{}", blob_digest(item)?));
+        }
+        for file in files {
+            assert!(recipe.lines().any(|line| line
+                == format!(
+                    "COPY --chown=0:60991 --chmod=0440 {file} /usr/share/alo-walk/models/{file}"
+                )));
+        }
+        Ok(())
+    }
+
+    /// Execute the generated checksum and service setup in a temporary tree.
+    /// The caller supplies a small synthetic store instead of the 7B weights.
+    fn check_image_step(dest: &Path, manifest: &[u8]) -> io::Result<()> {
+        let mut output = Vec::new();
+        containerfile(&mut output, manifest)?;
+        let recipe = String::from_utf8_lossy(&output);
+        let command = recipe
+            .lines()
+            .find_map(|line| line.strip_prefix("RUN "))
+            .ok_or_else(|| invalid("missing image step"))?
+            .replace("/usr/share/alo-walk/models", ".")
+            .replace("/usr/lib/systemd/system/alo-modeld.service.d", "unit");
+        let run = || {
+            std::process::Command::new("sh")
+                .current_dir(dest)
+                .args(["-c", &command])
+                .output()
+        };
+        let conf = dest.join("unit/90-walk-model.conf");
+        assert!(run()?.status.success());
+        assert_eq!(
+            fs::read_to_string(&conf)?,
+            "[Service]\nEnvironment=OLLAMA_MODELS=.\nEnvironment=LLAMA_ARG_REPACK=0\nEnvironment=OLLAMA_NOPRUNE=1\n"
+        );
+        fs::remove_file(&conf)?;
+        fs::write(dest.join(PROFILE).join("latest"), "changed")?;
+        assert!(!run()?.status.success());
+        assert!(!conf.exists());
+        fs::write(dest.join(PROFILE).join("latest"), manifest)?;
+        fs::write(
+            dest.join("blobs")
+                .join(format!("sha256-{:x}", Sha256::digest(PARAMS))),
+            "changed",
+        )?;
+        assert!(!run()?.status.success());
+        assert!(!conf.exists());
+        Ok(())
+    }
 
     #[test]
     fn profile_matches_the_measured_manifest() -> io::Result<()> {
@@ -177,6 +279,6 @@ mod tests {
         assert_eq!(fs::read_dir(dest.join("blobs"))?.count(), 3);
         assert!(stage(root.path(), &dest, &bytes).is_err());
         assert_eq!(fs::read(dest.join(PROFILE).join("latest"))?, bytes);
-        Ok(())
+        check_image_step(&dest, &bytes)
     }
 }
