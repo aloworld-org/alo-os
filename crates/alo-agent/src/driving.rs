@@ -363,7 +363,22 @@ fn driving_from(
     } else {
         None
     };
+    let inspection = if earlier.is_empty() && window.is_none() {
+        crate::explicit_file::Inspection::requested(request, may_reach)
+    } else {
+        None
+    };
+    let mut premature_read = false;
     for _ in 0..how_far.rounds() {
+        if inspection
+            .as_ref()
+            .is_some_and(|plan| !plan.valid_history(&steps))
+        {
+            return WhatHappened::ItWasRefused {
+                said: "I couldn't confirm the file opening and window read.".into(),
+                after: steps,
+            };
+        }
         if let Some(id) = launch
             && !steps.is_empty()
             && !crate::explicit_launch::confirmed(id, &steps)
@@ -486,6 +501,9 @@ fn driving_from(
             );
             if steps.is_empty() && earlier.is_empty() && window.is_none() {
                 crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
+                if premature_read {
+                    shown.push_str("\nNo window was read. Propose the exact file opening above first. Do not read until the opening is confirmed.\n");
+                }
             }
             if let Some(id) = launch {
                 if steps.is_empty() {
@@ -551,6 +569,26 @@ fn driving_from(
                 };
             }
             expected.written().unwrap_or_default()
+        } else if let Some(plan) = &inspection {
+            let call = FromAnAgent::read(&said).ok();
+            let read = crate::explicit_launch::observe(plan.app);
+            if steps.is_empty() && !premature_read && call.as_ref() == Some(&read) {
+                // Spend one ordinary round correcting the order locally.
+                // No daemon action, invented receipt or replacement proposal.
+                premature_read = true;
+                continue;
+            }
+            match steps.as_slice() {
+                [] if call.as_ref() == Some(&plan.open) => plan.open.written().unwrap_or_default(),
+                [_] if call.as_ref() == Some(&read) => read.written().unwrap_or_default(),
+                [_, _] if call.is_none() => said,
+                _ => {
+                    return WhatHappened::ItWasRefused {
+                        said: "I couldn't match the requested file and window.".into(),
+                        after: steps,
+                    };
+                }
+            }
         } else if let Some(edit) = literal.as_ref().filter(|_| steps.is_empty()) {
             let Ok(call) = FromAnAgent::read(&said) else {
                 return WhatHappened::ItWasRefused {
