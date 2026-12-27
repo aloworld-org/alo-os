@@ -3,6 +3,60 @@
 **Execution resumed 2026-09-07.** The full v0.01 release is now pursued by the
 repository-owned Rust development loop (`tools/dev-loop`).
 
+## Early access target for 7 January 2027
+
+**Decision pending.** Start with an invitation-only pilot on one documented
+x86-64 KVM configuration. Participants boot alo OS in a disposable Fedora
+VM with synthetic files and no host folders attached. Keep their existing OS
+and disks untouched. Use one qualified local model with no paid fallback.
+The test runner alone does not establish that a participant can set this up.
+
+### What a participant should be able to do
+
+From a clean first boot, choose language, privacy and model settings, then
+use the dock and Ask alo while keeping the application in view. Test the
+window controls, progress and Stop in each supported app. Require a useful
+final reply in the desktop for each of these five journeys.
+
+1. Open a folder in Dolphin, describe its visible files and close the window.
+2. Open a local document in Papers and identify the visible page.
+3. Open a local test page in Firefox and report its visible heading.
+4. Open a selected picture in Loupe and read the window after it opens.
+5. Open a selected note in Text Editor, approve an exact edit and save it.
+   Compare the saved bytes independently with the requested text.
+
+### Decision schedule
+
+- **28–31 December.** Focus on delivering replies after successful reads,
+  matching the selected file and app, and opening before reading. Keep all
+  33 application checks, existing deadlines and failures visible.
+- **1–3 January.** Freeze one candidate and document the host requirements,
+  image integrity check, first boot, recovery, removal and feedback process.
+  Verify scoped approval, denial, revocation, Stop and recovery without
+  replay. Check the activity log and test update integrity and rollback.
+- **4–6 January.** Repeat all five journeys on fresh guests with the installed
+  agent and production daemon. Verify a clean setup by someone outside the
+  build team. Record the build, outcomes, timings, skips and known issues.
+  Review security, privacy, licensing and support with the responsible people.
+- **7 January.** The owner reviews the evidence and decides whether to invite
+  the first cohort. Hold access if any promised journey lacks proof, replies
+  go missing, or a safety issue remains. A verified demo can be prepared
+  separately if the pilot is blocked. No automatic publication or outreach.
+
+### Baseline and deferred scope
+
+The [27 December local model Walk](https://github.com/aloworld-org/alo-os/actions/runs/52133096398)
+on `0a73300` recorded 23 passes, four failures, six unreached and zero
+skips among 33 application checks. The production code matches `0c0127f`.
+There were no agent panics, but five replies failed delivery. This run used
+scripted full access. None of the five pilot journeys is certified by it.
+
+Keep broader hardware and dual boot, additional models, Store expansion,
+wider installation sources, advanced canvas features and general multi-app
+orchestration on the full roadmap. Keep testing them and address any shared
+safety failures before the pilot. Preserve the public launch criteria and
+all 16 workstreams below. Public distribution requires a separate decision.
+
 ## Launch workstreams
 
 P0 items block public launch. P1 items improve the launch experience. P2
