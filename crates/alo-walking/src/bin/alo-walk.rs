@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! alo-walk --disk alo.raw --firmware OVMF_CODE_4M.fd --variables vars.fd \
-//!          --out the-walk --scratch walk-scratch [--no-kvm] [--first-task]
+//!          --out the-walk --scratch walk-scratch [--no-kvm] [--first-task] [--memory-mib N]
 //! ```
 //!
 //! Into `--out`, which is what a workflow uploads: one picture per look,
@@ -129,6 +129,7 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let mut scratch = None;
     let mut first_task = false;
     let mut kvm = true;
+    let mut memory = None;
     let mut given = arguments.into_iter();
     while let Some(argument) = given.next() {
         let mut value = || {
@@ -145,6 +146,16 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
             "--scratch" => scratch = Some(value()?),
             "--first-task" => first_task = true,
             "--no-kvm" => kvm = false,
+            "--memory-mib" => {
+                if memory.is_some() {
+                    return Err("--memory-mib may only be specified once".to_owned());
+                }
+                let mib = given
+                    .next()
+                    .and_then(|s| s.parse::<std::num::NonZeroU32>().ok())
+                    .ok_or_else(|| "--memory-mib needs a positive integer in MiB".to_owned())?;
+                memory = Some(mib.get());
+            }
             other => return Err(format!("{other} is not something alo-walk takes")),
         }
     }
@@ -161,10 +172,70 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
             serial: scratch.join("serial.raw.log"),
             qmp_port: 4444,
             kvm,
-            memory: 6144,
+            memory: memory.unwrap_or(6144),
             processors: 4,
         },
         out: absolute(needed(out, "--out")?),
         scratch,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Asked, asked};
+
+    fn request(extra: &[&str]) -> Result<Asked, String> {
+        let required = [
+            "--disk",
+            "alo.raw",
+            "--firmware",
+            "code.fd",
+            "--variables",
+            "vars.fd",
+            "--out",
+            "out",
+            "--scratch",
+            "scratch",
+        ];
+        asked(
+            required
+                .iter()
+                .chain(extra)
+                .map(|s| (*s).to_owned())
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn guest_memory_reaches_qemu_without_changing_the_other_devices() -> Result<(), String> {
+        let mut default = request(&[])?.booting;
+        assert_eq!(default.memory, 6144);
+        let larger = request(&["--memory-mib", "12288"])?.booting;
+        default.memory = 12288;
+        assert_eq!(larger, default);
+        assert!(
+            larger
+                .arguments()
+                .windows(2)
+                .any(|pair| pair == ["-m", "12288"])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_guest_memory_is_rejected_before_boot() {
+        for extra in [
+            &["--memory-mib"][..],
+            &["--memory-mib", "0"],
+            &["--memory-mib", "-1"],
+            &["--memory-mib", "12G"],
+            &["--memory-mib", "4294967296"],
+            &["--memory-mib", "6144", "--memory-mib", "12288"],
+        ] {
+            assert!(
+                matches!(request(extra), Err(why) if why.contains("--memory-mib")),
+                "{extra:?}"
+            );
+        }
+    }
 }
