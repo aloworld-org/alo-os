@@ -1094,3 +1094,137 @@ fn a_plain_file_opening_preserves_the_manager_and_leaf() {
     assert!(matches!(result, WhatHappened::ItWasAnsweredInWords { .. }));
     assert_eq!(asked.len(), 1);
 }
+
+/// Fedora 52262914461 reached the archive listing but the next inference
+/// proposed another action. Finish from the two validated receipts alone.
+#[test]
+fn ark_answers_from_visible_entries_without_another_request() {
+    use alo_instructing::{AStep, TheApplicationsInstalled, ThePersonsFolders};
+    use alo_protocol::{AWindowShowed, Done, OneThingShown};
+    let app = "org.kde.ark";
+    let reach = WhatItMayReach::nothing()
+        .in_this_home(ThePersonsFolders::of(
+            std::path::Path::new("/home/test"),
+            [],
+        ))
+        .with_these_applications(Some(TheApplicationsInstalled::of([(app, None)])));
+    let open = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"org.kde.ark"},{"named":"path","is":"/home/test/photos.tar.gz"}]}}}"#;
+    let read = r#"{"format":1,"asks":{"read":{"verb":"accessible.read_window","given":[{"named":"application","is":"org.kde.ark"}]}}}"#;
+    let drive = |windows| {
+        let steps = vec![
+            AStep::of(
+                open,
+                &ToAnAgent::DoneWithoutAsking {
+                    did: Done::of_a_file_opened("open-file", app, None),
+                    said: Wording::of(&words().say(
+                        &alo_capability::words::NOTHING_RAN_WOULD_NOT_START.key(),
+                        &Filling::nothing(),
+                    )),
+                }
+                .written()
+                .unwrap(),
+            ),
+            AStep::of(
+                read,
+                &ToAnAgent::Did(Done::WindowsShowed {
+                    application: app.into(),
+                    windows,
+                    not_all_read: true,
+                    told: vec![],
+                })
+                .written()
+                .unwrap(),
+            ),
+        ];
+        let mut door = ADoorThatAnswers {
+            answers: vec![],
+            asked: vec![],
+        };
+        let result = alo_agent::driving_on(
+            &TheConversationSoFar::nothing(),
+            None,
+            "Open the file photos.tar.gz in my home folder in Ark, then tell me what is inside it.",
+            &the_verbs(),
+            &reach,
+            &mut door,
+            HowFar::THE_ORDINARY.pausing_for_an_application(),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+            steps,
+        );
+        assert!(door.asked.is_empty());
+        result
+    };
+    let item = |name: &str| OneThingShown {
+        is: "item".into(),
+        name: name.into(),
+        shows: Some("private.txt".into()),
+        greyed_out: false,
+        on: None,
+        cannot_be_read: None,
+        cut_short: false,
+        selected: None,
+        value: None,
+    };
+    let mut window = AWindowShowed {
+        title: "photos.tar.gz".into(),
+        things: vec![
+            item("photos.tar.gz"),
+            item("1 KB"),
+            item("1.2 KiB"),
+            item("28.12.2026"),
+            item("file."),
+            item(".hidden"),
+            item("../other.txt"),
+            item("a\nb.txt"),
+            item(&format!("{}.txt", "x".repeat(117))),
+            OneThingShown {
+                is: "field".into(),
+                ..item("input.txt")
+            },
+            OneThingShown {
+                cut_short: true,
+                ..item("cut.txt")
+            },
+            OneThingShown {
+                cannot_be_read: Some("no-name".into()),
+                ..item("secret.txt")
+            },
+        ],
+    };
+    assert!(matches!(
+        drive(vec![window.clone()]),
+        WhatHappened::ItWasRefused { .. }
+    ));
+    window.things.extend([item("map.png"), item("map.png")]);
+    for title in [
+        "photos.tar.gz",
+        "photos.tar.gz — Ark",
+        "photos.tar.gz - Ark",
+    ] {
+        window.title = title.into();
+        assert!(
+            matches!(drive(vec![window.clone()]), WhatHappened::ItWasAnsweredInWords{said,after} if said=="In photos.tar.gz, Ark shows “map.png”." && after.len()==2)
+        );
+    }
+    let limit = format!("{}.txt", "x".repeat(116));
+    window.things.extend([
+        item(&limit),
+        item("a.b"),
+        item("c.d"),
+        item("e.f"),
+        item("g.h"),
+    ]);
+    assert!(
+        matches!(drive(vec![window.clone()]), WhatHappened::ItWasAnsweredInWords{said,..} if said==format!("In photos.tar.gz, Ark shows “map.png”, “{limit}”, “a.b”, “c.d”, “e.f”."))
+    );
+    assert!(matches!(
+        drive(vec![window.clone(), window.clone()]),
+        WhatHappened::ItWasRefused { .. }
+    ));
+    window.title = "other-photos.tar.gz — Ark".into();
+    assert!(matches!(
+        drive(vec![window]),
+        WhatHappened::ItWasRefused { .. }
+    ));
+}
