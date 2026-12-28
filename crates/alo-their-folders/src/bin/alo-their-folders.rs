@@ -205,6 +205,11 @@ mod tests {
         initial_text_default(&home, &marker)?;
         assert!(!config.exists());
         fs::write(&marker, "")?;
+        assert!(initial_text_default(&home.join("missing"), &marker).is_err());
+        fs::write(home.join(".config"), "not a directory")?;
+        assert!(initial_text_default(&home, &marker).is_err());
+        assert!(!config.exists());
+        fs::remove_file(home.join(".config"))?;
         initial_text_default(&home, &marker)?;
         assert_eq!(
             fs::read_to_string(&config)?,
