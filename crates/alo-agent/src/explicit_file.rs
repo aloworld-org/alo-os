@@ -326,7 +326,7 @@ impl<'a> LiteralEdit<'a> {
         std::iter::once(&self.open).chain(&self.linked)
     }
 
-    /// The private-copy typing hint is required. An open acknowledgement
+    /// The daemon’s typing hint is required. An open acknowledgement
     /// alone, a declined write or an extra reply cannot authorize a retry.
     pub(crate) fn next(&self, steps: &[alo_instructing::AStep]) -> Result<Option<String>, ()> {
         use crate::window_controls::executed;
