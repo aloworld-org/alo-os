@@ -491,6 +491,46 @@ impl<'a> LiteralEdit<'a> {
 mod tests {
     use super::*;
     #[test]
+    fn only_a_bounded_single_window_supplies_unique_display_text() -> Result<(), ()> {
+        use alo_protocol::{AWindowShowed, OneThingShown};
+        let item = |name: &str| OneThingShown {
+            is: "text".into(),
+            name: name.into(),
+            shows: None,
+            greyed_out: false,
+            on: None,
+            cannot_be_read: None,
+            cut_short: false,
+            selected: None,
+            value: None,
+        };
+        let rest = "a".repeat(alo_instructing::AStep::THE_MOST_OF_AN_ANSWER - 3);
+        let mut window = AWindowShowed {
+            title: "x".repeat(256),
+            things: vec![
+                item("   "),
+                item("a\nb"),
+                item("one"),
+                item("one"),
+                item(&rest),
+                item("overflow"),
+            ],
+        };
+        let ask = |w: &AWindowShowed| viewer_question("guide.html", std::slice::from_ref(w), false);
+        let Finish::Local(prompt) = ask(&window)? else {
+            return Err(());
+        };
+        let (_, json) = prompt.split_once('\n').ok_or(())?;
+        let data: serde_json::Value = serde_json::from_str(json).map_err(|_| ())?;
+        assert_eq!(data.get("labels"), Some(&serde_json::json!(["one", rest])));
+        for invalid in ["x".repeat(257), String::new(), "x\ry".into()] {
+            window.title = invalid;
+            assert!(ask(&window).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn opening_hints_require_the_installed_target_and_exact_home_leaf() {
         use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders, WhatItMayReach};
         let reach = WhatItMayReach::nothing()

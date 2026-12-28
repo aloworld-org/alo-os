@@ -1316,9 +1316,13 @@ fn viewer_questions_finish_locally_without_replaying_the_open_or_read() {
                 .unwrap(),
             ),
         ];
-        for text in [reply, &read, "  ", "[]", "```json"] {
+        for text in [reply, &read, "  ", "[]", "```json", ""] {
             let mut door = ADoorThatAnswers {
-                answers: vec![the_model_said(text)],
+                answers: if text.is_empty() {
+                    vec![]
+                } else {
+                    vec![the_model_said(text)]
+                },
                 asked: vec![],
             };
             let result = alo_agent::driving_on(
@@ -1336,7 +1340,11 @@ fn viewer_questions_finish_locally_without_replaying_the_open_or_read() {
             assert!(
                 matches!(door.asked.as_slice(),[FromAnAgent::Ask{question,answered:Answered::LocalWords}] if question.contains("Catalog") && !question.contains("secret") && question.contains("\"4\"") == (label=="Papers"))
             );
-            if text == reply {
+            if text.is_empty() {
+                assert!(
+                    matches!(result,WhatHappened::TheMachineCouldNotBeAsked{after,..} if after==steps)
+                );
+            } else if text == reply {
                 assert!(
                     matches!(result,WhatHappened::ItWasAnsweredInWords{said,after} if said==reply && after==steps)
                 );
