@@ -335,6 +335,7 @@ fn editor_lookup_allowed(application: &str, full_access: bool, ready: bool) -> b
 fn focused_editor_target(machine: &mut Machine<'_>, file: &Path) -> Option<(String, String)> {
     use alo_adapters::places_for_text::{document_places, why_typing_refuses};
     let name = file.file_name()?.to_str()?;
+    let home = machine.the_persons_home().map(Path::to_owned);
     let tree = machine.the_windows_on_the_screen()?.opening().ok()?;
     let editor = alo_adapters::text_editor::APPLICATION;
     let mut running = tree
@@ -347,7 +348,7 @@ fn focused_editor_target(machine: &mut Machine<'_>, file: &Path) -> Option<(Stri
         return None;
     }
     let places = document_places(tree.as_ref(), editor, &owner).ok()?;
-    let place = focused_document(&places, name)?;
+    let place = focused_document(&places, file, home.as_deref())?;
     why_typing_refuses(tree.as_ref(), &place.at, place.role, &place.states)
         .is_none()
         .then(|| (name.to_owned(), place.window.clone()))
@@ -357,9 +358,11 @@ fn focused_editor_target(machine: &mut Machine<'_>, file: &Path) -> Option<(Stri
 /// hint only. It cannot confirm a path or prove that a save succeeded.
 fn focused_document<'a>(
     places: &'a [alo_adapters::places_for_text::APlaceForText],
-    name: &str,
+    file: &Path,
+    home: Option<&Path>,
 ) -> Option<&'a alo_adapters::places_for_text::APlaceForText> {
     use alo_adapters::places_for_text::{is_meant_by, is_one_line};
+    let name = file.file_name()?.to_str()?;
     let mut candidates = places.iter().filter(|place| is_meant_by(place, name));
     let place = candidates.next()?;
     if candidates.next().is_some()
@@ -368,8 +371,19 @@ fn focused_document<'a>(
     {
         return None;
     }
-    (place.window == name || place.window.strip_suffix(" — Text Editor") == Some(name))
-        .then_some(place)
+    if place.window == name || place.window.strip_suffix(" — Text Editor") == Some(name) {
+        return Some(place);
+    }
+    // GNOME Text Editor 50.1 transform_window_title includes the folder.
+    // Compare the entire generated title. Never accept another directory
+    // because its document happens to have the requested basename.
+    let parent = file.parent()?;
+    let title = |folder: &str| format!("{name} ({folder}) - Text Editor");
+    if place.window == title(parent.to_str()?) {
+        return Some(place);
+    }
+    let relative = parent.strip_prefix(home?).ok()?.to_str()?;
+    (place.window == title(&format!("~/{relative}"))).then_some(place)
 }
 
 /// **Where text typed into `file`, just opened in `application`, goes**
@@ -461,8 +475,34 @@ mod evidence_tests {
     #[test]
     fn require_a_unique_focused_document_and_an_exact_title() {
         use alo_adapters::places_for_text::APlaceForText;
-        let find = |places: &[APlaceForText]| focused_document(places, "note.txt").is_some();
+        let find = |places: &[APlaceForText]| {
+            focused_document(
+                places,
+                Path::new("/var/home/alo/note.txt"),
+                Some(Path::new("/var/home/alo")),
+            )
+            .is_some()
+        };
         let field = |title, focus| APlaceForText::as_shown("", title, focus);
+        assert!(find(&[field(
+            "note.txt (/var/home/alo) - Text Editor",
+            true
+        )]));
+        assert!(find(&[field("note.txt (~/) - Text Editor", true)]));
+        assert!(!find(&[field(
+            "note.txt (/var/home/other) - Text Editor",
+            true
+        )]));
+        assert!(!find(&[field(
+            "old-note.txt (/var/home/alo) - Text Editor",
+            true
+        )]));
+        assert!(!find(&[field("note.txt (~/Other) - Text Editor", true)]));
+        let nested = [field("note.txt (~/Work) - Text Editor", true)];
+        let file = Path::new("/home/me/Work/note.txt");
+        assert!(focused_document(&nested, file, Some(Path::new("/home/me"))).is_some());
+        assert!(focused_document(&nested, file, None).is_none());
+        assert!(focused_document(&nested, file, Some(Path::new("/home/somebody"))).is_none());
         assert!(find(&[field("note.txt", true)]));
         assert!(find(&[field("note.txt — Text Editor", true)]));
         assert!(!find(&[field("note.txt", false)]));
