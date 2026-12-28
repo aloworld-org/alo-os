@@ -112,7 +112,7 @@ fn home_request<'a>(
     };
     let inspect = match rest {
         ", then tell me what its window shows." => Some(InspectionGoal::Window(name)),
-        ", then tell me what is inside it." => Some(InspectionGoal::Contents),
+        ", then tell me what is inside it." => Some(InspectionGoal::Contents(name)),
         _ => None,
     };
     let literal = if inspect.is_some() || matches!(rest, "" | ".") {
@@ -160,7 +160,7 @@ enum InspectionGoal<'a> {
     /// Exact leaf name expected in the viewer title.
     Window(&'a str),
     /// A title alone cannot describe a document's contents.
-    Contents,
+    Contents(&'a str),
 }
 
 /// A request to inspect a specific home document needs the opening first.
@@ -220,7 +220,10 @@ impl<'a> Inspection<'a> {
             return Err(());
         }
         match self.goal {
-            InspectionGoal::Contents => Ok(None),
+            InspectionGoal::Contents(name) if self.app == "org.kde.ark" => {
+                archive_reply(name, windows).map(Some).ok_or(())
+            }
+            InspectionGoal::Contents(_) => Ok(None),
             InspectionGoal::Window(name) => {
                 let [window] = windows.as_slice() else {
                     return Err(());
@@ -245,6 +248,54 @@ impl<'a> Inspection<'a> {
                 Some(alo_protocol::Done::Reached{act,application,..})
                 if act=="open-file" && application==self.app)
     }
+}
+
+/// Quote a bounded sample of visible filenames, never a claim that the
+/// archive is complete or that any entry was opened. Ark exposes columns
+/// such as dates and permissions as items too. Only use filename-shaped
+/// labels, never editable values or text interpreted as another request.
+fn archive_reply(archive: &str, windows: &[alo_protocol::AWindowShowed]) -> Option<String> {
+    let [window] = windows else { return None };
+    let title = window.title.as_str();
+    if ![
+        Some(title),
+        title.strip_suffix(" — Ark"),
+        title.strip_suffix(" - Ark"),
+    ]
+    .contains(&Some(archive))
+    {
+        return None;
+    }
+    let mut names = Vec::new();
+    for item in &window.things {
+        if item.is != "item" || item.cut_short || item.cannot_be_read.is_some() {
+            continue;
+        }
+        let name = item.name.as_str();
+        let Some((stem, extension)) = name.rsplit_once('.') else {
+            continue;
+        };
+        if stem.is_empty()
+            || !extension.chars().any(char::is_alphabetic)
+            || !extension.chars().all(char::is_alphanumeric)
+            || name.len() > 120
+            || name == archive
+            || !name
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' '))
+            || names.contains(&name)
+        {
+            continue;
+        }
+        names.push(name);
+        if names.len() == 5 {
+            break;
+        }
+    }
+    if names.is_empty() {
+        return None;
+    }
+    Some(format!("In {archive}, Ark shows “{}”.", names.join("”, “")))
 }
 
 /// Preserve the submitted path spelling through the grant boundary.
