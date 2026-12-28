@@ -23,7 +23,7 @@
 //! reached the same wall from the other side and solved it with a capability;
 //! this needs none, which is the better answer where it is available.
 //!
-//! # It takes no arguments and reads one thing
+//! # It takes no arguments and reads the home and first-boot marker
 //!
 //! `HOME`, which the person's own manager sets and which is the one fact this
 //! needs. No account number, because it is already running as the account; no
@@ -126,6 +126,9 @@ fn main() -> ExitCode {
             (None, _) => "xdg-user-dirs' English keys: nobody has named a language".to_owned(),
         }
     );
+    if let Err(why) = initial_text_default(Path::new(&home), Path::new("/run/alo-created-home")) {
+        eprintln!("alo-their-folders: could not set the initial plain text default: {why}");
+    }
     let made = made_for(Path::new(&home), catalogue.as_ref(), &OnThisDisk);
 
     for (_, at) in made.folders() {
@@ -163,4 +166,68 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     ExitCode::SUCCESS
+}
+
+/// Text Editor normally adds an implicit LF. Preserve literal text in
+/// direct home .txt files only. Projects below home keep their own rules.
+/// Only the home creation boot and the first folder setup can seed this
+/// user-owned file. Never follow or replace an existing configuration.
+fn initial_text_default(home: &Path, marker: &Path) -> std::io::Result<()> {
+    use std::io::Write;
+    if !marker.is_file() {
+        return Ok(());
+    }
+    match home.join(alo_their_folders::THE_RECORD).symlink_metadata() {
+        Err(why) if why.kind() == std::io::ErrorKind::NotFound => {}
+        Err(why) => return Err(why),
+        Ok(_) => return Ok(()),
+    }
+
+    let mut file = match std::fs::File::create_new(home.join(".editorconfig")) {
+        Ok(file) => file,
+        Err(why) if why.kind() == std::io::ErrorKind::AlreadyExists => return Ok(()),
+        Err(why) => return Err(why),
+    };
+    file.write_all(b"[/*.txt]\ninsert_final_newline = false\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn only_a_new_home_gets_the_text_default_once() -> std::io::Result<()> {
+        let home = std::env::temp_dir().join(format!("alo-new-text-{}", std::process::id()));
+        fs::create_dir(&home)?;
+        let marker = home.join("created");
+        let config = home.join(".editorconfig");
+        initial_text_default(&home, &marker)?;
+        assert!(!config.exists());
+        fs::write(&marker, "")?;
+        assert!(initial_text_default(&home.join("missing"), &marker).is_err());
+        fs::write(home.join(".config"), "not a directory")?;
+        assert!(initial_text_default(&home, &marker).is_err());
+        assert!(!config.exists());
+        fs::remove_file(home.join(".config"))?;
+        initial_text_default(&home, &marker)?;
+        assert_eq!(
+            fs::read_to_string(&config)?,
+            "[/*.txt]\ninsert_final_newline = false\n"
+        );
+        fs::write(&config, "mine")?;
+        initial_text_default(&home, &marker)?;
+        assert_eq!(fs::read_to_string(&config)?, "mine");
+        fs::remove_file(&config)?;
+        let outside = home.join("target");
+        std::os::unix::fs::symlink(&outside, &config)?;
+        initial_text_default(&home, &marker)?;
+        assert!(!outside.exists());
+        fs::remove_file(&config)?;
+        fs::create_dir(home.join(".config"))?;
+        fs::write(home.join(alo_their_folders::THE_RECORD), "")?;
+        initial_text_default(&home, &marker)?;
+        assert!(!config.exists());
+        fs::remove_dir_all(home)
+    }
 }

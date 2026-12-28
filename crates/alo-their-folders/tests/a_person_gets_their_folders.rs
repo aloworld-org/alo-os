@@ -180,3 +180,16 @@ fn a_record_of_no_folders_names_no_folder() {
     let text = the_record(&[], &alo_their_folders::AlreadyRecorded::default());
     assert!(text.lines().all(|it| it.starts_with('#')), "{text}");
 }
+
+/// Run the actual account setup executable in an isolated synthetic home.
+#[test]
+fn the_login_program_makes_the_folder_record_and_requires_a_home() -> std::io::Result<()> {
+    use std::process::Command;
+    let home = Somewhere::new();
+    let mut setup = Command::new(env!("CARGO_BIN_EXE_alo-their-folders"));
+    setup.env_clear();
+    assert!(!setup.output()?.status.success());
+    assert!(setup.env("HOME", &home.0).output()?.status.success());
+    assert!(home.0.join(alo_their_folders::THE_RECORD).is_file());
+    Ok(())
+}
