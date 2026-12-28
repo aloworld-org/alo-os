@@ -112,6 +112,12 @@ fn home_request<'a>(
     };
     let inspect = match rest {
         ", then tell me what its window shows." => Some(InspectionGoal::Window(name)),
+        ", then tell me which page is visible." if app == "org.gnome.Papers" => {
+            Some(InspectionGoal::Contents(name))
+        }
+        ", then tell me the page heading." if app == "org.mozilla.firefox" => {
+            Some(InspectionGoal::Contents(name))
+        }
         ", then tell me what is inside it." => Some(InspectionGoal::Contents(name)),
         _ => None,
     };
@@ -419,9 +425,31 @@ mod tests {
             ))
             .with_these_applications(Some(TheApplicationsInstalled::of([
                 ("org.gnome.Loupe", None),
+                ("org.mozilla.firefox", None),
+                ("org.gnome.Papers", None),
                 ("org.kde.ark", None),
                 ("org.example.Other", Some("Text Editor")),
             ])));
+        for (file, label, goal, app) in [
+            (
+                "guide.html",
+                "Firefox",
+                "the page heading",
+                "org.mozilla.firefox",
+            ),
+            (
+                "brief.pdf",
+                "Papers",
+                "which page is visible",
+                "org.gnome.Papers",
+            ),
+        ] {
+            let question =
+                format!("Open the file {file} in my home folder in {label}, then tell me {goal}.");
+            let plan = Inspection::requested(&question, &reach).map(|p| p.open);
+            assert_eq!(plan, Some(opening(app, &format!("/var/home/anna/{file}"))));
+            assert!(Inspection::requested(&question.replace(label, "Loupe"), &reach).is_none());
+        }
         let stem = "Open the file report.png in my home folder in ";
         for (action, id) in [
             (
