@@ -715,3 +715,148 @@ fn a_launch_hint_requires_both_a_new_conversation_and_no_window() {
         );
     }
 }
+
+/// Simulate the premature read from Walk 52133096398, then a real approval
+/// boundary. Only the corrected proposal may reach the daemon.
+#[test]
+fn a_file_inspection_requires_the_opening_before_the_read() {
+    use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders};
+    use alo_protocol::{Done, ToAPerson};
+    let app = "org.example.Viewer";
+    let reach = WhatItMayReach::nothing()
+        .in_this_home(ThePersonsFolders::of(std::path::Path::new("/home/alo"), []))
+        .with_these_applications(Some(TheApplicationsInstalled::of([(app, None)])));
+    let open = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"org.example.Viewer"},{"named":"path","is":"/home/alo/Map.png"}]}}}"#;
+    let read = r#"{"format":1,"asks":{"read":{"verb":"accessible.read_window","given":[{"named":"application","is":"org.example.Viewer"}]}}}"#;
+    let drive = |answers, steps| {
+        let mut door = ADoorThatAnswers {
+            answers,
+            asked: vec![],
+        };
+        let result = alo_agent::driving_on(
+            &TheConversationSoFar::nothing(),
+            None,
+            "Open the file Map.png in my home folder in Viewer, then tell me what its window shows.",
+            &the_verbs(),
+            &reach,
+            &mut door,
+            HowFar::THE_ORDINARY.pausing_for_an_application(),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+            steps,
+        );
+        (result, door.asked)
+    };
+    let (waiting, asked) = drive(
+        vec![
+            the_model_said(read),
+            the_model_said(open),
+            waiting_as(1, "Open"),
+        ],
+        vec![],
+    );
+    assert!(
+        matches!(asked.as_slice(),[FromAnAgent::Ask{..},FromAnAgent::Ask{question,..},proposal] if question.contains("No window was read") && proposal==&FromAnAgent::read(open).unwrap())
+    );
+    for wrong in [
+        open.replace("Map", "map"),
+        open.replace(app, "other"),
+        read.replace(app, "other"),
+        read.to_string(),
+    ] {
+        let (result, asked) = drive(vec![the_model_said(read), the_model_said(&wrong)], vec![]);
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+        assert_eq!(asked.len(), 2);
+    }
+    let resume = |act, app| {
+        waiting
+            .going_on_after(&ToAPerson::Did(Done::of_a_file_opened(act, app, None)))
+            .unwrap()
+    };
+    for steps in [resume("open", app), resume("open-file", "other")] {
+        let (result, asked) = drive(vec![], steps);
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+        assert!(asked.is_empty());
+    }
+    let opened = resume("open-file", app);
+    for wrong in [open, &read.replace(app, "other")] {
+        let (result, asked) = drive(vec![the_model_said(wrong)], opened.clone());
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+        assert_eq!(asked.len(), 1);
+    }
+    let observed = |id: &str, windows| {
+        Ok(ToAnAgent::Did(Done::WindowsShowed {
+            application: id.into(),
+            windows,
+            not_all_read: false,
+            told: vec![],
+        }))
+    };
+    let window = || {
+        vec![alo_protocol::AWindowShowed {
+            title: "Map.png".into(),
+            things: vec![],
+        }]
+    };
+    for answer in [
+        refused(),
+        observed("other", window()),
+        observed(app, vec![]),
+    ] {
+        let (result, asked) = drive(vec![the_model_said(read), answer], opened.clone());
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+        assert_eq!(asked.len(), 2);
+    }
+    use alo_instructing::AStep;
+    let receipt = observed(app, window()).unwrap().written().unwrap();
+    let wrong_path = AStep::of(
+        &open.replace("Map", "Other"),
+        opened.first().unwrap().what_came_back(),
+    );
+    let valid_read = AStep::of(read, &receipt);
+    for history in [
+        vec![wrong_path.clone()],
+        vec![wrong_path, valid_read.clone()],
+        vec![
+            opened.first().unwrap().clone(),
+            AStep::of(&read.replace(app, "other"), &receipt),
+        ],
+        vec![
+            opened.first().unwrap().clone(),
+            valid_read.clone(),
+            valid_read,
+        ],
+    ] {
+        let (result, asked) = drive(vec![], history);
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+        assert!(asked.is_empty());
+    }
+    let (direct, asked) = drive(vec![the_model_said(open), waiting_as(1, "Open")], vec![]);
+    assert!(matches!(direct, WhatHappened::AChangeIsWaiting { .. }));
+    assert_eq!(asked.len(), 2);
+    let (wrong, asked) = drive(vec![the_model_said(&read.replace(app, "other"))], vec![]);
+    assert!(matches!(wrong, WhatHappened::ItWasRefused { .. }));
+    assert_eq!(asked.len(), 1);
+    for last in [read, "Map.png is visible."] {
+        let (result, asked) = drive(
+            vec![
+                the_model_said(read),
+                observed(app, window()),
+                the_model_said(last),
+            ],
+            opened.clone(),
+        );
+        assert!(matches!(
+            asked.as_slice(),
+            [
+                FromAnAgent::Ask { .. },
+                FromAnAgent::Read { .. },
+                FromAnAgent::Ask { .. }
+            ]
+        ));
+        assert_eq!(
+            matches!(result, WhatHappened::ItWasAnsweredInWords { .. }),
+            last != read
+        );
+    }
+}

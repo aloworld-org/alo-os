@@ -83,6 +83,8 @@ struct HomeRequest<'a> {
     app: &'a str,
     /// An opening hint carries no authority.
     open: FromAnAgent,
+    /// The person explicitly asked to inspect the opened document.
+    inspect: bool,
     /// Only editors support an exact write.
     literal: Option<&'a str>,
 }
@@ -102,10 +104,11 @@ fn home_request<'a>(
         "Text Editor" => "org.gnome.TextEditor",
         _ => crate::explicit_launch::target(&format!("Open {label}"), reach).ok()??,
     };
-    let literal = if matches!(
+    let inspect = matches!(
         rest,
-        "" | "." | ", then tell me what its window shows." | ", then tell me what is inside it."
-    ) {
+        ", then tell me what its window shows." | ", then tell me what is inside it."
+    );
+    let literal = if inspect || matches!(rest, "" | ".") {
         None
     } else {
         if !matches!(app, EDITOR | "org.gnome.TextEditor") {
@@ -141,7 +144,68 @@ fn home_request<'a>(
         app,
         name,
         literal,
+        inspect,
     })
+}
+
+/// A request to inspect a specific home document needs the opening first.
+/// The installed application and exact path come from the existing hint.
+pub(crate) struct Inspection<'a> {
+    /// The same proposal must be present in the approved history.
+    pub(crate) open: FromAnAgent,
+    /// A window read must name this same application.
+    pub(crate) app: &'a str,
+}
+
+impl<'a> Inspection<'a> {
+    /// Restrict the ordering rule to explicit open-then-inspect requests.
+    pub(crate) fn requested(
+        request: &'a str,
+        reach: &'a alo_instructing::WhatItMayReach,
+    ) -> Option<Self> {
+        let HomeRequest {
+            open,
+            app,
+            inspect: true,
+            ..
+        } = home_request(request, reach)?
+        else {
+            return None;
+        };
+        Some(Self { open, app })
+    }
+
+    /// Resume only from a validated prefix. Never replay an uncertain action.
+    pub(crate) fn valid_history(&self, steps: &[alo_instructing::AStep]) -> bool {
+        match steps {
+            [] => true,
+            [open] => self.opened(open),
+            [open, read] => self.opened(open) && self.observed(read),
+            _ => false,
+        }
+    }
+
+    /// Only a successful read of this application can support a description.
+    fn observed(&self, step: &alo_instructing::AStep) -> bool {
+        use alo_protocol::{Done, ToAnAgent};
+        crate::explicit_launch::observe(self.app)
+            .written()
+            .is_ok_and(|line| step.matches_request(&line))
+            && matches!(ToAnAgent::read(step.what_came_back()),
+                Ok(ToAnAgent::Did(Done::WindowsShowed{application,windows,..}))
+                if application==self.app && !windows.is_empty())
+    }
+
+    /// A launch or a refusal is insufficient. An accepted opening permits
+    /// asking for an observation, never a claim about document contents.
+    fn opened(&self, step: &alo_instructing::AStep) -> bool {
+        self.open
+            .written()
+            .is_ok_and(|line| step.matches_request(&line))
+            && matches!(crate::window_controls::executed(step),
+                Some(alo_protocol::Done::Reached{act,application,..})
+                if act=="open-file" && application==self.app)
+    }
 }
 
 /// Preserve the submitted path spelling through the grant boundary.
@@ -183,6 +247,7 @@ impl LiteralEdit {
             name,
             app,
             literal: Some(text),
+            ..
         } = home_request(request, reach)?
         else {
             return None;
