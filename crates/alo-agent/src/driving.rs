@@ -378,9 +378,36 @@ fn driving_from(
     let mut premature_read = false;
     for _ in 0..how_far.rounds() {
         if let Some(plan) = &inspection {
+            use crate::explicit_file::Finish;
             match plan.progress(&steps) {
                 Ok(None) => {}
-                Ok(Some(said)) => return WhatHappened::ItWasAnsweredInWords { said, after: steps },
+                Ok(Some(Finish::Words(said))) => {
+                    return WhatHappened::ItWasAnsweredInWords { said, after: steps };
+                }
+                Ok(Some(Finish::Local(question))) => {
+                    // This is a terminal response. Never route its text back to the action loop.
+                    let ask = FromAnAgent::Ask {
+                        question,
+                        answered: Answered::LocalWords,
+                    };
+                    return match door.asking(&ask) {
+                        Ok(ToAnAgent::Answered { text, .. })
+                            if !text.trim().is_empty()
+                                && !text.trim_start().starts_with(['{', '[', '`'])
+                                && !speaks_of_the_verbs(&text, request, verbs) =>
+                        {
+                            WhatHappened::ItWasAnsweredInWords {
+                                said: text,
+                                after: steps,
+                            }
+                        }
+                        Err(why) => could_not_be_asked(why, steps),
+                        _ => WhatHappened::ItWasRefused {
+                            said: "I couldn't confirm an answer from the window.".into(),
+                            after: steps,
+                        },
+                    };
+                }
                 Err(()) => {
                     return WhatHappened::ItWasRefused {
                         said: "I couldn't confirm the file opening and window read.".into(),

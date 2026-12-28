@@ -1228,3 +1228,121 @@ fn ark_answers_from_visible_entries_without_another_request() {
         WhatHappened::ItWasRefused { .. }
     ));
 }
+
+/// A verified viewer observation allows one local answer, never a third action.
+#[test]
+fn viewer_questions_finish_locally_without_replaying_the_open_or_read() {
+    use alo_instructing::{AStep, TheApplicationsInstalled, ThePersonsFolders};
+    use alo_protocol::{AWindowShowed, Answered, Done, OneThingShown};
+    for (app, label, file, goal, reply) in [
+        (
+            "org.gnome.Papers",
+            "Papers",
+            "catalog.pdf",
+            "which page is visible",
+            "Page 4 is visible.",
+        ),
+        (
+            "org.mozilla.firefox",
+            "Firefox",
+            "catalog.html",
+            "the page heading",
+            "The heading is Catalog.",
+        ),
+    ] {
+        let reach = WhatItMayReach::nothing()
+            .in_this_home(ThePersonsFolders::of(
+                std::path::Path::new("/home/test"),
+                [],
+            ))
+            .with_these_applications(Some(TheApplicationsInstalled::of([(app, None)])));
+        let open = format!(
+            r#"{{"format":1,"asks":{{"propose":{{"verb":"open_file_in_application","given":[{{"named":"application","is":"{app}"}},{{"named":"path","is":"/home/test/{file}"}}]}}}}}}"#
+        );
+        let read = format!(
+            r#"{{"format":1,"asks":{{"read":{{"verb":"accessible.read_window","given":[{{"named":"application","is":"{app}"}}]}}}}}}"#
+        );
+        let item = |role: &str, name: &str, shows: &str| OneThingShown {
+            is: role.into(),
+            name: name.into(),
+            shows: Some(shows.into()),
+            greyed_out: false,
+            on: None,
+            cannot_be_read: None,
+            cut_short: false,
+            selected: None,
+            value: None,
+        };
+        let window = AWindowShowed {
+            title: file.into(),
+            things: vec![
+                item("text", "Catalog", "of 6"),
+                item("field", "Page", "4"),
+                item("field", "Search", "secret"),
+                item("password-field", "Password", "secret"),
+                item("field", "Page", "secret"),
+                OneThingShown {
+                    cut_short: true,
+                    ..item("text", "secret", "secret")
+                },
+                OneThingShown {
+                    cannot_be_read: Some("no-name".into()),
+                    ..item("text", "secret", "secret")
+                },
+            ],
+        };
+        let steps = vec![
+            AStep::of(
+                &open,
+                &ToAnAgent::DoneWithoutAsking {
+                    did: Done::of_a_file_opened("open-file", app, None),
+                    said: Wording::of(&words().say(
+                        &alo_capability::words::NOTHING_RAN_WOULD_NOT_START.key(),
+                        &Filling::nothing(),
+                    )),
+                }
+                .written()
+                .unwrap(),
+            ),
+            AStep::of(
+                &read,
+                &ToAnAgent::Did(Done::WindowsShowed {
+                    application: app.into(),
+                    windows: vec![window],
+                    not_all_read: false,
+                    told: vec![],
+                })
+                .written()
+                .unwrap(),
+            ),
+        ];
+        for text in [reply, &read, "  ", "[]", "```json"] {
+            let mut door = ADoorThatAnswers {
+                answers: vec![the_model_said(text)],
+                asked: vec![],
+            };
+            let result = alo_agent::driving_on(
+                &TheConversationSoFar::nothing(),
+                None,
+                &format!("Open the file {file} in my home folder in {label}, then tell me {goal}."),
+                &the_verbs(),
+                &reach,
+                &mut door,
+                HowFar::THE_ORDINARY.pausing_for_an_application(),
+                Instructions::SHOWN_TO_A_TURN,
+                &|| false,
+                steps.clone(),
+            );
+            assert!(
+                matches!(door.asked.as_slice(),[FromAnAgent::Ask{question,answered:Answered::LocalWords}] if question.contains("Catalog") && !question.contains("secret") && question.contains("\"4\"") == (label=="Papers"))
+            );
+            if text == reply {
+                assert!(
+                    matches!(result,WhatHappened::ItWasAnsweredInWords{said,after} if said==reply && after==steps)
+                );
+            } else {
+                assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+            }
+        }
+    }
+}
