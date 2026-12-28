@@ -89,6 +89,9 @@ struct HomeRequest<'a> {
     literal: Option<&'a str>,
 }
 
+/// Only this explicit delimiter separates the opening from the literal payload.
+const TYPE_LITERAL: &str = ", type exactly this text into it: ";
+
 /// Keep literal text separate from the file name and from all model output.
 fn home_request<'a>(
     request: &'a str,
@@ -115,7 +118,7 @@ fn home_request<'a>(
             return None;
         }
         let text = rest
-            .strip_prefix(", type exactly this text into it: ")?
+            .strip_prefix(TYPE_LITERAL)?
             .strip_suffix(" and then save it.")?;
         if text.trim().is_empty() || text.contains(['\n', '\r']) {
             return None;
@@ -220,7 +223,9 @@ fn opening(app: &str, path: &str) -> FromAnAgent {
 }
 
 /// A fresh workspace request for a literal edit needs no generated text.
-pub(crate) struct LiteralEdit {
+pub(crate) struct LiteralEdit<'a> {
+    /// Only the opening clause belongs in the model's first decision.
+    pub(crate) opening_request: &'a str,
     /// Only this application can acknowledge the edit.
     app: String,
     /// First proposal must match the installed application and home file.
@@ -236,10 +241,10 @@ pub(crate) struct LiteralEdit {
     count: usize,
 }
 
-impl LiteralEdit {
+impl<'a> LiteralEdit<'a> {
     /// Only the explicit open, type and save form supplies literal text.
     pub(crate) fn requested(
-        request: &str,
+        request: &'a str,
         reach: &alo_instructing::WhatItMayReach,
     ) -> Option<Self> {
         let HomeRequest {
@@ -270,6 +275,7 @@ impl LiteralEdit {
             None
         };
         Some(Self {
+            opening_request: request.trim().split_once(TYPE_LITERAL)?.0,
             app: app.into(),
             open,
             linked,

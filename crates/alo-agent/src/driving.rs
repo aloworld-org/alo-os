@@ -493,10 +493,15 @@ fn driving_from(
                 }
             }
         } else {
+            // The validated edit retains the exact text for the separately
+            // authorized write. The model need only propose opening the file.
+            let model_request = literal
+                .as_ref()
+                .map_or(request, |edit| edit.opening_request);
             let mut shown = shown_in_progress(
                 instructions,
                 verbs,
-                ATurnInProgress::of(request, &steps, may_reach)
+                ATurnInProgress::of(model_request, &steps, may_reach)
                     .after(earlier)
                     .about(window),
             );
