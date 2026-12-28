@@ -378,9 +378,69 @@ fn driving_from(
     let mut premature_read = false;
     for _ in 0..how_far.rounds() {
         if let Some(plan) = &inspection {
+            use crate::explicit_file::Finish;
             match plan.progress(&steps) {
                 Ok(None) => {}
-                Ok(Some(said)) => return WhatHappened::ItWasAnsweredInWords { said, after: steps },
+                Ok(Some(finish)) => {
+                    let question = match finish {
+                        Finish::Local(question) => question,
+                        Finish::Html { path, title } => {
+                            let file = FromAnAgent::Read {
+                                verb: "read_file".into(),
+                                given: vec![alo_protocol::Argument::of(
+                                    "file",
+                                    alo_capability::Given::text(path),
+                                )],
+                            };
+                            let answer = match door.asking(&file) {
+                                Ok(answer) => answer,
+                                Err(why) => return could_not_be_asked(why, steps),
+                            };
+                            steps.push(AStep::of(
+                                &file.written().unwrap_or_default(),
+                                &as_a_step(&answer),
+                            ));
+                            let question = match answer {
+                                ToAnAgent::Did(alo_protocol::Done::Read { text }) => {
+                                    crate::explicit_file::html_question(&title, &text)
+                                }
+                                _ => None,
+                            };
+                            let Some(question) = question else {
+                                return WhatHappened::ItWasRefused {
+                                    said: "I couldn't verify the heading from the requested HTML file.".into(),
+                                    after: steps,
+                                };
+                            };
+                            question
+                        }
+                        Finish::Words(said) => {
+                            return WhatHappened::ItWasAnsweredInWords { said, after: steps };
+                        }
+                    };
+                    // This is a terminal response. Never route its text back to the action loop.
+                    let ask = FromAnAgent::Ask {
+                        question,
+                        answered: Answered::LocalWords,
+                    };
+                    return match door.asking(&ask) {
+                        Ok(ToAnAgent::Answered { text, .. })
+                            if !text.trim().is_empty()
+                                && !text.trim_start().starts_with(['{', '[', '`'])
+                                && !speaks_of_the_verbs(&text, request, verbs) =>
+                        {
+                            WhatHappened::ItWasAnsweredInWords {
+                                said: text,
+                                after: steps,
+                            }
+                        }
+                        Err(why) => could_not_be_asked(why, steps),
+                        _ => WhatHappened::ItWasRefused {
+                            said: "I couldn't confirm an answer from the window.".into(),
+                            after: steps,
+                        },
+                    };
+                }
                 Err(()) => {
                     return WhatHappened::ItWasRefused {
                         said: "I couldn't confirm the file opening and window read.".into(),
