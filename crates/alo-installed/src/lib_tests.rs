@@ -630,3 +630,56 @@ fn editor_lookup_checks_identity_shadow_errors_and_the_byte_boundary() {
     }
     std::fs::remove_dir_all(at).unwrap();
 }
+
+/// Fedora's browser and image viewer both advertise PNG. The directory
+/// enumeration order must not decide a fresh user's picture handler.
+#[test]
+fn the_shipped_viewer_wins_only_for_images_it_declares_in_the_same_directory() {
+    use alo_applications::{WhatOpensWhat, chosen::Chosen};
+    use alo_opening::Kind;
+    let browser = (
+        "org.mozilla.firefox.desktop",
+        "[Desktop Entry]\nType=Application\nName=Firefox\nMimeType=image/png;image/jpeg;text/html;\n",
+    );
+    let viewer = (
+        "org.gnome.Loupe.desktop",
+        "[Desktop Entry]\nType=Application\nName=Image Viewer\nMimeType=image/png;\n",
+    );
+    let firefox = "org.mozilla.firefox";
+    let loupe = "org.gnome.Loupe";
+    for entries in [[browser, viewer], [viewer, browser]] {
+        let at = a_place_holding(&entries);
+        let (installed, declared) = read_with_what_they_open(std::slice::from_ref(&at));
+        assert_eq!(
+            declared.declaring(Kind::PngImage).collect::<Vec<_>>(),
+            [loupe, firefox]
+        );
+        assert_eq!(
+            declared.declaring(Kind::JpegImage).collect::<Vec<_>>(),
+            [firefox]
+        );
+        let mut chosen = Chosen::untouched();
+        let opens = |choices: &Chosen| {
+            WhatOpensWhat::on(&installed, &declared, choices)
+                .what_opens(&mut std::io::Cursor::new(b"\x89PNG\r\n\x1a\n"))
+                .unwrap()
+                .application()
+                .identifier()
+                .to_owned()
+        };
+        assert_eq!(opens(&chosen), loupe);
+        chosen.choose(Kind::PngImage, installed.knows(firefox).unwrap());
+        assert_eq!(opens(&chosen), firefox);
+        let _ = std::fs::remove_dir_all(&at);
+    }
+
+    let personal = a_place_holding(&[browser]);
+    let system = a_place_holding(&[viewer]);
+    let (_, declared) = read_with_what_they_open(&[personal.clone(), system.clone()]);
+    assert_eq!(
+        declared.declaring(Kind::PngImage).collect::<Vec<_>>(),
+        [firefox, loupe]
+    );
+    let _ = std::fs::remove_dir_all(personal);
+    let _ = std::fs::remove_dir_all(system);
+}
