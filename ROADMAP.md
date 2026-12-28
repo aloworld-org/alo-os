@@ -51,6 +51,25 @@ skips among 33 application checks. The production code matches `0c0127f`.
 There were no agent panics, but five replies failed delivery. This run used
 scripted full access. None of the five pilot journeys is certified by it.
 
+The [28 December Fedora KVM Walk](https://github.com/aloworld-org/alo-os/actions/runs/52282700876)
+tested the same source tree as `90c133c` with local Qwen 7B, synthetic files
+and scripted full access. All 33 application checks passed, with no skips or
+unreached checks. The agent logged seven answers in words and no delivery
+errors. Each of the five window reads followed an open and occurred once.
+The screenshots do not establish a useful final desktop reply for each task.
+
+| Journey | Observed in the Walk | Still needed for the pilot |
+|---|---|---|
+| Dolphin | Opened Home, read the window and closed Dolphin in a later task. | Verify the desktop reply names the visible files and confirms closure. |
+| Papers | Frame 28 shows “Open a Document”. | Open a specific local document and verify the page identified in the reply. |
+| Firefox | Frames 29–30 show “Welcome to Firefox”. | Load the local test page and verify its heading in the reply. |
+| Loupe | Opened and read the picture window. Dolphin also opened the picture in Loupe. | Verify the reply refers to the selected picture. |
+| Text Editor | The independent disk digest matched all 29 requested bytes of `note.txt` without a trailing newline. | Approve the exact edit with scoped access and verify the save confirmation. |
+
+Capture each completed reply before moving to the next task. Keep the 33
+checks and their deadlines. Verify controls, Stop and recovery without replay
+separately on fresh guests. The pilot decision remains pending.
+
 Keep broader hardware and dual boot, additional models, Store expansion,
 wider installation sources, advanced canvas features and general multi-app
 orchestration on the full roadmap. Keep testing them and address any shared
