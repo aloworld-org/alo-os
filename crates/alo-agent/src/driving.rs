@@ -504,9 +504,15 @@ fn driving_from(
         } else {
             // The validated edit retains the exact text for the separately
             // authorized write. The model need only propose opening the file.
-            let model_request = literal
-                .as_ref()
-                .map_or(request, |edit| edit.opening_request);
+            // For a validated open-then-inspect request, ask for the opening
+            // alone first. Restore the whole question after its receipt.
+            let model_request = match (&literal, &inspection, steps.as_slice()) {
+                (Some(edit), _, _) => edit.opening_request,
+                (_, Some(_), []) => request
+                    .split_once(", then ")
+                    .map_or(request, |(open, _)| open),
+                _ => request,
+            };
             let mut shown = shown_in_progress(
                 instructions,
                 verbs,
@@ -518,6 +524,16 @@ fn driving_from(
                 crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
                 if premature_read {
                     shown.push_str("\nNo window was read. Propose the exact file opening above first. Do not read until the opening is confirmed.\n");
+                }
+            }
+            if let Some(plan) = &inspection {
+                match steps.as_slice() {
+                    [] => shown.push_str("\nReturn only the exact opening proposal above. Do not inspect the contents yet.\n"),
+                    [_] => {
+                        shown.push_str("\nThe requested opening was accepted. Read only this application window next. Return exactly this request.\n");
+                        shown.push_str(&crate::explicit_launch::observe(plan.app).written().unwrap_or_default());
+                    }
+                    _ => {}
                 }
             }
             if let Some(id) = launch.filter(|_| description.is_none()) {
