@@ -780,7 +780,7 @@ fn a_file_inspection_requires_the_opening_before_the_read() {
         .with_these_applications(Some(TheApplicationsInstalled::of([(app, None)])));
     let open = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"org.example.Viewer"},{"named":"path","is":"/home/alo/Map.png"}]}}}"#;
     let read = r#"{"format":1,"asks":{"read":{"verb":"accessible.read_window","given":[{"named":"application","is":"org.example.Viewer"}]}}}"#;
-    let drive = |answers, steps| {
+    let inspect = |request: &str, answers, steps| {
         let mut door = ADoorThatAnswers {
             answers,
             asked: vec![],
@@ -788,7 +788,7 @@ fn a_file_inspection_requires_the_opening_before_the_read() {
         let result = alo_agent::driving_on(
             &TheConversationSoFar::nothing(),
             None,
-            "Open the file Map.png in my home folder in Viewer, then tell me what its window shows.",
+            request,
             &the_verbs(),
             &reach,
             &mut door,
@@ -798,6 +798,13 @@ fn a_file_inspection_requires_the_opening_before_the_read() {
             steps,
         );
         (result, door.asked)
+    };
+    let drive = |answers, steps| {
+        inspect(
+            "Open the file Map.png in my home folder in Viewer, then tell me what its window shows.",
+            answers,
+            steps,
+        )
     };
     let (waiting, asked) = drive(
         vec![
@@ -889,6 +896,54 @@ fn a_file_inspection_requires_the_opening_before_the_read() {
     let (wrong, asked) = drive(vec![the_model_said(&read.replace(app, "other"))], vec![]);
     assert!(matches!(wrong, WhatHappened::ItWasRefused { .. }));
     assert_eq!(asked.len(), 1);
+    // Walk 52200295858 reached a valid read but the next model turn failed.
+    // No further inference or action is needed for the window description.
+    let (result, asked) = drive(
+        vec![the_model_said(read), observed(app, window())],
+        opened.clone(),
+    );
+    assert!(
+        matches!(result,WhatHappened::ItWasAnsweredInWords{said,after} if said=="The window shows “Map.png”." && after.len()==2)
+    );
+    assert!(matches!(
+        asked.as_slice(),
+        [FromAnAgent::Ask { .. }, FromAnAgent::Read { .. }]
+    ));
+    let mut resumed = opened.clone();
+    resumed.push(AStep::of(read, &receipt));
+    let (result, asked) = drive(vec![], resumed);
+    assert!(
+        matches!(result,WhatHappened::ItWasAnsweredInWords{said,..} if said=="The window shows “Map.png”.")
+    );
+    assert!(asked.is_empty());
+    for windows in [
+        vec![alo_protocol::AWindowShowed {
+            title: "OtherMap.png".into(),
+            things: vec![],
+        }],
+        [window(), window()].concat(),
+    ] {
+        let (result, asked) = drive(
+            vec![the_model_said(read), observed(app, windows)],
+            opened.clone(),
+        );
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+        assert_eq!(asked.len(), 2);
+    }
+
+    // A question about contents still needs a substantive answer.
+    let drive = |answers, steps| {
+        inspect(
+            "Open the file Map.png in my home folder in Viewer, then tell me what is inside it.",
+            answers,
+            steps,
+        )
+    };
+    for answer in [observed("other", window()), observed(app, vec![])] {
+        let (result, asked) = drive(vec![the_model_said(read), answer], opened.clone());
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+        assert_eq!(asked.len(), 2);
+    }
     for last in [read, "Map.png is visible."] {
         let (result, asked) = drive(
             vec![
