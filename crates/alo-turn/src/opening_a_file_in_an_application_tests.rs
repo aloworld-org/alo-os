@@ -86,6 +86,7 @@ impl SaysHowAnApplicationStarts for NothingStarts {
 /// because *one approval causes exactly one execution* breaks here as a door
 /// asked twice.
 struct ADoor {
+    readiness: Typed,
     /// What it answers.
     answering: Result<Opened, NotAtTheDoor>,
     /// Every `open-file` it was asked, readable while the machine holds it.
@@ -115,7 +116,7 @@ impl TheDoorTheCompositorServes for ADoor {
         let mut checks = self.checks.borrow_mut();
         *checks += 1;
         Ok(if *checks > self.not_in_front_for {
-            Typed::MayType
+            self.readiness
         } else {
             Typed::NotInFront
         })
@@ -245,18 +246,33 @@ fn on_a_machine(
     arranged: Arranged,
     doing: impl FnOnce(&mut Turning<'_, '_>, &Grants, &Path) -> Result<Option<WhatAVerbDid>, NotDone>,
 ) -> Ran {
+    with_windows(
+        arranged,
+        &mut crate::testing::NoTreeHere,
+        Typed::MayType,
+        doing,
+    )
+}
+
+fn with_windows(
+    arranged: Arranged,
+    windows: &mut dyn crate::the_windows_on_the_screen::TheWindowsOnTheScreen,
+    readiness: Typed,
+    doing: impl FnOnce(&mut Turning<'_, '_>, &Grants, &Path) -> Result<Option<WhatAVerbDid>, NotDone>,
+) -> Ran {
     let strings = in_english();
     let tool = NoTool;
     let publisher = crate::testing::APublisher::that_publishes();
     let asked = Rc::new(RefCell::new(Vec::new()));
     let checks = Rc::new(RefCell::new(0));
     let mut door = ADoor {
+        readiness,
         answering: arranged.answering,
         asked: Rc::clone(&asked),
         not_in_front_for: arranged.not_in_front_for,
         checks: Rc::clone(&checks),
     };
-    let mut no_tree = crate::testing::NoTreeHere;
+
     let mut indicator = Indicator::default();
     let mut record = Record::default();
     let mut bounding = crate::testing::NothingIsBounded;
@@ -277,7 +293,7 @@ fn on_a_machine(
                 installed: arranged.installed.into(),
                 door: &mut door,
                 starting: &NothingStarts,
-                windows: &mut no_tree,
+                windows,
             },
             &mut bounding,
             &mut indicator,
@@ -673,6 +689,7 @@ fn a_paired_machine_cannot_open_a_file_here() {
     let publisher = crate::testing::APublisher::that_publishes();
     let asked = Rc::new(RefCell::new(Vec::new()));
     let mut door = ADoor {
+        readiness: Typed::MayType,
         answering: Ok(Opened::InAlosCopy),
         asked: Rc::clone(&asked),
         not_in_front_for: 0,
@@ -1205,6 +1222,7 @@ fn from_an_empty_machine_to_the_launch_notes_in_kate() {
     let publisher = crate::testing::APublisher::that_publishes();
     let asked = Rc::new(RefCell::new(Vec::new()));
     let mut door = ADoor {
+        readiness: Typed::MayType,
         answering: Ok(Opened::InTheirWindow),
         asked: Rc::clone(&asked),
         not_in_front_for: 0,
@@ -1283,4 +1301,117 @@ fn from_an_empty_machine_to_the_launch_notes_in_kate() {
     assert_eq!(std::fs::read_to_string(&file).unwrap(), WHAT_IT_SAYS);
     assert!(record.answering(&Asking::anything()).count() >= 4);
     std::fs::remove_dir_all(folder).unwrap();
+}
+
+mod editor_receipt {
+    use super::*;
+    use alo_adapters::{
+        AccessibilityTree, Facts, NodeAt, Running, TreeFault, WorkingFully,
+        text_editor::APPLICATION,
+    };
+
+    #[derive(Clone, Copy)]
+    enum Field {
+        Document,
+        Password,
+        Partial,
+        Ambiguous,
+    }
+    struct Editor {
+        inspected: bool,
+        field: Field,
+    }
+    impl crate::the_windows_on_the_screen::TheWindowsOnTheScreen for Editor {
+        fn opening(&mut self) -> Result<Box<dyn AccessibilityTree>, TreeFault> {
+            self.inspected = true;
+            Ok(Box::new(Editor {
+                inspected: false,
+                field: self.field,
+            }))
+        }
+        fn working_fully(&self, _: &str) -> WorkingFully {
+            WorkingFully::NothingMoreToTurnOn
+        }
+    }
+    fn at(object: &str) -> NodeAt {
+        NodeAt {
+            holder: ":1.7".into(),
+            object: object.into(),
+        }
+    }
+    impl AccessibilityTree for Editor {
+        fn applications(&self) -> Result<Vec<Running>, TreeFault> {
+            let running = || Running {
+                at: at("/window"),
+                is: Some(APPLICATION.into()),
+            };
+            if matches!(self.field, Field::Ambiguous) {
+                return Ok(vec![running(), running()]);
+            }
+            Ok(vec![running()])
+        }
+        fn facts(&self, node: &NodeAt) -> Result<Facts, TreeFault> {
+            let (role, name, children) = match node.object.as_str() {
+                "/window" => (23, "hello.txt", vec![at("/field")]),
+                "/field" if matches!(self.field, Field::Password) => (40, "", vec![]),
+                "/field" => (61, "", vec![]),
+                _ => return Err(TreeFault::Vanished),
+            };
+            Ok(Facts {
+                role,
+                name: name.into(),
+                children,
+                states: vec![(1 << 25) | (1 << 7) | (1 << 12) | (1 << 17), 0],
+                has_text: true,
+                unlisted_children: matches!(self.field, Field::Partial),
+            })
+        }
+        fn text(&self, _: &NodeAt) -> Result<String, TreeFault> {
+            panic!("must not read text")
+        }
+        fn actions(&self, _: &NodeAt) -> Result<Vec<String>, TreeFault> {
+            panic!("must not enumerate actions")
+        }
+        fn act(&self, _: &NodeAt, _: usize) -> Result<bool, TreeFault> {
+            panic!("must not act")
+        }
+    }
+    #[test]
+    fn a_target_only_after_full_access_and_compositor_consent() {
+        use Field::{Ambiguous, Document, Partial, Password};
+        for (full_access, readiness, field, allowed) in [
+            (true, Typed::MayType, Document, true),
+            (false, Typed::MayType, Document, false),
+            (true, Typed::NotAlosCopy, Document, false),
+            (true, Typed::MayType, Password, false),
+            (true, Typed::MayType, Partial, false),
+            (true, Typed::MayType, Ambiguous, false),
+        ] {
+            let inspect = full_access && matches!(readiness, Typed::MayType);
+            let arranged = Arranged {
+                installed: Installed::holding([
+                    Application::called(APPLICATION, "Text Editor").unwrap()
+                ]),
+                granted_too: vec![APPLICATION],
+                full_access,
+                ..Arranged::answering(Ok(Opened::InTheirWindow))
+            };
+            let mut editor = Editor {
+                inspected: false,
+                field,
+            };
+            let ran = with_windows(arranged, &mut editor, readiness, |turning, grants, file| {
+                proposed_and_approved(turning, grants, APPLICATION, file)
+            });
+            let done = ran.answered.unwrap().unwrap();
+            let opened = done.opened().unwrap();
+            assert_eq!(editor.inspected, inspect);
+            assert_eq!(
+                opened.types_into(),
+                allowed.then_some(("hello.txt", "hello.txt"))
+            );
+            assert!(!opened.confirmed());
+            assert_eq!(ran.asked.len(), 1);
+        }
+    }
 }
