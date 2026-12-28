@@ -951,3 +951,79 @@ fn a_standalone_file_inspection_requires_no_history_and_no_offered_window() {
         assert!(matches!(door.asked.as_slice(), [FromAnAgent::Ask { .. }]));
     }
 }
+
+/// The daemon resolves the person's file association. The model may neither
+/// substitute a viewer nor repeat the opening after approval.
+#[test]
+fn a_plain_file_opening_preserves_the_manager_and_leaf() {
+    use alo_instructing::{TheApplicationsInstalled, ThePersonsFolders};
+    use alo_protocol::{Done, ToAPerson};
+    let app = "org.example.Files";
+    let viewer = "org.example.Viewer";
+    let reach = WhatItMayReach::nothing()
+        .in_this_home(ThePersonsFolders::of(
+            std::path::Path::new("/home/anna"),
+            [],
+        ))
+        .with_these_applications(Some(TheApplicationsInstalled::of([
+            (app, None),
+            (viewer, None),
+        ])));
+    let open = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"org.example.Files"},{"named":"path","is":"/home/anna/Map.png"}]}}}"#;
+    let drive = |full, answers, steps| {
+        let mut door = ADoorThatAnswers {
+            answers,
+            asked: vec![],
+        };
+        let result = alo_agent::driving_on(
+            &TheConversationSoFar::nothing(),
+            None,
+            "Open the file Map.png in my home folder in Files.",
+            &the_verbs(),
+            &reach.clone().at_full_access(full),
+            &mut door,
+            HowFar::THE_ORDINARY.pausing_for_an_application(),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+            steps,
+        );
+        (result, door.asked)
+    };
+    for full in [false, true] {
+        for wrong in [
+            open.replace(app, viewer),
+            open.replace("Map", "map"),
+            open.replace("anna", "someone"),
+            OPEN_CODIUM.into(),
+        ] {
+            let (result, asked) = drive(full, vec![the_model_said(&wrong)], vec![]);
+            assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+            assert!(matches!(asked.as_slice(), [FromAnAgent::Ask { .. }]));
+        }
+    }
+    let (waiting, asked) = drive(
+        false,
+        vec![the_model_said(open), waiting_as(1, "Open")],
+        vec![],
+    );
+    assert_eq!(asked.get(1), Some(&the_proposal(open)));
+    let history = waiting
+        .going_on_after(&ToAPerson::Did(Done::of_a_file_opened(
+            "open-file",
+            viewer,
+            None,
+        )))
+        .unwrap();
+    for next in [open, &open.replace(app, viewer)] {
+        let (result, asked) = drive(false, vec![the_model_said(next)], history.clone());
+        assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+        assert!(matches!(asked.as_slice(), [FromAnAgent::Ask { .. }]));
+    }
+    let (result, asked) = drive(
+        false,
+        vec![the_model_said("The desktop accepted the opening.")],
+        history,
+    );
+    assert!(matches!(result, WhatHappened::ItWasAnsweredInWords { .. }));
+    assert_eq!(asked.len(), 1);
+}

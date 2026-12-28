@@ -68,7 +68,10 @@ pub(crate) fn hint(
 
 /// Supply the model with the explicit home-relative target. Never alter
 /// a proposal after the model returns it or treat this hint as a grant.
-fn home_document(request: &str, reach: &alo_instructing::WhatItMayReach) -> Option<FromAnAgent> {
+pub(crate) fn home_document(
+    request: &str,
+    reach: &alo_instructing::WhatItMayReach,
+) -> Option<FromAnAgent> {
     Some(home_request(request, reach)?.open)
 }
 
