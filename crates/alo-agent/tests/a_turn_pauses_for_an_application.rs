@@ -1442,7 +1442,8 @@ fn dolphin_uses_the_receipted_handler_without_another_call() {
         );
         (outcome, door.asked)
     };
-    let (pending, _) = drive(vec![], vec![the_model_said(open), waiting_as(1, "Open")]);
+    let spaced = open.replace(":", ": ");
+    let (pending, _) = drive(vec![], vec![the_model_said(&spaced), waiting_as(1, "Open")]);
     let approved = pending
         .going_on_after(&ToAPerson::Did(Done::of_a_file_opened(
             "open-file",

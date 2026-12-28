@@ -766,6 +766,14 @@ fn driving_from(
                 after: steps,
             };
         }
+        // The typed proposal above has already matched the exact path and
+        // application. Record the same wire spelling that the daemon sees,
+        // so model whitespace cannot defeat the receipt check on resume.
+        let said = if plain_open.is_some() {
+            next.written().unwrap_or(said)
+        } else {
+            said
+        };
         if let Some(target) = window
             && let Err(reason) = crate::window_controls::check(target, &next, &steps)
         {
