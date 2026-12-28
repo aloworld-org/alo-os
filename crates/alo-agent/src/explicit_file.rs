@@ -75,6 +75,35 @@ pub(crate) fn home_document(
     Some(home_request(request, reach)?.open)
 }
 
+/// Dolphin delegates file opening to the configured handler. Only the
+/// daemon's receipt identifies it. A launch alone does not prove visibility.
+pub(crate) fn dolphin_handoff(
+    request: &str,
+    reach: &alo_instructing::WhatItMayReach,
+    steps: &[alo_instructing::AStep],
+) -> Option<String> {
+    let [step] = steps else { return None };
+    let home = home_request(request, reach)?;
+    if home.app != "org.kde.dolphin" || !step.matches_request(&home.open.written().ok()?) {
+        return None;
+    }
+    let alo_protocol::Done::Reached {
+        act, application, ..
+    } = crate::window_controls::executed(step)?
+    else {
+        return None;
+    };
+    if !matches!(act.as_str(), "open-file" | alo_protocol::VERIFIED_FILE) {
+        return None;
+    }
+    let (_, label) = reach
+        .applications()?
+        .applications()
+        .iter()
+        .find(|(id, _)| id == &application)?;
+    Some(format!("I sent “{}” to {label} to open.", home.name))
+}
+
 /// Installed application identifier, independent of its display name.
 const EDITOR: &str = "com.vscodium.codium";
 
@@ -369,6 +398,13 @@ fn archive_reply(archive: &str, windows: &[alo_protocol::AWindowShowed]) -> Opti
     {
         return None;
     }
+    let names = visible_files(window, archive)?;
+    Some(format!("In {archive}, Ark shows “{names}”."))
+}
+
+/// Sample only complete, readable filename-shaped item names. Exclude
+/// the archive itself when viewing a listing inside it.
+pub(crate) fn visible_files(window: &alo_protocol::AWindowShowed, exclude: &str) -> Option<String> {
     let mut names = Vec::new();
     for item in &window.things {
         if item.is != "item" || item.cut_short || item.cannot_be_read.is_some() {
@@ -382,7 +418,7 @@ fn archive_reply(archive: &str, windows: &[alo_protocol::AWindowShowed]) -> Opti
             || !extension.chars().any(char::is_alphabetic)
             || !extension.chars().all(char::is_alphanumeric)
             || name.len() > 120
-            || name == archive
+            || name == exclude
             || !name
                 .chars()
                 .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' '))
@@ -398,7 +434,7 @@ fn archive_reply(archive: &str, windows: &[alo_protocol::AWindowShowed]) -> Opti
     if names.is_empty() {
         return None;
     }
-    Some(format!("In {archive}, Ark shows “{}”.", names.join("”, “")))
+    Some(names.join("”, “"))
 }
 
 /// Preserve the submitted path spelling through the grant boundary.

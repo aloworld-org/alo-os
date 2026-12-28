@@ -377,6 +377,11 @@ fn driving_from(
     };
     let mut premature_read = false;
     for _ in 0..how_far.rounds() {
+        if plain_open.is_some()
+            && let Some(said) = crate::explicit_file::dolphin_handoff(request, may_reach, &steps)
+        {
+            return WhatHappened::ItWasAnsweredInWords { said, after: steps };
+        }
         if let Some(plan) = &inspection {
             use crate::explicit_file::Finish;
             match plan.progress(&steps) {
