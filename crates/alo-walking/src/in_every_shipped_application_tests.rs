@@ -436,9 +436,9 @@ fn viewers_need_the_named_file_in_the_right_window_before_a_read() {
         else {
             panic!("missing request for {app}")
         };
-        assert!(matches!(&walk.steps()[start+4..],
-            [Step::ExpectLine {phrase, and_says: Some(status), since: Since::Mark, within, ..},
-             Step::ExpectLine {phrase: read, and_says: Some(done), since: Since::Mark, within: deadline, ..}, ..]
+        assert!(matches!(walk.steps().get(start+4..),
+            Some([Step::ExpectLine {phrase, and_says: Some(status), since: Since::Mark, within, ..},
+             Step::ExpectLine {phrase: read, and_says: Some(done), since: Since::Mark, within: deadline, ..}, ..])
              if phrase == &opened_a_file_in(app) && status == receipt.written()
              && read == &acted(READ_WINDOW,app) && done == &done_in(app)
              && within.as_secs() == 300 && deadline.as_secs() == 300));
