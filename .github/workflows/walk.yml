@@ -28,7 +28,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: c068bb1a033afa40e800334634d1b4c283675e50
+          ref: 364edf11506dc25863980aec6c3ff696a823021f
           persist-credentials: false
       - name: Fetch and verify the four public model layers
         run: |
