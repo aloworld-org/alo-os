@@ -305,12 +305,21 @@ fn in_front_or_not_yet_there(
     };
     let mut asks: u32 = 0;
     let mut answer = door.typing(&asked, "");
-    while matches!(answer, Ok(alo_acting::Typed::NotInFront)) && Instant::now() < until {
+    while should_poll_again(&answer, Instant::now(), until) {
         asks = asks.saturating_add(1);
         std::thread::sleep(the_wait_after(asks));
         answer = door.typing(&asked, "");
     }
     matches!(answer, Ok(alo_acting::Typed::MayType))
+}
+
+/// Only a transient focus miss strictly before the deadline warrants another probe.
+fn should_poll_again(
+    answer: &Result<alo_acting::Typed, NotAtTheDoor>,
+    now: Instant,
+    until: Instant,
+) -> bool {
+    matches!(answer, Ok(alo_acting::Typed::NotInFront)) && now < until
 }
 
 /// Text Editor has no private copy. The compositor checks the person's
@@ -423,6 +432,23 @@ fn said_about(strings: &Strings, why: Word, application: &str, file: &str) -> Sa
 #[cfg(test)]
 mod evidence_tests {
     use super::*;
+    #[test]
+    fn focus_wait_stops_at_the_deadline_and_on_every_definitive_answer() {
+        use alo_acting::Typed::{MayType, NotAlosCopy, NotInFront};
+        let now = Instant::now();
+        let until = now + IN_FRONT_WITHIN;
+        assert!(should_poll_again(&Ok(NotInFront), now, until));
+        assert!(!should_poll_again(&Ok(NotInFront), until, until));
+        assert!(!should_poll_again(&Ok(NotInFront), until, now));
+        for answer in [
+            Ok(MayType),
+            Ok(NotAlosCopy),
+            Err(NotAtTheDoor::NoCompositor),
+        ] {
+            assert!(!should_poll_again(&answer, now, until));
+        }
+    }
+
     #[test]
     fn only_a_ready_editor_at_full_access_can_be_inspected_in_their_window() {
         let editor = alo_adapters::text_editor::APPLICATION;
