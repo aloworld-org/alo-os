@@ -939,6 +939,16 @@ fn a_file_inspection_requires_the_opening_before_the_read() {
             steps,
         )
     };
+    let (waiting, asked) = drive(vec![the_model_said(open), waiting_as(2, "Open")], vec![]);
+    assert!(matches!(waiting, WhatHappened::AChangeIsWaiting { .. }));
+    assert!(
+        matches!(asked.as_slice(), [FromAnAgent::Ask {question,..}, proposal]
+        if question.contains("Open the file Map.png in my home folder in Viewer")
+        && !question.contains("tell me what is inside it")
+        && question.contains(open)
+        && question.contains("Return only the exact opening")
+        && proposal == &FromAnAgent::read(open).unwrap())
+    );
     for answer in [observed("other", window()), observed(app, vec![])] {
         let (result, asked) = drive(vec![the_model_said(read), answer], opened.clone());
         assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
@@ -956,10 +966,12 @@ fn a_file_inspection_requires_the_opening_before_the_read() {
         assert!(matches!(
             asked.as_slice(),
             [
-                FromAnAgent::Ask { .. },
+                FromAnAgent::Ask { question: next, .. },
                 FromAnAgent::Read { .. },
-                FromAnAgent::Ask { .. }
-            ]
+                FromAnAgent::Ask { question: final_question, .. }
+            ] if next.contains("tell me what is inside it") && next.ends_with(read)
+                && final_question.contains("tell me what is inside it")
+                && !final_question.contains("Read only this application window next")
         ));
         assert_eq!(
             matches!(result, WhatHappened::ItWasAnsweredInWords { .. }),
