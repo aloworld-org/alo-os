@@ -97,6 +97,11 @@ pub(crate) fn describe(id: &str, answer: &alo_protocol::ToAnAgent) -> Option<Str
     if application != id {
         return None;
     }
+    if id == "org.kde.dolphin"
+        && let Some(files) = crate::explicit_file::visible_files(window, "")
+    {
+        return Some(format!("Dolphin shows “{files}”."));
+    }
     let mut labels = Vec::new();
     for raw in std::iter::once(&window.title).chain(
         window
@@ -196,6 +201,44 @@ mod description_tests {
                 told: vec![],
             })
         };
+        let listing = |app: &str, things| {
+            ToAnAgent::Did(Done::WindowsShowed {
+                application: app.into(),
+                windows: vec![window(things)],
+                not_all_read: true,
+                told: vec![],
+            })
+        };
+        let file = |name| OneThingShown {
+            is: "item".into(),
+            ..label(name)
+        };
+        let dolphin = "org.kde.dolphin";
+        let entries = vec![
+            label("Back"),
+            label("Forward"),
+            label("View Settings"),
+            label("Home"),
+            file("Map.png"),
+            file("Map.png"),
+            file("note.txt"),
+            OneThingShown {
+                cut_short: true,
+                ..file("private.txt")
+            },
+        ];
+        assert_eq!(
+            describe(dolphin, &listing(dolphin, entries.clone())).as_deref(),
+            Some("Dolphin shows “Map.png”, “note.txt”.")
+        );
+        assert_eq!(
+            describe("app", &listing("app", entries)).as_deref(),
+            Some("The window shows “Back”, “Forward”, “View Settings”, “Home”.")
+        );
+        assert_eq!(
+            describe(dolphin, &listing(dolphin, vec![label("Home")])).as_deref(),
+            Some("The window shows “Home”.")
+        );
         let mut things = vec![
             label(" "),
             label("a\nb"),

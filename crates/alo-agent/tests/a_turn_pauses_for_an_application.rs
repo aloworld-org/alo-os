@@ -1405,3 +1405,88 @@ fn viewer_questions_finish_locally_without_replaying_the_open_or_read() {
         }
     }
 }
+
+/// Fedora 52331647517 opened a picture in Loupe, but a subsequent model
+/// call credited Dolphin. The approved handler may vary by desktop.
+#[test]
+fn dolphin_uses_the_receipted_handler_without_another_call() {
+    use alo_instructing::{AStep, TheApplicationsInstalled, ThePersonsFolders};
+    use alo_protocol::{Done, ToAPerson};
+    let reach = WhatItMayReach::nothing()
+        .in_this_home(ThePersonsFolders::of(
+            std::path::Path::new("/home/anna"),
+            [],
+        ))
+        .with_these_applications(Some(TheApplicationsInstalled::of([
+            ("org.kde.dolphin", Some("Dolphin")),
+            ("org.gnome.Loupe", Some("Image Viewer")),
+            ("org.example.Other", Some("Other Viewer")),
+        ])));
+    let open = r#"{"format":1,"asks":{"propose":{"verb":"open_file_in_application","given":[{"named":"application","is":"org.kde.dolphin"},{"named":"path","is":"/home/anna/Map.png"}]}}}"#;
+    let drive = |history, answers| {
+        let mut door = ADoorThatAnswers {
+            answers,
+            asked: vec![],
+        };
+        let outcome = alo_agent::driving_on(
+            &TheConversationSoFar::nothing(),
+            None,
+            "Open the file Map.png in my home folder in Dolphin.",
+            &the_verbs(),
+            &reach,
+            &mut door,
+            HowFar::THE_ORDINARY.pausing_for_an_application(),
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+            history,
+        );
+        (outcome, door.asked)
+    };
+    let spaced = open.replace(":", ": ");
+    let (pending, _) = drive(vec![], vec![the_model_said(&spaced), waiting_as(1, "Open")]);
+    let approved = pending
+        .going_on_after(&ToAPerson::Did(Done::of_a_file_opened(
+            "open-file",
+            "org.gnome.Loupe",
+            None,
+        )))
+        .unwrap();
+    let (outcome, calls) = drive(approved.clone(), vec![]);
+    assert!(calls.is_empty());
+    assert!(
+        matches!(outcome,WhatHappened::ItWasAnsweredInWords{said,after} if said=="I sent “Map.png” to Image Viewer to open." && after==approved)
+    );
+    for (act, proposal, handler, expected) in [
+        (
+            alo_protocol::VERIFIED_FILE,
+            open.to_owned(),
+            "org.example.Other",
+            true,
+        ),
+        ("open", open.to_owned(), "org.example.Other", false),
+        (
+            "open-file",
+            open.replace("Map", "map"),
+            "org.example.Other",
+            false,
+        ),
+        ("open-file", open.to_owned(), "unknown", false),
+    ] {
+        let receipt = ToAnAgent::DoneWithoutAsking {
+            did: Done::of_a_file_opened(act, handler, None),
+            said: Wording::of(&words().say(
+                &alo_capability::words::NOTHING_RAN_WOULD_NOT_START.key(),
+                &Filling::nothing(),
+            )),
+        };
+        let (outcome, calls) = drive(
+            vec![AStep::of(&proposal, &receipt.written().unwrap())],
+            vec![],
+        );
+        assert_eq!(calls.is_empty(), expected);
+        assert_eq!(
+            matches!(outcome,WhatHappened::ItWasAnsweredInWords{said,..} if said=="I sent “Map.png” to Other Viewer to open."),
+            expected
+        );
+    }
+}

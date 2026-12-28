@@ -377,6 +377,11 @@ fn driving_from(
     };
     let mut premature_read = false;
     for _ in 0..how_far.rounds() {
+        if plain_open.is_some()
+            && let Some(said) = crate::explicit_file::dolphin_handoff(request, may_reach, &steps)
+        {
+            return WhatHappened::ItWasAnsweredInWords { said, after: steps };
+        }
         if let Some(plan) = &inspection {
             use crate::explicit_file::Finish;
             match plan.progress(&steps) {
@@ -761,6 +766,14 @@ fn driving_from(
                 after: steps,
             };
         }
+        // The typed proposal above has already matched the exact path and
+        // application. Record the same wire spelling that the daemon sees,
+        // so model whitespace cannot defeat the receipt check on resume.
+        let said = if plain_open.is_some() {
+            next.written().unwrap_or(said)
+        } else {
+            said
+        };
         if let Some(target) = window
             && let Err(reason) = crate::window_controls::check(target, &next, &steps)
         {
