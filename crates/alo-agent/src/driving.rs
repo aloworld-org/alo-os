@@ -371,14 +371,17 @@ fn driving_from(
     };
     let mut premature_read = false;
     for _ in 0..how_far.rounds() {
-        if inspection
-            .as_ref()
-            .is_some_and(|plan| !plan.valid_history(&steps))
-        {
-            return WhatHappened::ItWasRefused {
-                said: "I couldn't confirm the file opening and window read.".into(),
-                after: steps,
-            };
+        if let Some(plan) = &inspection {
+            match plan.progress(&steps) {
+                Ok(None) => {}
+                Ok(Some(said)) => return WhatHappened::ItWasAnsweredInWords { said, after: steps },
+                Err(()) => {
+                    return WhatHappened::ItWasRefused {
+                        said: "I couldn't confirm the file opening and window read.".into(),
+                        after: steps,
+                    };
+                }
+            }
         }
         if let Some(id) = launch
             && !steps.is_empty()

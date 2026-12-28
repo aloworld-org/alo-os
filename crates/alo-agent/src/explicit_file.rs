@@ -84,7 +84,7 @@ struct HomeRequest<'a> {
     /// An opening hint carries no authority.
     open: FromAnAgent,
     /// The person explicitly asked to inspect the opened document.
-    inspect: bool,
+    inspect: Option<InspectionGoal<'a>>,
     /// Only editors support an exact write.
     literal: Option<&'a str>,
 }
@@ -104,11 +104,12 @@ fn home_request<'a>(
         "Text Editor" => "org.gnome.TextEditor",
         _ => crate::explicit_launch::target(&format!("Open {label}"), reach).ok()??,
     };
-    let inspect = matches!(
-        rest,
-        ", then tell me what its window shows." | ", then tell me what is inside it."
-    );
-    let literal = if inspect || matches!(rest, "" | ".") {
+    let inspect = match rest {
+        ", then tell me what its window shows." => Some(InspectionGoal::Window(name)),
+        ", then tell me what is inside it." => Some(InspectionGoal::Contents),
+        _ => None,
+    };
+    let literal = if inspect.is_some() || matches!(rest, "" | ".") {
         None
     } else {
         if !matches!(app, EDITOR | "org.gnome.TextEditor") {
@@ -148,9 +149,19 @@ fn home_request<'a>(
     })
 }
 
+/// A window description can be grounded in labels. Contents need a separate answer.
+enum InspectionGoal<'a> {
+    /// Exact leaf name expected in the viewer title.
+    Window(&'a str),
+    /// A title alone cannot describe a document's contents.
+    Contents,
+}
+
 /// A request to inspect a specific home document needs the opening first.
 /// The installed application and exact path come from the existing hint.
 pub(crate) struct Inspection<'a> {
+    /// What the person wants to learn after opening.
+    goal: InspectionGoal<'a>,
     /// The same proposal must be present in the approved history.
     pub(crate) open: FromAnAgent,
     /// A window read must name this same application.
@@ -166,34 +177,56 @@ impl<'a> Inspection<'a> {
         let HomeRequest {
             open,
             app,
-            inspect: true,
+            inspect: Some(goal),
             ..
         } = home_request(request, reach)?
         else {
             return None;
         };
-        Some(Self { open, app })
+        Some(Self { open, app, goal })
     }
 
     /// Resume only from a validated prefix. Never replay an uncertain action.
-    pub(crate) fn valid_history(&self, steps: &[alo_instructing::AStep]) -> bool {
-        match steps {
-            [] => true,
-            [open] => self.opened(open),
-            [open, read] => self.opened(open) && self.observed(read),
-            _ => false,
-        }
-    }
-
-    /// Only a successful read of this application can support a description.
-    fn observed(&self, step: &alo_instructing::AStep) -> bool {
+    pub(crate) fn progress(&self, steps: &[alo_instructing::AStep]) -> Result<Option<String>, ()> {
         use alo_protocol::{Done, ToAnAgent};
-        crate::explicit_launch::observe(self.app)
+        let read = match steps {
+            [] => return Ok(None),
+            [open] if self.opened(open) => return Ok(None),
+            [open, read] if self.opened(open) => read,
+            _ => return Err(()),
+        };
+        let expected = crate::explicit_launch::observe(self.app)
             .written()
-            .is_ok_and(|line| step.matches_request(&line))
-            && matches!(ToAnAgent::read(step.what_came_back()),
-                Ok(ToAnAgent::Did(Done::WindowsShowed{application,windows,..}))
-                if application==self.app && !windows.is_empty())
+            .map_err(|_| ())?;
+        if !read.matches_request(&expected) {
+            return Err(());
+        }
+        let answer = ToAnAgent::read(read.what_came_back()).map_err(|_| ())?;
+        let ToAnAgent::Did(Done::WindowsShowed {
+            application,
+            windows,
+            ..
+        }) = &answer
+        else {
+            return Err(());
+        };
+        if application != self.app || windows.is_empty() {
+            return Err(());
+        }
+        match self.goal {
+            InspectionGoal::Contents => Ok(None),
+            InspectionGoal::Window(name) => {
+                let [window] = windows.as_slice() else {
+                    return Err(());
+                };
+                if window.title != name {
+                    return Err(());
+                }
+                crate::explicit_launch::describe(self.app, &answer)
+                    .map(Some)
+                    .ok_or(())
+            }
+        }
     }
 
     /// A launch or a refusal is insufficient. An accepted opening permits
