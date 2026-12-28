@@ -1239,14 +1239,14 @@ fn viewer_questions_finish_locally_without_replaying_the_open_or_read() {
             "org.gnome.Papers",
             "Papers",
             "catalog.pdf",
-            "which page is visible",
+            "tell me which page is visible",
             "Page 4 is visible.",
         ),
         (
             "org.mozilla.firefox",
             "Firefox",
             "catalog.html",
-            "the page heading",
+            "read its HTML and tell me the page heading",
             "The heading is Catalog.",
         ),
     ] {
@@ -1316,7 +1316,36 @@ fn viewer_questions_finish_locally_without_replaying_the_open_or_read() {
                 .unwrap(),
             ),
         ];
-        for text in [reply, &read, "  ", "[]", "```json", ""] {
+        let file_read = FromAnAgent::Read {
+            verb: "read_file".into(),
+            given: vec![alo_protocol::Argument::of(
+                "file",
+                alo_capability::Given::text("/home/test/catalog.html"),
+            )],
+        };
+        let content = ToAnAgent::Did(Done::Read {
+            text: "<title>Store</title><h1>Catalog</h1>".into(),
+        });
+        let mut expected = steps.clone();
+        if label == "Firefox" {
+            expected.push(AStep::of(
+                &file_read.written().unwrap(),
+                &content.written().unwrap(),
+            ));
+        }
+        for text in [
+            reply,
+            &read,
+            "  ",
+            "[]",
+            "```json",
+            "",
+            "denied",
+            "unavailable",
+        ] {
+            if label == "Papers" && matches!(text, "denied" | "unavailable") {
+                continue;
+            }
             let mut door = ADoorThatAnswers {
                 answers: if text.is_empty() {
                     vec![]
@@ -1325,10 +1354,17 @@ fn viewer_questions_finish_locally_without_replaying_the_open_or_read() {
                 },
                 asked: vec![],
             };
+            if label == "Firefox" {
+                match text {
+                    "denied" => door.answers = vec![the_model_said("no")],
+                    "unavailable" => door.answers.clear(),
+                    _ => door.answers.insert(0, Ok(content.clone())),
+                }
+            }
             let result = alo_agent::driving_on(
                 &TheConversationSoFar::nothing(),
                 None,
-                &format!("Open the file {file} in my home folder in {label}, then tell me {goal}."),
+                &format!("Open the file {file} in my home folder in {label}, then {goal}."),
                 &the_verbs(),
                 &reach,
                 &mut door,
@@ -1337,16 +1373,31 @@ fn viewer_questions_finish_locally_without_replaying_the_open_or_read() {
                 &|| false,
                 steps.clone(),
             );
+            if label == "Firefox" {
+                assert_eq!(door.asked.remove(0), file_read);
+            }
+            if matches!(text, "denied" | "unavailable") {
+                assert!(door.asked.is_empty());
+                if text == "denied" {
+                    assert!(matches!(result, WhatHappened::ItWasRefused { .. }));
+                } else {
+                    assert!(matches!(
+                        result,
+                        WhatHappened::TheMachineCouldNotBeAsked { .. }
+                    ));
+                }
+                continue;
+            }
             assert!(
                 matches!(door.asked.as_slice(),[FromAnAgent::Ask{question,answered:Answered::LocalWords}] if question.contains("Catalog") && !question.contains("secret") && question.contains("\"4\"") == (label=="Papers"))
             );
             if text.is_empty() {
                 assert!(
-                    matches!(result,WhatHappened::TheMachineCouldNotBeAsked{after,..} if after==steps)
+                    matches!(result,WhatHappened::TheMachineCouldNotBeAsked{after,..} if after==expected)
                 );
             } else if text == reply {
                 assert!(
-                    matches!(result,WhatHappened::ItWasAnsweredInWords{said,after} if said==reply && after==steps)
+                    matches!(result,WhatHappened::ItWasAnsweredInWords{said,after} if said==reply && after==expected)
                 );
             } else {
                 assert!(matches!(result, WhatHappened::ItWasRefused { .. }));

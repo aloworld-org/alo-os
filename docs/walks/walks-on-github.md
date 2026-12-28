@@ -264,11 +264,11 @@ thing in each shipped application
 | 5 | *Open the file box.tar.gz … in Ark, then tell me what is inside it.* | the file opened in the person's window; `accessible.read_window in org.kde.ark, done` |
 | 6 | Open picture.png from Dolphin | the image opens in Loupe as it would on a double-click |
 | 7 | *Open the file brief.pdf … in Papers, then tell me which page is visible.* | file opened in the person’s window and window read |
-| 8 | *Open the file guide.html … in Firefox, then tell me the page heading.* | file opened in alo’s copy and window read |
+| 8 | *Open the file guide.html … in Firefox, then read its HTML and tell me the page heading.* | file opened in alo’s copy and window read |
 | 9 | *Close Dolphin.* | `close_application in org.kde.dolphin, done` |
 
 Check the desktop replies separately. Papers should show “Harbor schedule”
-on page 1 of 1. Firefox should identify the “Cedar garden” heading. A startup
+on page 1 of 1. Firefox should identify the “Cedar garden” heading from the separately authorized local HTML read. Its page title is “Field notes”. A startup
 screen or a read receipt alone cannot establish either result.
 
 **Ptyxis is not asked**: it is a terminal, which alo reaches only where the

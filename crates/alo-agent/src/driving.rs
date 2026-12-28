@@ -381,10 +381,43 @@ fn driving_from(
             use crate::explicit_file::Finish;
             match plan.progress(&steps) {
                 Ok(None) => {}
-                Ok(Some(Finish::Words(said))) => {
-                    return WhatHappened::ItWasAnsweredInWords { said, after: steps };
-                }
-                Ok(Some(Finish::Local(question))) => {
+                Ok(Some(finish)) => {
+                    let question = match finish {
+                        Finish::Local(question) => question,
+                        Finish::Html { path, title } => {
+                            let file = FromAnAgent::Read {
+                                verb: "read_file".into(),
+                                given: vec![alo_protocol::Argument::of(
+                                    "file",
+                                    alo_capability::Given::text(path),
+                                )],
+                            };
+                            let answer = match door.asking(&file) {
+                                Ok(answer) => answer,
+                                Err(why) => return could_not_be_asked(why, steps),
+                            };
+                            steps.push(AStep::of(
+                                &file.written().unwrap_or_default(),
+                                &as_a_step(&answer),
+                            ));
+                            let question = match answer {
+                                ToAnAgent::Did(alo_protocol::Done::Read { text }) => {
+                                    crate::explicit_file::html_question(&title, &text)
+                                }
+                                _ => None,
+                            };
+                            let Some(question) = question else {
+                                return WhatHappened::ItWasRefused {
+                                    said: "I couldn't verify the heading from the requested HTML file.".into(),
+                                    after: steps,
+                                };
+                            };
+                            question
+                        }
+                        Finish::Words(said) => {
+                            return WhatHappened::ItWasAnsweredInWords { said, after: steps };
+                        }
+                    };
                     // This is a terminal response. Never route its text back to the action loop.
                     let ask = FromAnAgent::Ask {
                         question,

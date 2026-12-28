@@ -111,7 +111,7 @@ pub fn making_the_files() -> String {
     format!(
         " (cd ~ && set -C && : > note.txt && echo {A_PICTURE} | base64 -d > picture.png && \
          tar czf - note.txt > box.tar.gz && echo {DOCUMENT} | base64 -d | gzip -dc > brief.pdf && \
-         echo '<title>Cedar garden</title><h1>Cedar garden</h1>' > guide.html && \
+         echo '<title>Field notes</title><h1>Cedar garden</h1>' > guide.html && \
          systemd-cat -t {THE_FILES_ARE_MADE} ls brief.pdf guide.html note.txt \
          picture.png box.tar.gz)"
     )
@@ -149,7 +149,7 @@ pub fn the_asks() -> [(&'static str, String); 6] {
         ),
         (
             FIREFOX,
-            "Open the file guide.html in my home folder in Firefox, then tell me the page heading.".to_owned(),
+            "Open the file guide.html in my home folder in Firefox, then read its HTML and tell me the page heading.".to_owned(),
         ),
     ]
 }

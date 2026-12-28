@@ -310,7 +310,7 @@ fn only_the_fresh_exact_note_passes() -> std::io::Result<()> {
     );
     assert_eq!(
         std::fs::read_to_string(dir.join("guide.html"))?,
-        "<title>Cedar garden</title><h1>Cedar garden</h1>\n"
+        "<title>Field notes</title><h1>Cedar garden</h1>\n"
     );
     assert_eq!(std::fs::metadata(&note)?.len(), 0);
     let walk = at_full_access(Walk::named("every-application"));
@@ -425,7 +425,7 @@ fn viewers_need_the_named_file_in_the_right_window_before_a_read() {
         ),
         (
             FIREFOX,
-            "Open the file guide.html in my home folder in Firefox, then tell me the page heading.",
+            "Open the file guide.html in my home folder in Firefox, then read its HTML and tell me the page heading.",
             Opened::InAlosCopy,
         ),
     ] {
