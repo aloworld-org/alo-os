@@ -369,6 +369,12 @@ fn driving_from(
     } else {
         None
     };
+    // An explicit open names the application to send to the daemon. Only
+    // the daemon may resolve a file manager to the person's chosen viewer.
+    let plain_open = match (earlier.is_empty(), window, &literal, &inspection) {
+        (true, None, None, None) => crate::explicit_file::home_document(request, may_reach),
+        _ => None,
+    };
     let mut premature_read = false;
     for _ in 0..how_far.rounds() {
         if let Some(plan) = &inspection {
@@ -669,6 +675,16 @@ fn driving_from(
             }
         };
 
+        // Words may still finish the turn. No other action or second opening
+        // belongs to this request, including after an approval or refusal.
+        if let Some(expected) = &plain_open
+            && (!steps.is_empty() || &next != expected)
+        {
+            return WhatHappened::ItWasRefused {
+                said: "I couldn't confirm a single opening for that file and application.".into(),
+                after: steps,
+            };
+        }
         if let Some(target) = window
             && let Err(reason) = crate::window_controls::check(target, &next, &steps)
         {
