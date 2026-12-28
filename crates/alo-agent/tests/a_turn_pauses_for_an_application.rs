@@ -860,3 +860,42 @@ fn a_file_inspection_requires_the_opening_before_the_read() {
         );
     }
 }
+
+/// A follow-up and a request about an offered window each keep their own
+/// context even when the words alone resemble a standalone file inspection.
+#[test]
+fn a_standalone_file_inspection_requires_no_history_and_no_offered_window() {
+    use alo_instructing::{
+        AnEarlierTurn, TheApplicationsInstalled, ThePersonsFolders, TheWindowOffered,
+    };
+    let app = "org.example.Viewer";
+    let reach = WhatItMayReach::nothing()
+        .in_this_home(ThePersonsFolders::of(std::path::Path::new("/home/alo"), []))
+        .with_these_applications(Some(TheApplicationsInstalled::of([(app, None)])));
+    let offered = TheWindowOffered::of("Map.png", app).unwrap();
+    let earlier = TheConversationSoFar::of(vec![AnEarlierTurn::ThePersonSaid("before".into())]);
+    for (prior, window) in [
+        (earlier, None),
+        (TheConversationSoFar::nothing(), Some(&offered)),
+    ] {
+        let mut door = ADoorThatAnswers {
+            answers: vec![the_model_said(AN_ANSWER)],
+            asked: vec![],
+        };
+        let outcome = driving_until_stopped(
+            &prior,
+            window,
+            "Open the file Map.png in my home folder in Viewer, then tell me what its window shows.",
+            &the_verbs(),
+            &reach,
+            &mut door,
+            HowFar::THE_ORDINARY,
+            Instructions::SHOWN_TO_A_TURN,
+            &|| false,
+        );
+        assert!(
+            matches!(outcome, WhatHappened::ItWasAnsweredInWords {said, ..} if said == "I could not open it.")
+        );
+        assert!(matches!(door.asked.as_slice(), [FromAnAgent::Ask { .. }]));
+    }
+}
