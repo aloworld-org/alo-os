@@ -182,21 +182,39 @@ pub fn read_with_what_they_open(places: &[PathBuf]) -> (Installed, Declared) {
     let mut installed = Installed::nothing();
     let mut declared = Declared::nothing();
     for place in places {
+        // A filesystem directory has no declaration order. Register the
+        // shipped viewer's actual raster types before competing handlers in
+        // this directory. Earlier XDG directories and explicit choices win.
+        let mut here = Vec::new();
         for entry in entries_under(place) {
             let Ok(application) = Application::called(&entry.identifier, &entry.said.named) else {
                 continue;
             };
-            // **Declared before installed**, because `add` answers whether this
-            // identifier was new and a second entry for one application must
-            // not declare its kinds twice. The declaration is keyed by the
-            // identifier either way, so the order only decides whether the
-            // borrow is still ours.
-            if installed.add(application.clone()) {
+            if !installed.add(application.clone()) {
+                continue;
+            }
+            if entry.identifier == "org.gnome.Loupe" {
                 declared.declares_media_types(
                     &application,
-                    entry.said.opens.iter().map(String::as_str),
+                    entry.said.opens.iter().map(String::as_str).filter(|mime| {
+                        matches!(
+                            *mime,
+                            "image/png"
+                                | "image/jpeg"
+                                | "image/gif"
+                                | "image/webp"
+                                | "image/heic"
+                                | "image/heif"
+                        )
+                    }),
                 );
             }
+            here.push((application, entry.said.opens));
+        }
+        // Repeated declarations are idempotent. Non-image types retain
+        // their original order, including links handled by a browser.
+        for (application, types) in here {
+            declared.declares_media_types(&application, types.iter().map(String::as_str));
         }
     }
     (installed, declared)
