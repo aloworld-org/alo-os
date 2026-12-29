@@ -144,6 +144,13 @@ pub const VERIFIED_DOCUMENT: Word = Word::saying(
 )
 .noting("Only shown after a matching single-document reply from Geany.");
 
+/// The launch receipt alone cannot identify the document on screen.
+pub const FILE_OPEN_REQUESTED: Word = Word::saying(
+    "the-card.file-open-requested",
+    "Sent the open request. I couldn’t verify which file the app displayed.",
+)
+.noting("The app received an open request. Do not claim the exact file is visible.");
+
 /// An application action returned without confirmation of its effect.
 pub const APP_UNCONFIRMED: Word = Word::saying(
     "the-card.app-unconfirmed",
@@ -159,12 +166,13 @@ pub const APP_UNCONFIRMED_NO_UNDO: Word = Word::saying(
 .noting("The result is uncertain and there is no saved copy to restore.");
 
 /// Every string this file declares, in the order a translator meets them.
-pub const THE_CARDS_WORDS: [Word; 12] = [
+pub const THE_CARDS_WORDS: [Word; 13] = [
     ALO_IS_ASKING_TO,
     ALLOW_ONCE,
     DENY,
     ALLOWS_THIS_ONE_ACTION,
     VERIFIED_DOCUMENT,
+    FILE_OPEN_REQUESTED,
     APP_UNCONFIRMED,
     APP_UNCONFIRMED_NO_UNDO,
     IT_WAS_DONE,
