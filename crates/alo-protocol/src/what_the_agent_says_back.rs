@@ -194,6 +194,11 @@ impl OutcomeReport {
 /// Terminal refusal on a v2 task connection. The display reason follows.
 pub const REFUSED_V2: &str = "alo-refused-v2";
 
+/// Fixed refusal for an acknowledged opening without a verified typing target.
+/// Contains no document details and grants no authority to continue.
+pub const NO_EDIT_TARGET: &str =
+    "I couldn't verify which document to edit. Check the open file before trying again.";
+
 /// Keep control lines out of free text, including multiline proposals.
 fn reserved(line: &str) -> bool {
     line.starts_with(REPORT_PREFIX)

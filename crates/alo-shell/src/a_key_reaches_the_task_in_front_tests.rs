@@ -1230,6 +1230,25 @@ fn task_controls_hold_replies_and_keep_inspection_local() {
     assert_eq!(the_status(&server, which), alo_tasks::words::ALO_IS_WORKING);
 }
 
+#[test]
+fn only_the_known_missing_target_refusal_explains_the_interruption() {
+    use alo_protocol::what_the_agent_says_back::NO_EDIT_TARGET;
+    for (reason, expected) in [
+        (NO_EDIT_TARGET.to_owned(), NO_EDIT_TARGET),
+        (
+            format!("{NO_EDIT_TARGET} private"),
+            "alo stopped before finishing. Check the work so far before trying again.",
+        ),
+    ] {
+        let (_runtime, mut server) = a_session();
+        let which = a_task_holding_the_keyboard(&mut server);
+        server.an_answer_came_back(which, reason, true, None, None, &in_english());
+        assert_eq!(the_status(&server, which), alo_tasks::words::INTERRUPTED);
+        assert_eq!(the_last_thing_said(&server, which), expected);
+        assert!(server.take_the_follow_ups().is_empty());
+    }
+}
+
 /// A machine failure offers an editable draft, without resubmitting the request.
 #[test]
 fn task_controls_retry_only_when_a_person_sends() {

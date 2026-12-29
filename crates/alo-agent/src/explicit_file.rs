@@ -518,19 +518,35 @@ impl<'a> LiteralEdit<'a> {
 
     /// The daemon’s typing hint is required. An open acknowledgement
     /// alone, a declined write or an extra reply cannot authorize a retry.
-    pub(crate) fn next(&self, steps: &[alo_instructing::AStep]) -> Result<Option<String>, ()> {
+    pub(crate) fn next(
+        &self,
+        steps: &[alo_instructing::AStep],
+    ) -> Result<Option<String>, &'static str> {
+        const UNCONFIRMED: &str = "I couldn't confirm the edit.";
         use crate::window_controls::executed;
         use alo_protocol::Done;
-        let (first, rest) = steps.split_first().ok_or(())?;
+        let (first, rest) = steps.split_first().ok_or(UNCONFIRMED)?;
         if !self.openings().any(|open| {
             open.written()
                 .is_ok_and(|line| first.matches_request(&line))
-        }) || !matches!(executed(first),Some(Done::Reached{act,application,types_into:Some(target)})
-               if act=="open-file" && application==self.app && target.name==self.name)
-        {
-            return Err(());
+        }) {
+            return Err(UNCONFIRMED);
         }
-        let write = self.write.written().map_err(|_| ())?;
+        match executed(first) {
+            Some(Done::Reached {
+                act,
+                application,
+                types_into,
+            }) if act == "open-file" && application == self.app => match types_into {
+                Some(target) if target.name == self.name => {}
+                None if rest.is_empty() => {
+                    return Err(alo_protocol::what_the_agent_says_back::NO_EDIT_TARGET);
+                }
+                _ => return Err(UNCONFIRMED),
+            },
+            _ => return Err(UNCONFIRMED),
+        }
+        let write = self.write.written().map_err(|_| UNCONFIRMED)?;
         match rest {
             [] => Ok(Some(write)),
             [last]
@@ -540,7 +556,7 @@ impl<'a> LiteralEdit<'a> {
             {
                 Ok(None)
             }
-            _ => Err(()),
+            _ => Err(UNCONFIRMED),
         }
     }
 }
@@ -687,6 +703,47 @@ mod tests {
             assert!(home_document(&request, &reach).is_none());
         }
         assert!(home_document(&format!("{start} and delete it"), &reach).is_none());
+    }
+
+    #[test]
+    fn a_missing_target_explains_only_the_matching_open_without_a_write() -> Result<(), &'static str>
+    {
+        use alo_instructing::{AStep, TheApplicationsInstalled, ThePersonsFolders, WhatItMayReach};
+        use alo_protocol::{Done, what_the_agent_says_back::NO_EDIT_TARGET};
+        let app = "org.gnome.TextEditor";
+        let reach = WhatItMayReach::nothing()
+            .in_this_home(ThePersonsFolders::of(
+                std::path::Path::new("/home/anna"),
+                [],
+            ))
+            .with_these_applications(Some(TheApplicationsInstalled::of([(app, None)])));
+        let edit=LiteralEdit::requested("Open the file a.txt in my home folder in Text Editor, type exactly this text into it: Hi and then save it.", &reach).ok_or("missing edit")?;
+        let line = edit.open.written().map_err(|_| "opening")?;
+        let step = |request: &str, act: &str, application: &str, name: Option<&str>| {
+            let did =
+                Done::of_a_file_opened(act, application, name.map(|n| (n.into(), "window".into())));
+            AStep::of(
+                request,
+                &serde_json::json!({"tells":{"done":{"did":did}}}).to_string(),
+            )
+        };
+        let missing = || step(&line, "open-file", app, None);
+        assert_eq!(edit.next(&[missing()]), Err(NO_EDIT_TARGET));
+        for history in [
+            vec![],
+            vec![missing(), missing()],
+            vec![step("{}", "open-file", app, None)],
+            vec![step(&line, "focus", app, None)],
+            vec![step(&line, "open-file", EDITOR, None)],
+            vec![step(&line, "open-file", app, Some("b.txt"))],
+        ] {
+            assert_eq!(edit.next(&history), Err("I couldn't confirm the edit."));
+        }
+        assert_eq!(
+            edit.next(&[step(&line, "open-file", app, Some("a.txt"))]),
+            Ok(Some(edit.write.written().map_err(|_| "write")?))
+        );
+        Ok(())
     }
 
     #[test]
