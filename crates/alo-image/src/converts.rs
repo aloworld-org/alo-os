@@ -181,7 +181,7 @@ mod tests {
         edited(
             &root,
             THE_CONTAINERFILE,
-            "ARG THE_CONVERTER=26.2.6",
+            "ARG THE_CONVERTER=26.2.7",
             "ARG THE_CONVERTER=latest",
         );
         let wrong = wrong_with_the_converter(&root);
