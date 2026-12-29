@@ -154,7 +154,7 @@ pub struct TheWordsInATaskWindow<'a> {
     pub model: &'a str,
     /// Where the processing happens — *On this computer*.
     pub destination: &'a str,
-    /// The invitation in the empty reply field.
+    /// The task's draft, or the invitation when its reply field is empty.
     pub invitation: &'a str,
     /// *Permissions and model choices apply to this task.*
     pub scope_note: &'a str,
