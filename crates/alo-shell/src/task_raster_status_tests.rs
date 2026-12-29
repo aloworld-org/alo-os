@@ -57,23 +57,26 @@ fn the_design_of(status: TheStatus) -> ([u8; 3], Option<(u32, [u8; 3])>) {
     }
 }
 
-/// The window, drawn with nothing to say but `status`, so its one piece of ink
-/// is the status's words.
+/// Draw a task heading at a given window width.
 fn drawn(
-    status: TheStatus,
+    status: Option<TheStatus>,
     scale: DisplayScale,
+    width: i32,
+    title: &str,
+    kind: &str,
 ) -> (super::TaskPicture, Rectangle<i32, smithay::utils::Physical>) {
     let strings = alo_strings::Strings::of(
         alo_saying::everything_this_machine_can_say().expect("the vocabulary"),
     );
+    let status_is = status.unwrap_or(TheStatus::Complete);
     let said = strings
-        .say(&status.word().key(), &alo_strings::Filling::nothing())
+        .say(&status_is.word().key(), &alo_strings::Filling::nothing())
         .into_text();
     let words = TheWordsInATaskWindow {
-        title: "",
-        kind: "",
-        status: &said,
-        status_is: status,
+        title,
+        kind,
+        status: if status.is_some() { &said } else { "" },
+        status_is,
         model: "",
         destination: "",
         invitation: "",
@@ -86,7 +89,7 @@ fn drawn(
     let per_cent = i32::from(scale.per_cent());
     let at = Rectangle::new(
         (120 * per_cent / 100, 80 * per_cent / 100).into(),
-        (1040 * per_cent / 100, 800 * per_cent / 100).into(),
+        (width * per_cent / 100, 800 * per_cent / 100).into(),
     );
     let picture = furniture(
         at,
@@ -164,7 +167,7 @@ fn every_status_is_a_pill_with_its_icon_and_its_words() {
     for scale in [DisplayScale::ONE, DisplayScale::of_per_cent(200)] {
         let px = |logical: u32| scale.px(logical);
         for status in TheStatus::EVERY {
-            let (picture, window) = drawn(status, scale);
+            let (picture, window) = drawn(Some(status), scale, 1040, "", "");
             let words = the_words_of(&picture, status);
             let (ground, icon) = the_design_of(status);
             let case = format!("{status:?} at {scale:?}");
@@ -261,4 +264,54 @@ fn every_status_is_a_pill_with_its_icon_and_its_words() {
             }
         }
     }
+}
+
+/// The long request in the scoped editor Walk used to run behind the interruption.
+#[test]
+fn a_compact_task_reserves_the_measured_status_before_fitting_its_title() {
+    for scale in [
+        DisplayScale::ONE,
+        DisplayScale::of_per_cent(150),
+        DisplayScale::of_per_cent(200),
+    ] {
+        for status in [
+            TheStatus::Interrupted,
+            TheStatus::WaitingForYou,
+            TheStatus::AloIsWorking,
+        ] {
+            let (picture, _) = drawn(
+                Some(status),
+                scale,
+                704,
+                "Open the file note.txt in my home folder in Text Editor, type exactly this text into it and then save it.",
+                "alo task",
+            );
+            let [title, kind, label] = picture.inked.as_slice() else {
+                panic!("expected a title, kind and status for {status:?}")
+            };
+            let (_, icon) = the_design_of(status);
+            let left = label.area.loc.x
+                - scale
+                    .px(m::INSIDE_A_STATUS
+                        + icon.map_or(0, |(size, _)| size + m::BESIDE_A_STATUS_ICON));
+            for line in [title, kind] {
+                let gap = left - line.area.loc.x - line.area.size.w;
+                assert_eq!(gap, scale.px(m::GAP), "{status:?} at {scale:?}");
+            }
+        }
+    }
+}
+
+/// An absent status must not cost the title a phantom pill or gap.
+#[test]
+fn an_empty_status_leaves_the_padded_row_to_the_title() {
+    let scale = DisplayScale::ONE;
+    let (picture, window) = drawn(None, scale, 704, "A request", "");
+    let [title] = picture.inked.as_slice() else {
+        panic!("only the title should be drawn")
+    };
+    assert_eq!(
+        title.area.size.w,
+        window.size.w - 2 * scale.px(m::BORDER + m::BESIDE_A_ROW)
+    );
 }
