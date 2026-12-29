@@ -486,12 +486,15 @@ impl crate::Server {
             // the reason went beside the conversation and nothing went in it, so
             // the person's request stayed the last thing said and the window
             // read *alo is working* for as long as it was open.
+            // Only a fixed, localizable explanation may replace the generic interruption.
+            let message = if said == alo_protocol::what_the_agent_says_back::NO_EDIT_TARGET {
+                crate::the_cards_words::MISSING_EDIT_TARGET
+            } else {
+                crate::the_cards_words::IT_STOPPED_WITHOUT_FINISHING
+            };
             task.alo_says(Turn::from_alo(
                 strings
-                    .say(
-                        &crate::the_cards_words::IT_STOPPED_WITHOUT_FINISHING.key(),
-                        &alo_strings::Filling::nothing(),
-                    )
+                    .say(&message.key(), &alo_strings::Filling::nothing())
                     .text()
                     .to_owned(),
             ));

@@ -165,8 +165,15 @@ pub const APP_UNCONFIRMED_NO_UNDO: Word = Word::saying(
 )
 .noting("The result is uncertain and there is no saved copy to restore.");
 
+/// An acknowledged opening alone cannot identify the document for typing.
+pub const MISSING_EDIT_TARGET: Word = Word::saying(
+    "the-card.missing-edit-target",
+    alo_protocol::what_the_agent_says_back::NO_EDIT_TARGET,
+)
+.noting("The editor received an opening request but alo could not verify where typing would go.");
+
 /// Every string this file declares, in the order a translator meets them.
-pub const THE_CARDS_WORDS: [Word; 13] = [
+pub const THE_CARDS_WORDS: [Word; 14] = [
     ALO_IS_ASKING_TO,
     ALLOW_ONCE,
     DENY,
@@ -180,6 +187,7 @@ pub const THE_CARDS_WORDS: [Word; 13] = [
     YOU_SAID_NO,
     NO_WORD_BACK,
     IT_STOPPED_WITHOUT_FINISHING,
+    MISSING_EDIT_TARGET,
 ];
 
 /// Why this file's words could not be declared.

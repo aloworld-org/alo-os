@@ -559,9 +559,9 @@ fn driving_from(
                         after: steps,
                     };
                 }
-                Err(()) => {
+                Err(reason) => {
                     return WhatHappened::ItWasRefused {
-                        said: "I couldn't confirm the edit.".into(),
+                        said: reason.into(),
                         after: steps,
                     };
                 }
