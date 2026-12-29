@@ -196,7 +196,10 @@ RUN apt-get update \
  && apt-get install --yes --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 
+# The publisher can briefly refuse connections. Retry only the transfer,
+# leaving the pinned digest check and extraction outside the retry loop.
 RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail --location \
+      --retry 3 --retry-all-errors --retry-max-time 120 --connect-timeout 20 \
       --output /converter.tar.gz \
       https://downloadarchive.documentfoundation.org/libreoffice/old/${THE_CONVERTER_BUILD}/rpm/x86_64/LibreOffice_${THE_CONVERTER_BUILD}_Linux_x86-64_rpm.tar.gz \
  && echo "${THE_CONVERTER_SHA256}  /converter.tar.gz" | sha256sum --check - \
