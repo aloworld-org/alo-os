@@ -183,6 +183,23 @@ impl AccessibilityTree for AccessibleSession {
         AccessibleSession::is_flatpak_instance(self, holder, application, instance)
     }
 
+    fn editor_sees_file(
+        &self,
+        holder: &str,
+        instance: &str,
+        path: &std::path::Path,
+        pinned: &std::fs::File,
+    ) -> bool {
+        // Keep one process descriptor through both checks. A separate PID
+        // lookup could attest a different process from the field's owner.
+        holder.starts_with(':')
+            && crate::whose_connection::with_peer(&self.bus, holder, |held| {
+                self.sandboxes
+                    .matches_instance(held, crate::text_editor::APPLICATION, instance)
+                    && self.sandboxes.sees_same_file(held, path, pinned)
+            }) == Some(true)
+    }
+
     fn applications(&self) -> Result<Vec<Running>, TreeFault> {
         let registry = NodeAt {
             holder: REGISTRY.to_owned(),
