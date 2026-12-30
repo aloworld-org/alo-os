@@ -41,7 +41,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 7a8fae4e051230ef4e00d69626be7519a1f5a0b0
+          ref: 71b082cdf346ae36a8944f995c402aa60bf3f131
           persist-credentials: false
       - name: Fetch and verify the four public model layers
         run: |
@@ -70,6 +70,39 @@ jobs:
           set -euo pipefail
           export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
           mkdir -p crates/alo-turn/examples
+          mkdir -p crates/alo-adapters/examples
+          cat > crates/alo-adapters/examples/check_peer.rs <<'RUST'
+          //! Disposable observer only. Never reads the document or grants a capability.
+          use alo_adapters::AccessibleSession;
+          use alo_portals::Sandboxes;
+          fn main() -> Result<(), Box<dyn std::error::Error>> {
+              let mut args = std::env::args().skip(1);
+              let address = args.next().ok_or("bus missing")?;
+              let first = args.next().ok_or("first holder missing")?;
+              let one = args.next().ok_or("first instance missing")?;
+              let second = args.next().ok_or("second holder missing")?;
+              let two = args.next().ok_or("launch ID missing")?;
+              let session = AccessibleSession::at(&address, Sandboxes::of_this_machine())
+                  .map_err(|_| "bus unavailable")?;
+              let app = "org.gnome.TextEditor";
+              let check = |holder: &str, id: &str| session.is_flatpak_instance(holder, app, id);
+              if first == second
+                  || one == two
+                  || !check(&first, &one)
+                  || !check(&second, &two)
+                  || check(&first, &two)
+                  || check(&second, &one)
+                  || session.is_flatpak_instance(&second, "org.gnome.Other", &two)
+              {
+                  return Err("unexpected peer binding".into());
+              }
+              println!("Rust matched both live peers and rejected swapped launch IDs and wrong app");
+              Ok(())
+          }
+          RUST
+          cargo build --release --locked -p alo-adapters --example check_peer
+          mv crates/alo-adapters/examples/check_peer.rs "$RUNNER_TEMP/"
+
           cat > crates/alo-turn/examples/walk_prefix.rs <<'RUST'
           //! Emit only the public, request-independent part of the production prompt.
           fn main() -> Result<(), String> {
@@ -113,6 +146,8 @@ jobs:
           target/release/examples/stage_local_model --containerfile > Modelfile.walk
           install -m 0755 target/release/examples/select_walk_model models/select_walk_model
           cp prefix models/
+          install -m 0755 target/release/examples/check_peer models/check_peer
+          echo 'COPY --chown=0:0 --chmod=0755 check_peer /usr/libexec/check_peer' >> Modelfile.walk
           cat > models/editor_probe.py <<'PY'
           """Read-only observer for the disposable guest's synthetic note. Never log raw values."""
           import collections, xml.etree.ElementTree as ET
@@ -344,6 +379,7 @@ jobs:
               assert verified(original,expected,candidates)
               time.sleep(4)
               entry=next(k for k in candidates if k[1]==expected)
+              subprocess.run(['/usr/libexec/check_peer',str(address),str(original[0]),original[1],str(entry[0]),expected],check=True,timeout=15)
               holder=entry[0]
               nodes=[candidates[entry]]
               seen=set()
