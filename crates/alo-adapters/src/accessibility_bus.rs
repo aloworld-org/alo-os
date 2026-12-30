@@ -179,6 +179,10 @@ impl AccessibleSession {
 }
 
 impl AccessibilityTree for AccessibleSession {
+    fn is_flatpak_instance(&self, holder: &str, application: &str, instance: &str) -> bool {
+        AccessibleSession::is_flatpak_instance(self, holder, application, instance)
+    }
+
     fn applications(&self) -> Result<Vec<Running>, TreeFault> {
         let registry = NodeAt {
             holder: REGISTRY.to_owned(),
