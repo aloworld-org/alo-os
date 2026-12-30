@@ -123,6 +123,18 @@ impl AccessibleSession {
         self.bus.unique_name().map(ToString::to_string)
     }
 
+    /// Does this unique accessibility connection belong to the Flatpak
+    /// instance the desktop launched? Pass the launcher's ID, never a value
+    /// from the agent. This check grants no read or write permission and
+    /// cannot establish which document is active.
+    #[must_use]
+    pub fn is_flatpak_instance(&self, holder: &str, application: &str, instance: &str) -> bool {
+        holder.starts_with(':')
+            && crate::whose_connection::with_peer(&self.bus, holder, |held| {
+                self.sandboxes.matches_instance(held, application, instance)
+            }) == Some(true)
+    }
+
     /// The accessibility bus a session bus announces.
     fn address_on(session: &Connection) -> Result<String, TreeFault> {
         session

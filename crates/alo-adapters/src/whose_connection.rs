@@ -23,7 +23,7 @@
 
 use std::os::fd::AsFd as _;
 
-use alo_portals::{HeldProcess, Sandboxed, Sandboxes};
+use alo_portals::{HeldProcess, Sandboxes};
 use zbus::blocking::Connection;
 use zbus::fdo::ConnectionCredentials;
 
@@ -34,6 +34,19 @@ pub(crate) fn application_of(
     holder: &str,
     sandboxes: &Sandboxes,
 ) -> Option<String> {
+    with_peer(bus, holder, |held| {
+        sandboxes.application_of(held).into_application()
+    })
+    .flatten()
+}
+
+/// Read only while the peer is held. On buses without a process descriptor,
+/// verify that the same process still owns the connection after the read.
+pub(crate) fn with_peer<T>(
+    bus: &Connection,
+    holder: &str,
+    read: impl FnOnce(&HeldProcess) -> T,
+) -> Option<T> {
     let credentials = credentials_of(bus, holder)?;
     let said = credentials.process_id();
     let given = credentials.process_fd().is_some();
@@ -45,17 +58,14 @@ pub(crate) fn application_of(
             .and_then(|descriptor| HeldProcess::given(descriptor, said)),
         None => HeldProcess::opened_for(said?),
     }?;
-    let sandboxed = sandboxes.application_of(&held);
+    let result = read(&held);
     if !given {
         let again = credentials_of(bus, holder)?;
         if again.process_id() != Some(held.number()) || !held.is_still_alive() {
             return None;
         }
     }
-    match sandboxed {
-        Sandboxed::Named(application) => Some(application),
-        Sandboxed::Nobody | Sandboxed::Gone => None,
-    }
+    Some(result)
 }
 
 /// What the bus daemon says about the process behind `holder`.

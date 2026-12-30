@@ -82,6 +82,21 @@ impl Sandboxes {
         named.map_or(Sandboxed::Nobody, Sandboxed::Named)
     }
 
+    /// Check a launch ID supplied by Flatpak against the same bounded snapshot
+    /// as the application name. This identifies a process, never a document.
+    #[cfg(target_os = "linux")]
+    #[must_use]
+    pub fn matches_instance(
+        &self,
+        held: &crate::HeldProcess,
+        application: &str,
+        instance: &str,
+    ) -> bool {
+        self.info_for(held.number())
+            .is_some_and(|info| matches_info(&info, application, instance))
+            && held.is_still_alive()
+    }
+
     /// The identifier the sandbox under process number `process` names, or
     /// [`None`] for no sandbox, or one whose file says no application.
     ///
@@ -95,13 +110,49 @@ impl Sandboxes {
         )
     )]
     fn named_by_number(&self, process: u32) -> Option<String> {
+        self.info_for(process)
+            .and_then(|text| named_in(&text).map(str::to_owned))
+    }
+
+    /// Read one bounded Flatpak record through the held process’s root.
+    fn info_for(&self, process: u32) -> Option<String> {
         let info = self
             .processes
             .join(process.to_string())
             .join("root")
             .join(".flatpak-info");
-        read_bounded(&info).and_then(|text| named_in(&text).map(str::to_owned))
+        read_bounded(&info)
     }
+}
+
+/// Require a single occurrence of each identity field. Keep the number as
+/// written, with the same 20-digit limit as alo-launching's Flatpak reader.
+#[cfg(target_os = "linux")]
+fn matches_info(info: &str, application: &str, instance: &str) -> bool {
+    if application.is_empty()
+        || !(1..=20).contains(&instance.len())
+        || !instance.bytes().all(|b| b.is_ascii_digit())
+    {
+        return false;
+    }
+    let mut group = "";
+    let mut name = None;
+    let mut id = None;
+    for line in info.lines().map(str::trim) {
+        if line.starts_with('[') {
+            group = line;
+        } else if let Some((key, value)) = line.split_once('=') {
+            let field = match (group, key.trim()) {
+                ("[Application]", "name") => &mut name,
+                ("[Instance]", "instance-id") => &mut id,
+                _ => continue,
+            };
+            if field.replace(value.trim()).is_some() {
+                return false;
+            }
+        }
+    }
+    name == Some(application) && id == Some(instance)
 }
 
 /// Which application a caller is, as its sandbox says.
@@ -233,5 +284,57 @@ mod tests {
         assert_eq!(sandboxes.named_by_number(42), None);
         assert_eq!(sandboxes.named_by_number(43), None);
         std::fs::remove_dir_all(&processes).unwrap();
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod instances {
+    use super::*;
+    const APP: &str = "org.gnome.TextEditor";
+    const INFO: &str = "[Application]\nname=org.gnome.TextEditor\n[Instance]\ninstance-id=123\n";
+
+    #[test]
+    fn require_one_unambiguous_pair_in_the_right_groups() {
+        assert!(matches_info(INFO, APP, "123"));
+        assert!(!matches_info(INFO, "org.gnome.Other", "123"));
+        assert!(!matches_info(INFO, APP, "0123"));
+        for bad in ["", "123x", "+123", "١٢٣", "123456789012345678901"] {
+            assert!(!matches_info(&INFO.replace("123", bad), APP, bad));
+        }
+        for good in ["0", "12345678901234567890"] {
+            assert!(matches_info(&INFO.replace("123", good), APP, good));
+        }
+        for bad in [
+            INFO.replace("[Instance]", "[Context]"),
+            INFO.replace("[Application]", "[Runtime]"),
+            INFO.replace("name=", "other="),
+            INFO.replace("instance-id=", "other="),
+            format!("{INFO}instance-id=123\n"),
+            format!("{INFO}instance-id=456\n"),
+            format!("{INFO}[Application]\nname={APP}\n"),
+            format!("{INFO}[Instance]\ninstance-id=123\n"),
+            INFO.replace("name=", "name=other\nname="),
+            INFO.replace(APP, ""),
+        ] {
+            assert!(!matches_info(&bad, APP, "123"), "{bad}");
+        }
+        assert!(!matches_info(&INFO.replace(APP, ""), "", "123"));
+    }
+
+    #[test]
+    fn a_dead_process_cannot_keep_its_instance() -> std::io::Result<()> {
+        let mut child = std::process::Command::new("sleep").arg("30").spawn()?;
+        let held = crate::HeldProcess::opened_for(child.id())
+            .ok_or_else(|| std::io::Error::other("pidfd"))?;
+        let dir = std::env::temp_dir().join(format!("alo-dead-instance-{}", child.id()));
+        let root = dir.join(child.id().to_string()).join("root");
+        std::fs::create_dir_all(&root)?;
+        std::fs::write(root.join(".flatpak-info"), INFO)?;
+        let boxes = Sandboxes::under(&dir);
+        assert!(boxes.matches_instance(&held, APP, "123"));
+        child.kill()?;
+        child.wait()?;
+        assert!(!boxes.matches_instance(&held, APP, "123"));
+        std::fs::remove_dir_all(dir)
     }
 }
