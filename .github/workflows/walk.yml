@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: b607adc8ba5335ab661bc3d585733bb39c063618
+          ref: 5ce4dbc78908c26caa0f20fdf06a9ff975a6a5a5
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
@@ -118,6 +118,20 @@ jobs:
               println!("Rust selected both registered roots by launch ID and rejected invalid ID");
               println!("Rust matched both live peers and rejected swapped launch IDs and wrong app");
               let expected = args.next().ok_or("missing field")?;
+              let pid: u32 = args.next().ok_or("missing pid")?.parse()?;
+              let file = args.next().ok_or("missing target")?;
+              let sibling = args.next().ok_or("missing sibling")?;
+              let held = alo_portals::HeldProcess::opened_for(pid).ok_or("no peer")?;
+              let sandboxes = Sandboxes::of_this_machine();
+              let pin = std::fs::File::open(&file)?;
+              let path = std::path::Path::new(&file);
+              if !sandboxes.matches_instance(&held, app, &two)
+                  || !sandboxes.sees_same_file(&held, path, &pin)
+                  || sandboxes.sees_same_file(&held, path, &std::fs::File::open(&sibling)?)
+              {
+                  return Err("instance or document mismatch".into());
+              }
+              println!("Rust matched the pinned note inside the held sandbox and rejected the sibling");
               if args.next().as_deref() == Some("before") {
                   if alo_adapters::places_for_text::editor_field_in_instance(tree, &two)
                       != Err(alo_adapters::TreeFault::Vanished)
@@ -438,8 +452,9 @@ jobs:
                   if role in (52,60,61,79,82,92,93,94,95,96,40) or node==fields[0]:
                       state=int(invoke(holder,node,ACC,'GetState')[0])
                       print('control role, marker node, showing, editable, focus, single, multi',role,node==fields[0],*[bool(state&(1<<b)) for b in (25,7,12,26,17)],flush=True)
+              peer_pid=invoke('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','GetConnectionUnixProcessID',holder)
               assert not focused()
-              subprocess.run(['/usr/libexec/check_peer',str(address),str(original[0]),original[1],str(entry[0]),expected,str(fields[0]),'before'],check=True,timeout=15)
+              subprocess.run(['/usr/libexec/check_peer',str(address),str(original[0]),original[1],str(entry[0]),expected,str(fields[0]),str(peer_pid),str(target.resolve()),str(note.resolve()),'before'],check=True,timeout=15)
               print('field before switching focused',focused(),flush=True)
               for _ in range(150):
                   if focused():break
@@ -447,7 +462,7 @@ jobs:
               print('field at Rust check focused',focused(),flush=True)
               assert focused()
               assert invoke(holder,fields[0],'org.a11y.atspi.Text','GetText',dbus.Int32(0),dbus.Int32(len(marker)+1))==marker
-              subprocess.run(['/usr/libexec/check_peer',str(address),str(original[0]),original[1],str(entry[0]),expected,str(fields[0])],check=True,timeout=15)
+              subprocess.run(['/usr/libexec/check_peer',str(address),str(original[0]),original[1],str(entry[0]),expected,str(fields[0]),str(peer_pid),str(target.resolve()),str(note.resolve())],check=True,timeout=15)
               assert editors()==candidates and session.get_name_owner(APP)==owner
               assert pristine==fingerprint(target) and before==fingerprint(note) and decoy==fingerprint(other)
               print('standalone editor verified separate instance and unchanged files',flush=True)
