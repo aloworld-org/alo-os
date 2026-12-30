@@ -97,6 +97,48 @@ impl Sandboxes {
             && held.is_still_alive()
     }
 
+    /// Does this absolute path in the held process's mount namespace still
+    /// refer to the regular file pinned by the caller? The caller must supply
+    /// the granted path and descriptor and check the sandbox identity separately.
+    /// This reads no contents and proves neither the active tab nor permission.
+    #[cfg(target_os = "linux")]
+    #[must_use]
+    pub fn sees_same_file(
+        &self,
+        held: &crate::HeldProcess,
+        path: &Path,
+        pinned: &std::fs::File,
+    ) -> bool {
+        use rustix::fs::{Mode, OFlags, ResolveFlags, open, openat2};
+        use std::os::unix::fs::MetadataExt;
+        let Ok(expected) = pinned.metadata() else {
+            return false;
+        };
+        if !expected.is_file() || !path.is_absolute() {
+            return false;
+        }
+        let root = self.processes.join(held.number().to_string()).join("root");
+        let flags = OFlags::PATH.union(OFlags::CLOEXEC);
+        let Ok(dir) = open(root, flags.union(OFlags::DIRECTORY), Mode::empty()) else {
+            return false;
+        };
+        // Resolve absolute links such as Fedora's /home inside the peer root.
+        // Never follow a final link or a procfs magic link into another tree.
+        let Ok(fd) = openat2(
+            dir,
+            path,
+            flags.union(OFlags::NOFOLLOW),
+            Mode::empty(),
+            ResolveFlags::IN_ROOT.union(ResolveFlags::NO_MAGICLINKS),
+        ) else {
+            return false;
+        };
+        std::fs::File::from(fd)
+            .metadata()
+            .is_ok_and(|seen| (seen.dev(), seen.ino()) == (expected.dev(), expected.ino()))
+            && held.is_still_alive()
+    }
+
     /// The identifier the sandbox under process number `process` names, or
     /// [`None`] for no sandbox, or one whose file says no application.
     ///
@@ -322,6 +364,42 @@ mod instances {
     }
 
     #[test]
+    fn compare_a_pinned_file_inside_the_peer_root() -> std::io::Result<()> {
+        use std::fs::{self, File};
+        use std::os::unix::fs::symlink;
+        let held = crate::HeldProcess::opened_for(std::process::id())
+            .ok_or_else(|| std::io::Error::other("pidfd"))?;
+        let dir = std::env::temp_dir().join(format!("alo-file-view-{}", held.number()));
+        fs::create_dir(&dir)?;
+        let root = dir.join(held.number().to_string()).join("root");
+        let boxes = Sandboxes::under(&dir);
+        let original = dir.join("note.txt");
+        fs::write(&original, "same")?;
+        let pinned = File::open(&original)?;
+        let sees = |name: &str| boxes.sees_same_file(&held, Path::new(name), &pinned);
+        assert!(!sees("/note.txt"));
+        fs::create_dir_all(root.join("var/home"))?;
+        symlink("/var/home", root.join("home"))?;
+        let target = root.join("var/home/note.txt");
+        fs::hard_link(&original, &target)?;
+        assert!(sees("/home/note.txt"));
+        assert!(!sees("home/note.txt"));
+        assert!(!sees("/missing"));
+        assert!(!boxes.sees_same_file(&held, Path::new("/var"), &File::open(root.join("var"))?));
+        symlink("/home/note.txt", root.join("link"))?;
+        assert!(!sees("/link"));
+        assert!(!sees(
+            original
+                .to_str()
+                .ok_or_else(|| std::io::Error::other("path"))?
+        ));
+        fs::rename(&target, root.join("previous"))?;
+        fs::write(target, "same")?;
+        assert!(!sees("/home/note.txt"));
+        fs::remove_dir_all(dir)
+    }
+
+    #[test]
     fn a_dead_process_cannot_keep_its_instance() -> std::io::Result<()> {
         let mut child = std::process::Command::new("sleep").arg("30").spawn()?;
         let held = crate::HeldProcess::opened_for(child.id())
@@ -332,8 +410,12 @@ mod instances {
         std::fs::write(root.join(".flatpak-info"), INFO)?;
         let boxes = Sandboxes::under(&dir);
         assert!(boxes.matches_instance(&held, APP, "123"));
+        let pinned = std::fs::File::open(root.join(".flatpak-info"))?;
+        let path = Path::new("/.flatpak-info");
+        assert!(boxes.sees_same_file(&held, path, &pinned));
         child.kill()?;
         child.wait()?;
+        assert!(!boxes.sees_same_file(&held, path, &pinned));
         assert!(!boxes.matches_instance(&held, APP, "123"));
         std::fs::remove_dir_all(dir)
     }
