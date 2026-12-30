@@ -221,3 +221,105 @@ fn replacing_requires_one_complete_owner_tree() {
         );
     }
 }
+
+/// Two processes of the same editor. The older process must never be walked.
+struct Editors {
+    calls: std::cell::Cell<usize>,
+    next_root: &'static str,
+    fields: Vec<crate::NodeAt>,
+    states: Vec<u32>,
+}
+
+impl Default for Editors {
+    fn default() -> Self {
+        Self {
+            calls: std::cell::Cell::new(0),
+            next_root: "/root",
+            fields: vec![node("/field")],
+            states: holding(&[super::SHOWING, super::EDITABLE, super::FOCUSED]),
+        }
+    }
+}
+
+impl crate::AccessibilityTree for Editors {
+    fn applications(&self) -> Result<Vec<crate::Running>, crate::TreeFault> {
+        let n = self.calls.get();
+        self.calls.set(n + 1);
+        let mut old = node("/old");
+        old.holder = ":1.8".into();
+        Ok([old, node(if n == 0 { "/root" } else { self.next_root })]
+            .into_iter()
+            .map(|at| crate::Running {
+                at,
+                is: Some(crate::text_editor::APPLICATION.into()),
+            })
+            .collect())
+    }
+
+    fn is_flatpak_instance(&self, holder: &str, _: &str, instance: &str) -> bool {
+        holder == ":1.7" && instance == "42"
+    }
+
+    fn facts(&self, at: &crate::NodeAt) -> Result<crate::Facts, crate::TreeFault> {
+        assert_eq!(at.holder, ":1.7");
+        let root = at.object == "/root";
+        Ok(crate::Facts {
+            role: if root { 75 } else { TEXT },
+            name: String::new(),
+            states: self.states.clone(),
+            children: if root { self.fields.clone() } else { vec![] },
+            has_text: !root,
+            unlisted_children: false,
+        })
+    }
+
+    fn text(&self, _: &crate::NodeAt) -> Result<String, crate::TreeFault> {
+        Err(crate::TreeFault::NotThere)
+    }
+    fn actions(&self, _: &crate::NodeAt) -> Result<Vec<String>, crate::TreeFault> {
+        Err(crate::TreeFault::NotThere)
+    }
+    fn act(&self, _: &crate::NodeAt, _: usize) -> Result<bool, crate::TreeFault> {
+        Err(crate::TreeFault::NotThere)
+    }
+}
+
+#[test]
+fn the_launched_editor_is_walked_alone_and_rechecked() {
+    use super::{EDITABLE, FOCUSED, SHOWING, SINGLE_LINE, editor_field_in_instance};
+    let select = |tree: Editors| editor_field_in_instance(&tree, "42");
+    let refused = Err(crate::TreeFault::Vanished);
+    assert_eq!(select(Editors::default()), Ok(node("/field")));
+    assert_eq!(editor_field_in_instance(&Editors::default(), "43"), refused);
+    assert_eq!(
+        select(Editors {
+            next_root: "/changed",
+            ..Editors::default()
+        }),
+        refused
+    );
+    let mut foreign = node("/foreign");
+    foreign.holder = ":1.8".into();
+    for fields in [vec![], vec![foreign], vec![node("/field"), node("/other")]] {
+        assert_eq!(
+            select(Editors {
+                fields,
+                ..Editors::default()
+            }),
+            refused
+        );
+    }
+    for states in [
+        holding(&[SHOWING, EDITABLE]),
+        holding(&[SHOWING, FOCUSED]),
+        holding(&[SHOWING, EDITABLE, FOCUSED, SINGLE_LINE]),
+    ] {
+        assert_eq!(
+            select(Editors {
+                states,
+                ..Editors::default()
+            }),
+            refused
+        );
+    }
+}
