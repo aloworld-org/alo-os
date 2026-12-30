@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 002aee498cd99e45105cce6be09652f489f92176
+          ref: e8de4f3cf84000ebfea2bb20251f54d52c5886f9
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
@@ -267,7 +267,7 @@ jobs:
                   result.append((i,match,int(edit),int(bool(state&(1<<12))),selected,chain,links))
               return result
 
-          def observe(session,access,dbus):
+          def observe(session,access,dbus,stage=None):
               stats=collections.Counter()
               def ask(bus,owner,path,iface,method,*args):
                   obj=bus.get_object(owner,path,introspect=False)
@@ -277,6 +277,8 @@ jobs:
                       stats[channel+'_'+key]+=n
               rows=[]
               graph={}
+              controls=[]
+              props={}
               pid=None
               try:
                   owner=session.get_name_owner(APP)
@@ -338,6 +340,9 @@ jobs:
                               count('attribute',get(node,'GetAttributes').values())
                               description=str(get(node,'Get',ACC,'Description',iface='org.freedesktop.DBus.Properties'))
                               state=int(get(node,'GetState')[0])
+                              if same and 'Document Properties' in (str(name),description) and state&(1<<25):
+                                  controls.append((holder,node,str(role),'org.a11y.atspi.Action' in interfaces))
+                              props[slot(holder,node)]=(str(name),description)
                               links=[(int(t),slot(holder,z)) for t,targets in get(node,'GetRelationSet') for peer,z in targets if peer==holder]
                               graph[slot(holder,node)]=(slot(holder,parents[node]),str(role),state,classify(description),'org.a11y.atspi.EditableText' in interfaces,links)
                               for key in ['Name','Description']:
@@ -356,6 +361,29 @@ jobs:
               print('editor observation complete',pairs(rows),dict(stats),flush=True)
               for row in summary:
                   print('slot path editable focused selected ancestors relations',row,flush=True)
+              print('properties toggles',[(role,act) for h,n,role,act in controls],flush=True)
+              if stage=='toggle':
+                  assert len(controls)==1
+                  h,n,role,act=controls[0]
+                  assert act and role in ('push button','toggle button','button')
+                  actions=ask(access,h,n,'org.a11y.atspi.Action','GetActions')
+                  print('properties action names',[str(a[0]) for a in actions],flush=True)
+                  assert len(actions)==1 and str(actions[0][0]) in ('click','activate','toggle')
+                  assert ask(access,h,n,'org.a11y.atspi.Action','DoAction',dbus.Int32(0))
+                  return
+              if stage is not None:
+                  tags={'File Name':'file','Location':'location','note.txt':'base','/home/alo':'A','/var/home/alo':'A','/home/alo/alo-side':'B','/var/home/alo/alo-side':'B'}
+                  seen_dirs=set()
+                  for k,(name,desc) in props.items():
+                      parent,role,state,_,edit,_=graph[k]
+                      if name not in tags and desc not in tags and not edit:continue
+                      chain=[]
+                      while parent in graph and len(chain)<20:
+                          chain.append((parent,graph[parent][1]))
+                          parent=graph[parent][0]
+                      print('property node',stage,k,role,tags.get(name,'-'),tags.get(desc,'-'),bool(state&(1<<25)),int(edit),chain[:6],flush=True)
+                      if state&(1<<25) and tags.get(name) in ('A','B'):seen_dirs.add(tags[name])
+                  print('property visible directories',stage,sorted(seen_dirs),flush=True)
           import configparser
           def identity(info):
               cfg=configparser.ConfigParser(interpolation=None,strict=False)
@@ -391,13 +419,17 @@ jobs:
               owner=session.get_name_owner(APP)
               view=session.get_object(owner,'/org/gnome/TextEditor',introspect=False)
               show=view.get_dbus_method('Open','org.freedesktop.Application')
+              observe(session,dbus.bus.BusConnection(address),dbus,'toggle')
+              time.sleep(2)
+              observe(session,dbus.bus.BusConnection(address),dbus,'original')
               for stage,path in (('sibling',other),('returned',note)):
                   assert session.get_name_owner(APP)==owner
                   show(dbus.Array([path.resolve().as_uri()],signature='s'),dbus.Dictionary({},signature='sv'),timeout=5)
                   time.sleep(5)
                   assert session.get_name_owner(APP)==owner
                   print('observer phase',stage,flush=True)
-                  observe(session,dbus.bus.BusConnection(address),dbus)
+                  observe(session,dbus.bus.BusConnection(address),dbus,stage)
+              observe(session,dbus.bus.BusConnection(address),dbus,'toggle')
               assert before==fingerprint(note) and decoy==fingerprint(other)
               print('observer finished both paths unchanged',flush=True)
               # After the scoped agent stops, the test driver starts a separate instance.
