@@ -51,6 +51,22 @@ fn instance_proof_tracks_the_connected_peer() -> Result<(), Box<dyn std::error::
         app,
         "123"
     ));
+    let path = std::path::Path::new("/note.txt");
+    let note = root.join("note.txt");
+    std::fs::write(&note, "same")?;
+    let pinned = std::fs::File::open(&note)?;
+    let sees = |owner: &str, id: &str| tree.editor_sees_file(owner, id, path, &pinned);
+    assert!(sees(&holder, "123"));
+    assert!(!sees("org.example.Editor", "123"));
+    assert!(!sees(&holder, "124"));
+    std::fs::write(&file, info.replace(app, "org.example.Other"))?;
+    assert!(!sees(&holder, "123"));
+    std::fs::write(&file, &info)?;
+    std::fs::rename(&note, root.join("original"))?;
+    std::fs::write(&note, "same")?;
+    assert!(!sees(&holder, "123"));
+    std::fs::rename(root.join("original"), &note)?;
+    assert!(sees(&holder, "123"));
     std::fs::write(&file, format!("{info}{}", "#".repeat(65536)))?;
     assert!(!check("123"));
     std::fs::write(&file, info.replace("123", "124"))?;
@@ -64,6 +80,7 @@ fn instance_proof_tracks_the_connected_peer() -> Result<(), Box<dyn std::error::
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     assert!(!check("124"));
+    assert!(!sees(&holder, "124"));
     std::fs::remove_dir_all(processes)?;
     Ok(())
 }

@@ -81,6 +81,20 @@ pub trait AccessibilityTree {
         false
     }
 
+    /// Does the unique Text Editor connection for this desktop launch see the
+    /// pinned regular file at the granted path? Only use the desktop's launch
+    /// ID and a caller-held descriptor. This checks the peer's file view, not
+    /// the active buffer or permission to edit. Unsupported trees fail closed.
+    fn editor_sees_file(
+        &self,
+        _holder: &str,
+        _instance: &str,
+        _path: &std::path::Path,
+        _pinned: &std::fs::File,
+    ) -> bool {
+        false
+    }
+
     /// Find the sole registered root proven to belong to this desktop launch.
     /// Use the launcher's instance ID, never one supplied by the agent.
     /// This snapshot grants no access and cannot identify the active document.
@@ -402,6 +416,14 @@ mod tests {
         );
         assert_eq!(select(&OnlyWhatIsRequired), Ok(None));
         assert!(!OnlyWhatIsRequired.is_flatpak_instance(":1.2", app, "42"));
+    }
+
+    #[test]
+    fn a_tree_without_peer_evidence_cannot_confirm_a_file() -> std::io::Result<()> {
+        let path = std::env::current_exe()?;
+        let file = std::fs::File::open(&path)?;
+        assert!(!OnlyWhatIsRequired.editor_sees_file(":1.2", "42", &path, &file));
+        Ok(())
     }
 
     /// A tree that answers only what every tree must.
