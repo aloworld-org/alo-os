@@ -34,7 +34,8 @@ fn instance_proof_tracks_the_connected_peer() -> Result<(), Box<dyn std::error::
     let peer = connect()?;
     let holder = peer.asks_as().ok_or("no bus name")?;
     let app = "org.gnome.TextEditor";
-    let check = |id: &str| observer.is_flatpak_instance(&holder, app, id);
+    let tree: &dyn alo_adapters::AccessibilityTree = &observer;
+    let check = |id: &str| tree.is_flatpak_instance(&holder, app, id);
     assert!(!check("123"));
     let file = root.join(".flatpak-info");
     let info = format!("[Application]\nname={app}\n[Instance]\ninstance-id=123\n");
