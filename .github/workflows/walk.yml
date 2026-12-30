@@ -17,7 +17,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: disposable-local-applications
+  # Each suite boots its own disposable guest on an isolated hosted runner.
+  group: ${{ inputs.recovery_only && 'disposable-local-recovery' || 'disposable-local-applications' }}
   cancel-in-progress: false
 jobs:
   fedora:
@@ -43,6 +44,12 @@ jobs:
         with:
           ref: b607adc8ba5335ab661bc3d585733bb39c063618
           persist-credentials: false
+      # Share only compressed public crates. Cargo verifies them against Cargo.lock.
+      - name: Cache locked Cargo downloads for the host harness
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cargo/registry/cache
+          key: alo-walk-crates-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock') }}
       - name: Fetch and verify the four public model layers
         run: |
           set -euo pipefail
