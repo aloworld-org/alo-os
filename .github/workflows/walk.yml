@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 5ce4dbc78908c26caa0f20fdf06a9ff975a6a5a5
+          ref: 002aee498cd99e45105cce6be09652f489f92176
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
@@ -132,6 +132,17 @@ jobs:
                   return Err("instance or document mismatch".into());
               }
               println!("Rust matched the pinned note inside the held sandbox and rejected the sibling");
+              let sees = |owner: &str, id: &str| tree.editor_sees_file(owner, id, path, &pin);
+              if !sees(&second, &two)
+                  || sees(&first, &two)
+                  || sees(&second, &one)
+                  || tree.editor_sees_file(&second, &two, path, &std::fs::File::open(&sibling)?)
+              {
+                  return Err("unexpected editor peer file view".into());
+              }
+              println!(
+                  "Rust verified the connection and note together and rejected swapped owners, IDs and files"
+              );
               if args.next().as_deref() == Some("before") {
                   if alo_adapters::places_for_text::editor_field_in_instance(tree, &two)
                       != Err(alo_adapters::TreeFault::Vanished)
@@ -143,7 +154,7 @@ jobs:
               }
               let field = alo_adapters::places_for_text::editor_field_in_instance(tree, &two)
                   .map_err(|_| "no unique focused field")?;
-              if field.holder != second || field.object != expected {
+              if field.holder != second || field.object != expected || !sees(&field.holder, &two) {
                   return Err("wrong isolated field".into());
               }
               println!("Rust matched the independent focused editor field in the second instance");
