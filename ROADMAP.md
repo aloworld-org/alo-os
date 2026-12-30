@@ -58,17 +58,44 @@ unreached checks. The agent logged seven answers in words and no delivery
 errors. Each of the five window reads followed an open and occurred once.
 The screenshots do not establish a useful final desktop reply for each task.
 
-| Journey | Observed in the Walk | Still needed for the pilot |
-|---|---|---|
-| Dolphin | Opened Home, read the window and closed Dolphin in a later task. | Verify the desktop reply names the visible files and confirms closure. |
-| Papers | Frame 28 shows “Open a Document”. | Open a specific local document and verify the page identified in the reply. |
-| Firefox | Frames 29–30 show “Welcome to Firefox”. | Load the local test page and verify its heading in the reply. |
-| Loupe | Opened and read the picture window. Dolphin also opened the picture in Loupe. | Verify the reply refers to the selected picture. |
-| Text Editor | The independent disk digest matched all 29 requested bytes of `note.txt` without a trailing newline. | Approve the exact edit with scoped access and verify the save confirmation. |
+### Pilot evidence on 30 December
 
-Capture each completed reply before moving to the next task. Keep the 33
-checks and their deadlines. Verify controls, Stop and recovery without replay
-separately on fresh guests. The pilot decision remains pending.
+The [dedicated Fedora KVM Walk](https://github.com/aloworld-org/alo-os/actions/runs/52741838030)
+tested `b607adc`, the same source tree as main `2d0ecb4`. The installed agent
+and production daemon used local Qwen 7B and synthetic files. All 104 checks
+passed, including the 33 application checks under scripted full access.
+None were skipped or unreached. The [standard Walk](https://github.com/aloworld-org/alo-os/actions/runs/52754519548)
+passed 270 checks and skipped those 33.
+
+All eight task replies appeared on the desktop. The five window reads each
+followed an opening and occurred once. Frame numbers refer to the dedicated
+Walk. The archive task also identified `note.txt` inside `box.tar.gz` (27).
+
+| Journey | Desktop evidence | Remaining pilot check |
+|---|---|---|
+| Dolphin | Listed all five files (21) and confirmed closure (39). | Repeat with participant permissions and check window controls. |
+| Papers | Opened `brief.pdf` and answered page 1 (33). | Confirm the page reply with scoped access on the candidate. |
+| Firefox | Opened `guide.html` and answered “Cedar garden” (36), the heading on the page. | Check the same heading with scoped access on the candidate. |
+| Loupe | Identified `picture.png` and viewer controls (24). Dolphin also opened the picture in Loupe (30). | Verify the selected picture and controls with scoped access. |
+| Text Editor | Reported requesting a save (18). An independent guest digest matched all 29 requested bytes without a trailing newline. | Verify the active file at write time, require separate approval for the exact edit and independently check the scoped save. |
+
+**Stop and recovery.** In a separate Dolphin task, Stop revoked the task
+grant. The observer reported no active request after 34 seconds. Recovery
+showed no replay or new approval for 15 seconds. A new task asked again and
+denial gave no access. Keep the existing checks and deadlines.
+
+**Scoped editing remains blocked.** The [focused Text Editor Walk](https://github.com/aloworld-org/alo-os/actions/runs/52779791393)
+passed 65 checks with no skips or unreached checks. The agent opened the
+approved note, refused an unverifiable edit and recovered the draft without
+replay. After that request ended, a test observer rejected an unfocused field
+and matched the synthetic marker field after a scripted window switch.
+All files stayed unchanged. Focus and process identity alone cannot prove
+the active file. Stop during a scoped write remains untested.
+
+Keep invitations on hold pending the five candidate journeys, controls,
+onboarding, update and rollback evidence. Track independent human setup,
+host hardware, security and privacy review, licensing, support and the
+owner's invitation decision separately.
 
 Keep broader hardware and dual boot, additional models, Store expansion,
 wider installation sources, advanced canvas features and general multi-app
