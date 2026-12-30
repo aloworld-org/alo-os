@@ -41,7 +41,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 00e8b71e81e9b01fedb9122b9497f28dd59d22b4
+          ref: b607adc8ba5335ab661bc3d585733bb39c063618
           persist-credentials: false
       - name: Fetch and verify the four public model layers
         run: |
@@ -110,6 +110,13 @@ jobs:
               }
               println!("Rust selected both registered roots by launch ID and rejected invalid ID");
               println!("Rust matched both live peers and rejected swapped launch IDs and wrong app");
+              let expected = args.next().ok_or("missing field")?;
+              let field = alo_adapters::places_for_text::editor_field_in_instance(tree, &two)
+                  .map_err(|_| "no unique focused field")?;
+              if field.holder != second || field.object != expected {
+                  return Err("wrong isolated field".into());
+              }
+              println!("Rust matched the independent focused editor field in the second instance");
               Ok(())
           }
           RUST
@@ -392,7 +399,6 @@ jobs:
               assert verified(original,expected,candidates)
               time.sleep(4)
               entry=next(k for k in candidates if k[1]==expected)
-              subprocess.run(['/usr/libexec/check_peer',str(address),str(original[0]),original[1],str(entry[0]),expected],check=True,timeout=15)
               holder=entry[0]
               nodes=[candidates[entry]]
               seen=set()
@@ -409,6 +415,7 @@ jobs:
               sample=invoke(holder,fields[0],'org.a11y.atspi.Text','GetText',dbus.Int32(0),dbus.Int32(len(marker)+1))
               print('standalone synthetic marker matches',sample==marker,flush=True)
               assert sample==marker
+              subprocess.run(['/usr/libexec/check_peer',str(address),str(original[0]),original[1],str(entry[0]),expected,str(fields[0])],check=True,timeout=15)
               assert editors()==candidates and session.get_name_owner(APP)==owner
               assert pristine==fingerprint(target) and before==fingerprint(note) and decoy==fingerprint(other)
               print('standalone editor verified separate instance and unchanged files',flush=True)
