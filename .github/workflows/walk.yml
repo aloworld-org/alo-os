@@ -41,7 +41,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 71b082cdf346ae36a8944f995c402aa60bf3f131
+          ref: 00e8b71e81e9b01fedb9122b9497f28dd59d22b4
           persist-credentials: false
       - name: Fetch and verify the four public model layers
         run: |
@@ -96,6 +96,19 @@ jobs:
               {
                   return Err("unexpected peer binding".into());
               }
+              let tree: &dyn alo_adapters::AccessibilityTree = &session;
+              let selected = |id: &str| {
+                  tree.application_in_instance(app, id)
+                      .map(|root| root.map(|r| r.at.holder))
+                      .map_err(|_| "registry failure")
+              };
+              if selected(&one)?.as_deref() != Some(first.as_str())
+                  || selected(&two)?.as_deref() != Some(second.as_str())
+                  || selected("invalid")?.is_some()
+              {
+                  return Err("wrong registered root".into());
+              }
+              println!("Rust selected both registered roots by launch ID and rejected invalid ID");
               println!("Rust matched both live peers and rejected swapped launch IDs and wrong app");
               Ok(())
           }
