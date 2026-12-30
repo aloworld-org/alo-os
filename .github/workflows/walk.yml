@@ -191,9 +191,12 @@ jobs:
                               stats['node_errors']+=1
                   except dbus.DBusException:
                       stats['root_errors']+=1
-              print('probe',dict(stats))
-              if not stats['editor_roots'] or not stats['nodes']:raise SystemExit(2)
-              print('editor observation complete')
+              if (stats['editor_roots'] != 1 or stats['pid_matches'] != 1 or not stats['editable']
+                      or not stats['actions'] or not stats['nodes'] or stats['truncated']
+                      or stats['gtk_errors'] or stats['node_errors'] or stats['root_errors']):
+                  print('incomplete probe',dict(stats))
+                  raise SystemExit(2)
+              print('editor observation complete',dict(stats))
           if __name__=='__main__':
               import dbus
               session=dbus.SessionBus()
