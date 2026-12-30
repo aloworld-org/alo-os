@@ -142,6 +142,35 @@ jobs:
                   counts[group+'_pair']=sum({'file',group}<=names for names in groups.values())
               return dict(counts)
 
+          # Local numeric slots preserve object identity across observations, not raw paths.
+          slots={}
+          def slot(holder,node):
+              if node is None:return -1
+              return slots.setdefault((holder,node),len(slots))
+          def classify(description):
+              if description in TARGETS:return 'A'
+              if description in ('/home/alo/alo-side/note.txt','/var/home/alo/alo-side/note.txt'):return 'B'
+              return '-'
+          def summarize(graph):
+              paths={}
+              for i,(parent,role,state,match,edit,links) in graph.items():
+                  if not (match!='-' or edit or state&(1<<23) or role=='page tab'):continue
+                  chain=[]
+                  v=i
+                  while v in graph:
+                      if v in chain:raise ValueError('cycle')
+                      chain.append(v)
+                      v=graph[v][0]
+                  paths[i]=chain
+              # Report structural links only. Mere proximity does not bind a target.
+              result=[]
+              for i,chain in paths.items():
+                  parent,role,state,match,edit,links=graph[i]
+                  selected=[n for n in chain if graph[n][2]&(1<<23)]
+                  links=[(n,t,z) for n in chain for t,z in graph[n][5] if z in graph]
+                  result.append((i,match,int(edit),int(bool(state&(1<<12))),selected,chain,links))
+              return result
+
           def observe(session,access,dbus):
               stats=collections.Counter()
               def ask(bus,owner,path,iface,method,*args):
@@ -151,6 +180,7 @@ jobs:
                   for key,n in zip(('uri','path','base'),check(values)):
                       stats[channel+'_'+key]+=n
               rows=[]
+              graph={}
               pid=None
               try:
                   owner=session.get_name_owner(APP)
@@ -210,6 +240,10 @@ jobs:
                                   stats['documents']+=1
                                   count('document',get(node,'GetAttributes',iface=DOC).values())
                               count('attribute',get(node,'GetAttributes').values())
+                              description=str(get(node,'Get',ACC,'Description',iface='org.freedesktop.DBus.Properties'))
+                              state=int(get(node,'GetState')[0])
+                              links=[(int(t),slot(holder,z)) for t,targets in get(node,'GetRelationSet') for peer,z in targets if peer==holder]
+                              graph[slot(holder,node)]=(slot(holder,parents[node]),str(role),state,classify(description),'org.a11y.atspi.EditableText' in interfaces,links)
                               for key in ['Name','Description']:
                                   count(key,[get(node,'Get',ACC,key,iface='org.freedesktop.DBus.Properties')])
                           except dbus.DBusException:
@@ -221,7 +255,11 @@ jobs:
                       or stats['gtk_errors'] or stats['node_errors'] or stats['root_errors']):
                   print('incomplete probe',dict(stats))
                   raise SystemExit(2)
+              if len(graph)!=stats['nodes']:raise SystemExit(3)
+              summary=summarize(graph)
               print('editor observation complete',pairs(rows),dict(stats),flush=True)
+              for row in summary:
+                  print('slot path editable focused selected ancestors relations',row,flush=True)
           if __name__=='__main__':
               import dbus
               session=dbus.SessionBus()
