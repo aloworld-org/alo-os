@@ -165,7 +165,7 @@ impl EgressStatusPicture {
         let Some(arrow) = crate::window_menu_paint::a_mark(bounds, shape, ink) else {
             return;
         };
-        let details = inspect || pointer.is_some_and(|p| target.contains(p));
+        let details = (slot.is_some() && inspect) || pointer.is_some_and(|p| target.contains(p));
         if !details {
             self.inked.clear();
             self.washed.clear();

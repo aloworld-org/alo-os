@@ -2857,12 +2857,11 @@ impl LoopInput for TheDesktopLane<'_> {
             transfer_slot,
             server.where_the_pointer_is_in_pixels(),
             frame.look.egress(),
-            transfer_slot.is_some()
-                && server
-                    .tasks()
-                    .the_one_in_front()
-                    .and_then(|which| server.tasks().the(which))
-                    .is_some_and(alo_tasks::ATask::inspecting),
+            server
+                .tasks()
+                .the_one_in_front()
+                .and_then(|which| server.tasks().the(which))
+                .is_some_and(alo_tasks::ATask::inspecting),
         );
         // **And alo's terminal's**: its title, its icon and Close, drawn with
         // the terminal wherever it is in the order (`crate::the_terminals_edge`).

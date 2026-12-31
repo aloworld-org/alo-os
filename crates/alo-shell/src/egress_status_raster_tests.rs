@@ -685,7 +685,8 @@ fn desktop_transfer_uses_the_title_slot_until_inspected() {
             .iter()
             .any(|[_, _, _, a]| *a > 0)
     );
-    assert!(slot.contains((mark.area.loc.x, mark.area.loc.y)));
+    assert_eq!((mark.area.loc.x, mark.area.loc.y), (765, 45));
+    assert_eq!(mark.pixels.len(), 14 * 14 * 4);
     let before = details.inked.clone();
     details.for_desktop(Some(slot), Some((770, 52).into()), light(), false);
     assert!(!before.is_empty());
@@ -701,4 +702,27 @@ fn desktop_transfer_still_shows_without_a_task() {
     assert_eq!(active.band, Some(lamp));
     assert!(!active.washed.is_empty());
     assert!(active.inked.is_empty());
+}
+
+#[test]
+fn task_inspection_only_expands_the_attached_transfer() {
+    let slot = Rectangle::new((750, 30).into(), (44, 44).into());
+    let mut attached = drawn_as(&asking(), light());
+    let words = attached.inked.clone();
+    attached.for_desktop(Some(slot), None, light(), true);
+    assert_eq!(attached.inked, words);
+    let mut corner = drawn_as(&asking(), light());
+    corner.for_desktop(None, None, light(), true);
+    assert!(corner.inked.is_empty());
+    assert!(corner.band.is_some());
+}
+
+#[test]
+fn an_active_sender_without_text_keeps_its_arrow() {
+    let mut active = drawn_as(&asking(), light());
+    active.inked.clear();
+    let slot = Rectangle::new((750, 30).into(), (44, 44).into());
+    active.for_desktop(Some(slot), None, light(), false);
+    assert_eq!(active.washed.len(), 1);
+    assert_eq!(active.washed.first().unwrap().pixels.len(), 14 * 14 * 4);
 }
