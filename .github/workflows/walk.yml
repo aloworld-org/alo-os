@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 4998f0ea5d448f94c0f61faeaba9df96ce9f04fd
+          ref: e6e6aba84cbaf6a36bb335c19674781e5ed834f1
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
@@ -76,6 +76,25 @@ jobs:
         run: |
           set -euo pipefail
           export CARGO_TARGET_DIR="$RUNNER_TEMP/target"
+          mkdir -p crates/alo-launching/examples
+          cat > crates/alo-launching/examples/plan_note.rs <<'RUST'
+          //! Disposable observer prints the planned argv, no shell.
+          fn main() -> Result<(),Box<dyn std::error::Error>> {
+              let mut args=std::env::args().skip(1);
+              let content=std::fs::read_to_string(args.next().ok_or("entry")?)?;
+              let entry=alo_launching::TheEntry::read(&content).ok_or("missing entry")?;
+              let file=args.next().ok_or("file")?;
+              let fd=args.next().ok_or("fd")?.parse()?;
+              let Some(plan)=alo_launching::flatpak_instance::standalone_editor(&entry,std::path::Path::new(&file),fd) else {
+                  eprintln!("Unrecognised packaged command {:?}",entry.exec);
+                  return Err("no safe command".into());
+              };
+              print!("{}",plan.join("\0"));
+              Ok(())
+          }
+          RUST
+          cargo build --release --locked -p alo-launching --example plan_note
+          mv crates/alo-launching/examples/plan_note.rs "$RUNNER_TEMP/"
           mkdir -p crates/alo-turn/examples
           mkdir -p crates/alo-adapters/examples
           cat > crates/alo-adapters/examples/check_peer.rs <<'RUST'
@@ -302,6 +321,8 @@ jobs:
           target/release/examples/stage_local_model --containerfile > Modelfile.walk
           install -m 0755 target/release/examples/select_walk_model models/select_walk_model
           cp prefix models/
+          install -m 0755 target/release/examples/plan_note models/plan_note
+          echo 'COPY --chown=0:0 --chmod=0755 plan_note /usr/libexec/plan_note' >> Modelfile.walk
           install -m 0755 target/release/examples/check_peer models/check_peer
           install -m 0755 target/release/examples/check_properties models/check_properties
           echo 'COPY --chown=0:0 --chmod=0755 check_properties /usr/libexec/check_properties' >> Modelfile.walk
@@ -568,7 +589,13 @@ jobs:
               with target.open('x') as f:f.write(marker)
               pristine=fingerprint(target)
               rd,wr=os.pipe()
-              proc=subprocess.Popen(['flatpak','run','--instance-id-fd='+str(wr),'--file-forwarding',APP,'--standalone','@@',str(target.resolve()),'@@'],pass_fds=(wr,),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+              entries=[d/'exports/share/applications/org.gnome.TextEditor.desktop' for d in [home/'.local/share/flatpak',Path('/var/lib/flatpak')]]
+              desktop=next(e for e in entries if e.is_file())
+              plan=subprocess.check_output(['/usr/libexec/plan_note',str(desktop),str(target.resolve()),str(wr)],timeout=5).decode().split('\0')
+              assert plan[0:3]==['/usr/bin/flatpak','run','--instance-id-fd='+str(wr)]
+              assert plan[-5:-3]==[APP,'--standalone'] and plan[-2:]==[str(target.resolve()),'@@']
+              print('Rust planned standalone launch from installed Text Editor entry',flush=True)
+              proc=subprocess.Popen(plan,pass_fds=(wr,),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
               os.close(wr)
               assert select.select([rd],[],[],15)[0]
               with os.fdopen(rd,'rb') as pipe:
