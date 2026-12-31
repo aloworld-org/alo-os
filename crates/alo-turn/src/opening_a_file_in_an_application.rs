@@ -39,7 +39,8 @@
 //!
 //! **What the answer carries does leave, with an online model.** Since
 //! 2026-11-15 the answer says where typing into the file goes: the name and
-//! the window's title, read from alo's own copy when it is in front
+//! the window's title, read from alo's copy or, at full access, from
+//! a focused Text Editor document with the requested title
 //! (`where_it_types`). That answer is part of the next question the model is
 //! asked, so with an online provider it leaves the machine inside that
 //! question, under the indicator like the rest of it; with a local model it
@@ -200,15 +201,21 @@ pub(crate) fn opening_a_file_in_an_application(
     let confirmed = matches!(answered, Ok((_, true)));
     let why = match answered.map(|(opened, _)| opened) {
         Ok(opened @ (Opened::InAlosCopy | Opened::InTheirWindow)) => {
-            if let Some(door) = machine.at_the_compositors_door() {
-                in_front_or_not_yet_there(door, asked.application());
-            }
-            // **Only in alo's own copy**: a person's own window is theirs,
-            // and typing into it is refused unless they chose otherwise.
-            let types_into = if matches!(opened, Opened::InAlosCopy) {
-                where_it_types(machine, &identifier, &file)
-            } else {
-                None
+            let ready = machine
+                .at_the_compositors_door()
+                .is_some_and(|door| in_front_or_not_yet_there(door, asked.application()));
+            let types_into = match opened {
+                Opened::InAlosCopy => where_it_types(machine, &identifier, &file),
+                Opened::InTheirWindow
+                    if editor_lookup_allowed(
+                        &identifier,
+                        grants.has_full_access(&agent),
+                        ready,
+                    ) =>
+                {
+                    focused_editor_target(machine, &file)
+                }
+                _ => None,
             };
             let where_it_opened = if matches!(opened, Opened::InAlosCopy) {
                 words::OPENED_IN_ALOS_COPY
@@ -291,18 +298,92 @@ pub(crate) fn the_wait_after(asks: u32) -> Duration {
 fn in_front_or_not_yet_there(
     door: &mut dyn crate::TheDoorTheCompositorServes,
     application: &alo_applications::Application,
-) {
+) -> bool {
     let until = Instant::now() + IN_FRONT_WITHIN;
     let asked = alo_acting::ToType::Check {
         application: application.clone(),
     };
     let mut asks: u32 = 0;
-    while matches!(door.typing(&asked, ""), Ok(alo_acting::Typed::NotInFront))
-        && Instant::now() < until
-    {
+    let mut answer = door.typing(&asked, "");
+    while should_poll_again(&answer, Instant::now(), until) {
         asks = asks.saturating_add(1);
         std::thread::sleep(the_wait_after(asks));
+        answer = door.typing(&asked, "");
     }
+    matches!(answer, Ok(alo_acting::Typed::MayType))
+}
+
+/// Only a transient focus miss strictly before the deadline warrants another probe.
+fn should_poll_again(
+    answer: &Result<alo_acting::Typed, NotAtTheDoor>,
+    now: Instant,
+    until: Instant,
+) -> bool {
+    matches!(answer, Ok(alo_acting::Typed::NotInFront)) && now < until
+}
+
+/// Text Editor has no private copy. The compositor checks the person's
+/// window preference. A hint never grants the separate typing or save call.
+fn editor_lookup_allowed(application: &str, full_access: bool, ready: bool) -> bool {
+    matches!(
+        (application, full_access, ready),
+        (alo_adapters::text_editor::APPLICATION, true, true)
+    )
+}
+
+/// Inspect one complete editor tree under a single accessibility bus owner.
+fn focused_editor_target(machine: &mut Machine<'_>, file: &Path) -> Option<(String, String)> {
+    use alo_adapters::places_for_text::{document_places, why_typing_refuses};
+    let name = file.file_name()?.to_str()?;
+    let home = machine.the_persons_home().map(Path::to_owned);
+    let tree = machine.the_windows_on_the_screen()?.opening().ok()?;
+    let editor = alo_adapters::text_editor::APPLICATION;
+    let mut running = tree
+        .applications()
+        .ok()?
+        .into_iter()
+        .filter(|app| app.is.as_deref() == Some(editor));
+    let owner = running.next()?.at.holder;
+    if running.next().is_some() {
+        return None;
+    }
+    let places = document_places(tree.as_ref(), editor, &owner).ok()?;
+    let place = focused_document(&places, file, home.as_deref())?;
+    why_typing_refuses(tree.as_ref(), &place.at, place.role, &place.states)
+        .is_none()
+        .then(|| (name.to_owned(), place.window.clone()))
+}
+
+/// Never send an unrelated window title to the model. A title is a field
+/// hint only. It cannot confirm a path or prove that a save succeeded.
+fn focused_document<'a>(
+    places: &'a [alo_adapters::places_for_text::APlaceForText],
+    file: &Path,
+    home: Option<&Path>,
+) -> Option<&'a alo_adapters::places_for_text::APlaceForText> {
+    use alo_adapters::places_for_text::{is_meant_by, is_one_line};
+    let name = file.file_name()?.to_str()?;
+    let mut candidates = places.iter().filter(|place| is_meant_by(place, name));
+    let place = candidates.next()?;
+    if candidates.next().is_some()
+        || !place.has_the_keyboard()
+        || is_one_line(place.role, &place.states)
+    {
+        return None;
+    }
+    if place.window == name || place.window.strip_suffix(" — Text Editor") == Some(name) {
+        return Some(place);
+    }
+    // GNOME Text Editor 50.1 transform_window_title includes the folder.
+    // Compare the entire generated title. Never accept another directory
+    // because its document happens to have the requested basename.
+    let parent = file.parent()?;
+    let title = |folder: &str| format!("{name} ({folder}) - Text Editor");
+    if place.window == title(parent.to_str()?) {
+        return Some(place);
+    }
+    let relative = parent.strip_prefix(home?).ok()?.to_str()?;
+    (place.window == title(&format!("~/{relative}"))).then_some(place)
 }
 
 /// **Where text typed into `file`, just opened in `application`, goes**
@@ -365,6 +446,75 @@ fn said_about(strings: &Strings, why: Word, application: &str, file: &str) -> Sa
 #[cfg(test)]
 mod evidence_tests {
     use super::*;
+    #[test]
+    fn focus_wait_stops_at_the_deadline_and_on_every_definitive_answer() {
+        use alo_acting::Typed::{MayType, NotAlosCopy, NotInFront};
+        let now = Instant::now();
+        let until = now + IN_FRONT_WITHIN;
+        assert!(should_poll_again(&Ok(NotInFront), now, until));
+        assert!(!should_poll_again(&Ok(NotInFront), until, until));
+        assert!(!should_poll_again(&Ok(NotInFront), until, now));
+        for answer in [
+            Ok(MayType),
+            Ok(NotAlosCopy),
+            Err(NotAtTheDoor::NoCompositor),
+        ] {
+            assert!(!should_poll_again(&answer, now, until));
+        }
+    }
+
+    #[test]
+    fn only_a_ready_editor_at_full_access_can_be_inspected_in_their_window() {
+        let editor = alo_adapters::text_editor::APPLICATION;
+        assert!(editor_lookup_allowed(editor, true, true));
+        assert!(!editor_lookup_allowed(editor, false, true));
+        assert!(!editor_lookup_allowed(editor, true, false));
+        assert!(!editor_lookup_allowed("org.kde.kate", true, true));
+    }
+
+    #[test]
+    fn require_a_unique_focused_document_and_an_exact_title() {
+        use alo_adapters::places_for_text::APlaceForText;
+        let find = |places: &[APlaceForText]| {
+            focused_document(
+                places,
+                Path::new("/var/home/alo/note.txt"),
+                Some(Path::new("/var/home/alo")),
+            )
+            .is_some()
+        };
+        let field = |title, focus| APlaceForText::as_shown("", title, focus);
+        assert!(find(&[field(
+            "note.txt (/var/home/alo) - Text Editor",
+            true
+        )]));
+        assert!(find(&[field("note.txt (~/) - Text Editor", true)]));
+        assert!(!find(&[field(
+            "note.txt (/var/home/other) - Text Editor",
+            true
+        )]));
+        assert!(!find(&[field(
+            "old-note.txt (/var/home/alo) - Text Editor",
+            true
+        )]));
+        assert!(!find(&[field("note.txt (~/Other) - Text Editor", true)]));
+        let nested = [field("note.txt (~/Work) - Text Editor", true)];
+        let file = Path::new("/home/me/Work/note.txt");
+        assert!(focused_document(&nested, file, Some(Path::new("/home/me"))).is_some());
+        assert!(focused_document(&nested, file, None).is_none());
+        assert!(focused_document(&nested, file, Some(Path::new("/home/somebody"))).is_none());
+        assert!(find(&[field("note.txt", true)]));
+        assert!(find(&[field("note.txt — Text Editor", true)]));
+        assert!(!find(&[field("note.txt", false)]));
+        assert!(!find(&[field("old-note.txt", true)]));
+        assert!(!find(&[field("note.txt.bak", true)]));
+        assert!(!find(&[field("note.txt", true), field("note.txt", false)]));
+        assert!(!find(&[field("other.txt", true)]));
+        let mut entry = field("note.txt", true);
+        entry.role = 79; // AT-SPI ENTRY
+        assert!(!find(&[entry]));
+    }
+
     #[test]
     fn wait_for_a_new_tab_only_while_the_private_tree_is_available() {
         let editor = "com.vscodium.codium";

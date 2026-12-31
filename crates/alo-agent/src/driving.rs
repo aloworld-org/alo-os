@@ -343,9 +343,10 @@ fn driving_from(
             };
         }
     };
+    let description = crate::explicit_launch::description_subject(request);
     let launch = if earlier.is_empty() && window.is_none() && verbs.of("open_application").is_some()
     {
-        match crate::explicit_launch::target(request, may_reach) {
+        match crate::explicit_launch::target(description.as_deref().unwrap_or(request), may_reach) {
             Ok(id) => id,
             Err(()) => {
                 return WhatHappened::ItWasRefused {
@@ -363,7 +364,96 @@ fn driving_from(
     } else {
         None
     };
+    let inspection = if earlier.is_empty() && window.is_none() {
+        crate::explicit_file::Inspection::requested(request, may_reach)
+    } else {
+        None
+    };
+    // An explicit open names the application to send to the daemon. Only
+    // the daemon may resolve a file manager to the person's chosen viewer.
+    let plain_open = match (earlier.is_empty(), window, &literal, &inspection) {
+        (true, None, None, None) => crate::explicit_file::home_document(request, may_reach),
+        _ => None,
+    };
+    let mut premature_read = false;
     for _ in 0..how_far.rounds() {
+        if plain_open.is_some()
+            && let Some(said) = crate::explicit_file::dolphin_handoff(request, may_reach, &steps)
+        {
+            return WhatHappened::ItWasAnsweredInWords { said, after: steps };
+        }
+        if let Some(plan) = &inspection {
+            use crate::explicit_file::Finish;
+            match plan.progress(&steps) {
+                Ok(None) => {}
+                Ok(Some(finish)) => {
+                    let question = match finish {
+                        Finish::Local(question) => question,
+                        Finish::Html { path, title } => {
+                            let file = FromAnAgent::Read {
+                                verb: "read_file".into(),
+                                given: vec![alo_protocol::Argument::of(
+                                    "file",
+                                    alo_capability::Given::text(path),
+                                )],
+                            };
+                            let answer = match door.asking(&file) {
+                                Ok(answer) => answer,
+                                Err(why) => return could_not_be_asked(why, steps),
+                            };
+                            steps.push(AStep::of(
+                                &file.written().unwrap_or_default(),
+                                &as_a_step(&answer),
+                            ));
+                            let question = match answer {
+                                ToAnAgent::Did(alo_protocol::Done::Read { text }) => {
+                                    crate::explicit_file::html_question(&title, &text)
+                                }
+                                _ => None,
+                            };
+                            let Some(question) = question else {
+                                return WhatHappened::ItWasRefused {
+                                    said: "I couldn't verify the heading from the requested HTML file.".into(),
+                                    after: steps,
+                                };
+                            };
+                            question
+                        }
+                        Finish::Words(said) => {
+                            return WhatHappened::ItWasAnsweredInWords { said, after: steps };
+                        }
+                    };
+                    // This is a terminal response. Never route its text back to the action loop.
+                    let ask = FromAnAgent::Ask {
+                        question,
+                        answered: Answered::LocalWords,
+                    };
+                    return match door.asking(&ask) {
+                        Ok(ToAnAgent::Answered { text, .. })
+                            if !text.trim().is_empty()
+                                && !text.trim_start().starts_with(['{', '[', '`'])
+                                && !speaks_of_the_verbs(&text, request, verbs) =>
+                        {
+                            WhatHappened::ItWasAnsweredInWords {
+                                said: text,
+                                after: steps,
+                            }
+                        }
+                        Err(why) => could_not_be_asked(why, steps),
+                        _ => WhatHappened::ItWasRefused {
+                            said: "I couldn't confirm an answer from the window.".into(),
+                            after: steps,
+                        },
+                    };
+                }
+                Err(()) => {
+                    return WhatHappened::ItWasRefused {
+                        said: "I couldn't confirm the file opening and window read.".into(),
+                        after: steps,
+                    };
+                }
+            }
+        }
         if let Some(id) = launch
             && !steps.is_empty()
             && !crate::explicit_launch::confirmed(id, &steps)
@@ -464,30 +554,54 @@ fn driving_from(
                 Ok(Some(line)) => line,
                 Ok(None) => {
                     return WhatHappened::ItWasAnsweredInWords {
-                        said: "I asked VSCodium to save. I haven't verified the file on disk."
+                        said: "I asked the editor to save. I haven't verified the file on disk."
                             .into(),
                         after: steps,
                     };
                 }
-                Err(()) => {
+                Err(reason) => {
                     return WhatHappened::ItWasRefused {
-                        said: "I couldn't confirm the VSCodium edit.".into(),
+                        said: reason.into(),
                         after: steps,
                     };
                 }
             }
         } else {
+            // The validated edit retains the exact text for the separately
+            // authorized write. The model need only propose opening the file.
+            // For a validated open-then-inspect request, ask for the opening
+            // alone first. Restore the whole question after its receipt.
+            let model_request = match (&literal, &inspection, steps.as_slice()) {
+                (Some(edit), _, _) => edit.opening_request,
+                (_, Some(_), []) => request
+                    .split_once(", then ")
+                    .map_or(request, |(open, _)| open),
+                _ => request,
+            };
             let mut shown = shown_in_progress(
                 instructions,
                 verbs,
-                ATurnInProgress::of(request, &steps, may_reach)
+                ATurnInProgress::of(model_request, &steps, may_reach)
                     .after(earlier)
                     .about(window),
             );
             if steps.is_empty() && earlier.is_empty() && window.is_none() {
                 crate::explicit_file::hint(&mut shown, request, may_reach, verbs);
+                if premature_read {
+                    shown.push_str("\nNo window was read. Propose the exact file opening above first. Do not read until the opening is confirmed.\n");
+                }
             }
-            if let Some(id) = launch {
+            if let Some(plan) = &inspection {
+                match steps.as_slice() {
+                    [] => shown.push_str("\nReturn only the exact opening proposal above. Do not inspect the contents yet.\n"),
+                    [_] => {
+                        shown.push_str("\nThe requested opening was accepted. Read only this application window next. Return exactly this request.\n");
+                        shown.push_str(&crate::explicit_launch::observe(plan.app).written().unwrap_or_default());
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(id) = launch.filter(|_| description.is_none()) {
                 if steps.is_empty() {
                     shown.push_str("\nOnly launch the named application. Return exactly this proposal without opening any file.\n");
                     shown.push_str(
@@ -530,7 +644,7 @@ fn driving_from(
         let said = if let Some(id) = launch {
             let expected = if steps.is_empty() {
                 crate::explicit_launch::proposal(id)
-            } else if alo_instructing::the_answer_in(&said).is_some() {
+            } else if description.is_none() && alo_instructing::the_answer_in(&said).is_some() {
                 return WhatHappened::ItWasAnsweredInWords {
                     said: "I asked the desktop to open the application.".into(),
                     after: steps,
@@ -551,16 +665,36 @@ fn driving_from(
                 };
             }
             expected.written().unwrap_or_default()
+        } else if let Some(plan) = &inspection {
+            let call = FromAnAgent::read(&said).ok();
+            let read = crate::explicit_launch::observe(plan.app);
+            if steps.is_empty() && !premature_read && call.as_ref() == Some(&read) {
+                // Spend one ordinary round correcting the order locally.
+                // No daemon action, invented receipt or replacement proposal.
+                premature_read = true;
+                continue;
+            }
+            match steps.as_slice() {
+                [] if call.as_ref() == Some(&plan.open) => plan.open.written().unwrap_or_default(),
+                [_] if call.as_ref() == Some(&read) => read.written().unwrap_or_default(),
+                [_, _] if call.is_none() => said,
+                _ => {
+                    return WhatHappened::ItWasRefused {
+                        said: "I couldn't match the requested file and window.".into(),
+                        after: steps,
+                    };
+                }
+            }
         } else if let Some(edit) = literal.as_ref().filter(|_| steps.is_empty()) {
             let Ok(call) = FromAnAgent::read(&said) else {
                 return WhatHappened::ItWasRefused {
-                    said: "I couldn't read the VSCodium proposal.".into(),
+                    said: "I couldn't read the editor proposal.".into(),
                     after: steps,
                 };
             };
             if !edit.openings().any(|open| *open == call) {
                 return WhatHappened::ItWasRefused {
-                    said: "I couldn't match the requested VSCodium file.".into(),
+                    said: "I couldn't match the requested editor file.".into(),
                     after: steps,
                 };
             }
@@ -622,6 +756,24 @@ fn driving_from(
             }
         };
 
+        // Words may still finish the turn. No other action or second opening
+        // belongs to this request, including after an approval or refusal.
+        if let Some(expected) = &plain_open
+            && (!steps.is_empty() || &next != expected)
+        {
+            return WhatHappened::ItWasRefused {
+                said: "I couldn't confirm a single opening for that file and application.".into(),
+                after: steps,
+            };
+        }
+        // The typed proposal above has already matched the exact path and
+        // application. Record the same wire spelling that the daemon sees,
+        // so model whitespace cannot defeat the receipt check on resume.
+        let said = if plain_open.is_some() {
+            next.written().unwrap_or(said)
+        } else {
+            said
+        };
         if let Some(target) = window
             && let Err(reason) = crate::window_controls::check(target, &next, &steps)
         {
@@ -641,6 +793,16 @@ fn driving_from(
                     // it came from — this module's header is the argument, and
                     // the bound is what ends it.
                     steps.push(AStep::of(&said, &as_a_step(&answer)));
+                    if let Some(id) = launch.filter(|_| description.is_some()) {
+                        return match crate::explicit_launch::describe(id, &answer) {
+                            Some(said) => WhatHappened::ItWasAnsweredInWords { said, after: steps },
+                            None => WhatHappened::ItWasRefused {
+                                said: "I couldn't confirm what the application's window shows."
+                                    .into(),
+                                after: steps,
+                            },
+                        };
+                    }
                 }
                 Err(not_answered) => return could_not_be_asked(not_answered, steps),
             },

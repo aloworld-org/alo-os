@@ -65,7 +65,7 @@ use crate::display_scale::DisplayScale;
 /// The size the design draws it at. **A request, not a guarantee** — rule 6:
 /// *use the application's requested initial size, constrained by the usable
 /// display area and its supported minimum size.*
-pub(crate) const AS_LARGE_AS_THE_DESIGN_DRAWS_IT: (u32, u32) = (1040, 800);
+pub(crate) const AS_LARGE_AS_THE_DESIGN_DRAWS_IT: (u32, u32) = (704, 512);
 
 /// What size a task window asks for on a display this big, drawn at `scale`.
 ///

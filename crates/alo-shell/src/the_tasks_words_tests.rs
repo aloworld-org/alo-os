@@ -502,3 +502,49 @@ fn approved_installs_keep_their_permission_label_and_independent_check() {
     );
     assert_eq!(task.conversation(), &conversation);
 }
+
+#[test]
+fn a_stopped_task_shows_the_recovered_request_only_in_its_own_reply_box() {
+    let strings = words();
+    let mut stopped = ATask::asked_for("Open Dolphin", InferenceSource::ThisMachine);
+    stopped.stop();
+    stopped.it_stopped(stopped.what_it_changed());
+    stopped.prepare_retry();
+    let mut tasks = [stopped, a_task()];
+    let places = [Some(somewhere()), Some(somewhere())];
+    let shown = TheTasksWords::said(&tasks, &places, &strings, None);
+    let windows = shown.as_displayed();
+    let empty = windows.last().expect("second task").words.invitation;
+    assert_eq!(
+        windows.first().expect("stopped task").words.invitation,
+        "Open Dolphin"
+    );
+    assert_ne!(empty, "Open Dolphin");
+    let task = tasks.first_mut().expect("stopped task");
+    task.the_person_is_typing("Changed request");
+    task.prepare_retry();
+    let edited = TheTasksWords::said(&tasks, &places, &strings, None);
+    assert_eq!(
+        edited
+            .as_displayed()
+            .first()
+            .expect("edited")
+            .words
+            .invitation,
+        "Changed request"
+    );
+    tasks
+        .first_mut()
+        .expect("stopped task")
+        .the_person_is_typing("");
+    let cleared = TheTasksWords::said(&tasks, &places, &strings, None);
+    assert_eq!(
+        cleared
+            .as_displayed()
+            .first()
+            .expect("cleared")
+            .words
+            .invitation,
+        empty
+    );
+}

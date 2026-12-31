@@ -8,8 +8,9 @@
 //!
 //! # What it asks, and what each check is
 //!
-//! The person makes three files first, in alo's terminal: an empty
-//! `note.txt`, a one-pixel `picture.png` and `box.tar.gz` holding the note.
+//! The person makes five files first, in alo's terminal: an empty
+//! `note.txt`, a one-pixel `picture.png`, `box.tar.gz` holding the note,
+//! a one-page `brief.pdf` and an offline `guide.html`.
 //! No verb makes a file, so the person does, and the walk checks the journal
 //! says they are there before alo is asked anything.
 //!
@@ -20,8 +21,8 @@
 //! | Loupe | open `picture.png` and say what its window shows | the file opened in the person's window; `accessible.read_window` done |
 //! | Ark | open `box.tar.gz` and say what is inside | the file opened in the person's window; `accessible.read_window` done |
 //! | Dolphin | open `picture.png` in Dolphin | **the file opened in Loupe**, as a double-click in Dolphin would (the owner, 2026-11-17) |
-//! | Papers | open it and say what its window shows | `open_application` done; `accessible.read_window` done |
-//! | Firefox | open it and say what its window shows | `open_application` done; `accessible.read_window` done |
+//! | Papers | open `brief.pdf` and report which page is visible | file opened in `InTheirWindow`; `accessible.read_window` done |
+//! | Firefox | open `guide.html` and report the page heading | file opened in `InAlosCopy`; `accessible.read_window` done |
 //! | Dolphin | close it | `close_application` done |
 //!
 //! VSCodium is walked by `crate::writing_in_vscodium`, just before this.
@@ -40,7 +41,7 @@
 //!
 //! # Only when asked for
 //!
-//! The section runs only when `ALO_WALK_EVERY_APPLICATION` is set (to a word
+//! In the desktop Walk the section runs only when `ALO_WALK_EVERY_APPLICATION` is set (to a word
 //! of its own, since the walk redacts every variable it reads) — by the
 //! *Walk* workflow's *every application* box — so that until every check here
 //! passes, a walk after each merge to `main` is not red because of it.
@@ -97,7 +98,11 @@ const NOTE_DIGEST: &str = "31111bc2421749d6baf853240ca8c493b03f3dd221661436da342
 /// A one-pixel PNG, as base64: every character of it has a key.
 const A_PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
-/// The line the person types to make the three files and say so.
+/// One unencrypted page of Helvetica text, “Harbor schedule” and “Page 1 of 1”.
+/// Gzip and base64 keep the PDF byte offsets intact across keyboard input.
+const DOCUMENT: &str = "H4sIAAAAAAACA21RQW7CMBC8+xV7QWoP1HYSkyKhHKAgpLYqgtwQB0M2ISiNK9upaF9fO6BGJfXBlmd2ZnbtweppMeQPEeHAQO1PZDKh6dcH0pm0slIFXckCDQSOXScJwTrzRcFNcVtEZ6qpLXD6XGZmG3rFrpOE/0jcptFJWnf6ilkpp+q8Ze464gHE42BH12hUow9onHChausPDtGlnyRxobV1HgbE3xajmzyvpZtmb/3FI5xOpcEWXmL1ibY8yE4uOvkL1oU9Qhw61liN8p1MU/BdBCGkOQgGMWOQZnC3lHqvNJjDEbOmwntIT85nGImW9SMDB5UDb5l56tOultfcs8acuPEJ+10wEiIUkEOHjeHC1B0moh7GmehhAY/72CPrMKtlWaH2g2/Kb4QRXSvlfvX6usZKbdsmI8bIYDB/W5AfrUjFBUQCAAA=";
+
+/// The line the person types to make the five files and say so.
 ///
 /// **It begins with a space**, for `crate::writing_in_vscodium::making_the_file`'s
 /// reason: the first key into a terminal just opened has been lost.
@@ -105,7 +110,9 @@ const A_PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 pub fn making_the_files() -> String {
     format!(
         " (cd ~ && set -C && : > note.txt && echo {A_PICTURE} | base64 -d > picture.png && \
-         tar czf - note.txt > box.tar.gz && systemd-cat -t {THE_FILES_ARE_MADE} ls note.txt \
+         tar czf - note.txt > box.tar.gz && echo {DOCUMENT} | base64 -d | gzip -dc > brief.pdf && \
+         echo '<title>Field notes</title><h1>Cedar garden</h1>' > guide.html && \
+         systemd-cat -t {THE_FILES_ARE_MADE} ls brief.pdf guide.html note.txt \
          picture.png box.tar.gz)"
     )
 }
@@ -138,11 +145,11 @@ pub fn the_asks() -> [(&'static str, String); 6] {
         ),
         (
             PAPERS,
-            "Open Papers and tell me what its window shows.".to_owned(),
+            "Open the file brief.pdf in my home folder in Papers, then tell me which page is visible.".to_owned(),
         ),
         (
             FIREFOX,
-            "Open Firefox and tell me what its window shows.".to_owned(),
+            "Open the file guide.html in my home folder in Firefox, then read its HTML and tell me the page heading.".to_owned(),
         ),
     ]
 }
@@ -177,6 +184,39 @@ fn asking(walk: Walk, picture: &str, ask: &str) -> Walk {
         .press(Chord::key("ret"))
 }
 
+/// The explicit local journey requires the entire section, with no secret
+/// or optional gate. A missing selector or wrong manifest stops it before
+/// any requests. The guest is disposable and the first-start choice scripted.
+#[must_use]
+pub fn local_journey() -> Walk {
+    let minute = Duration::from_secs(60);
+    let walk = crate::the_first_walk::first_start("local-applications")
+        .expect_line_saying(
+            "the test account chose full access",
+            "how much can alo do:", "AtFullTrust was chosen", Since::Boot, minute,
+        )
+        .press(Chord::holding(&["ctrl", "alt"], "t"))
+        .look("local-model-terminal", Settling::UNDER_KVM.at_most(minute))
+        .type_text(" systemd-cat -t alo-walk-local /usr/libexec/select_walk_model --fresh-walk --first-english")
+        .mark()
+        .press(Chord::key("ret"))
+        .expect_line_saying(
+            "the measured local profile was selected",
+            "alo-walk-local[",
+            "Walk selected local grade-qwen7 bd75424089debbbafb2ef0582587f6f33cddf6e3ef7d1f3a2ca806cf74c05a16",
+            Since::Mark, minute,
+        );
+    // The selector only lists models. Require a successful chat as well,
+    // because deterministic actions alone cannot establish local inference.
+    every_application(walk).expect_line_saying(
+        "the local runtime served a chat",
+        r#" 127.0.0.1 | POST     "/api/chat""#,
+        "| 200 |",
+        Since::Boot,
+        minute,
+    )
+}
+
 /// Then walk every shipped application, at full access.
 #[must_use]
 pub fn at_full_access(walk: Walk) -> Walk {
@@ -205,7 +245,7 @@ fn every_application(walk: Walk) -> Walk {
         .mark()
         .press(ret.clone())
         .expect_line_saying(
-            "the person made the three files",
+            "the person made the five files",
             THE_FILES_ARE_MADE,
             "box.tar.gz",
             Since::Mark,
@@ -252,8 +292,8 @@ fn every_application(walk: Walk) -> Walk {
     // **Dolphin**: opened, and its window read.
     let walk = opened_and_read(walk, DOLPHIN, &dolphin.1, "dolphin", true);
     // **Loupe** and **Ark**: a file opened in each, and its window read.
-    let walk = a_file_opened_and_read(walk, LOUPE, &loupe.1, "loupe");
-    let walk = a_file_opened_and_read(walk, ARK, &ark.1, "ark");
+    let walk = a_file_opened_and_read(walk, LOUPE, &loupe.1, "loupe", Opened::InTheirWindow);
+    let walk = a_file_opened_and_read(walk, ARK, &ark.1, "ark", Opened::InTheirWindow);
     // **A file opened in Dolphin, as a double-click there would** (the owner,
     // 2026-11-17): the picture opens in Loupe, what a PNG opens with, and not
     // in Dolphin.
@@ -267,8 +307,8 @@ fn every_application(walk: Walk) -> Walk {
         )
         .look("every-app-in-dolphin", look.at_most(minutes(1)));
     // **Papers** and **Firefox**: opened, and the window read.
-    let walk = opened_and_read(walk, PAPERS, &papers.1, "papers", false);
-    let walk = opened_and_read(walk, FIREFOX, &firefox.1, "firefox", false);
+    let walk = a_file_opened_and_read(walk, PAPERS, &papers.1, "papers", Opened::InTheirWindow);
+    let walk = a_file_opened_and_read(walk, FIREFOX, &firefox.1, "firefox", Opened::InAlosCopy);
 
     // **And closed**: Dolphin, asked by name.
     asking(walk, "every-app-close-dolphin-ask", "Close Dolphin.")
@@ -318,15 +358,23 @@ fn opened_and_read(
 }
 
 /// Ask for a file to be opened in an application and its window read, and
-/// check both happened — the file in the person's own window, since none of
-/// these has a copy of its own.
-fn a_file_opened_and_read(walk: Walk, application: &str, ask: &str, picture: &str) -> Walk {
+/// verify the expected window, including Firefox’s separate profile.
+fn a_file_opened_and_read(
+    walk: Walk,
+    application: &str,
+    ask: &str,
+    picture: &str,
+    expected: Opened,
+) -> Walk {
     let minutes = |it: u64| Duration::from_secs(it * 60);
     asking(walk, &format!("every-app-{picture}-ask"), ask)
         .expect_line_saying(
-            &format!("alo opens the file in {application}, in the person's window"),
+            &format!(
+                "alo opens the file in {application}, {}",
+                expected.written()
+            ),
             &opened_a_file_in(application),
-            Opened::InTheirWindow.written(),
+            expected.written(),
             Since::Mark,
             minutes(5),
         )

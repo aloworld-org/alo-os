@@ -205,7 +205,7 @@ fn run() -> Result<ExitCode, String> {
             &mut told_already,
             asked.action_reports,
             &mut door,
-        );
+        )?;
         // **A call for an application was refused, and the turn pauses**: the
         // shell asks its daemon what was wanted, and the person may let alo
         // use it. Read only once the Stop watcher has ended, because it reads
@@ -221,8 +221,7 @@ fn run() -> Result<ExitCode, String> {
                 "alo-agent: the call refused was {}",
                 alo_agent::the_refused_call_named::the_refused_call_named(again, &verbs)
             );
-            println!("{THE_REPLY_WAITS}");
-            let _ = std::io::Write::flush(&mut std::io::stdout());
+            reply(THE_REPLY_WAITS)?;
             let stdin = std::io::stdin();
             let grant = alo_agent::the_persons_grant(
                 &mut stdin.lock(),
@@ -283,14 +282,12 @@ fn run() -> Result<ExitCode, String> {
             )
             .is_some()
         {
-            let _ = std::io::Write::flush(&mut std::io::stdout());
             let held =
                 alo_agent::held_until_answered(std::io::stdout(), std::io::stdin(), *stands_for);
             eprintln!("alo-agent: the turn was held, and ended: {held:?}");
             break code;
         }
-        println!("{THE_REPLY_WAITS}");
-        let _ = std::io::Write::flush(&mut std::io::stdout());
+        reply(THE_REPLY_WAITS)?;
         let stdin = std::io::stdin();
         let answer = alo_agent::the_persons_answer(
             &mut stdin.lock(),
@@ -344,19 +341,19 @@ fn said(
     told_already: &mut usize,
     reports: ReportMode,
     door: &mut AtTheDaemonsSocket,
-) -> ExitCode {
+) -> Result<ExitCode, String> {
     // **What was carried out without the OK, said to the person first**
     // (ADR 0149) — except where a change waits, whose line must stay first
     // because `alo-ask` reads it there. Nobody asked the person about these,
     // so this is where they are told; a model's last words may not say.
     if !happened.is_waiting_for_the_person() {
-        tell_what_was_done(happened, told_already, reports, door);
+        tell_what_was_done(happened, told_already, reports, door)?;
     }
-    match happened {
+    Ok(match happened {
         // **The pause's whole reply**: the marker alone, so the shell knows to
         // ask its daemon what was wanted. Nothing about why it was refused.
         WhatHappened::AnApplicationWasRefused { after, .. } => {
-            println!("{AN_APPLICATION_WAS_REFUSED}");
+            reply(AN_APPLICATION_WAS_REFUSED)?;
             eprintln!(
                 "alo-agent: a call for an application was refused after {} step(s)",
                 after.len()
@@ -367,7 +364,7 @@ fn said(
             // **Never read as a change waiting**, whatever the model wrote:
             // `alo-ask` reads the first line of this reply to learn whether
             // its request left one (`alo_protocol::what_the_agent_says_back`).
-            say(said);
+            say(said)?;
             if !after.is_empty() {
                 eprintln!("alo-agent: answered in words after {} step(s)", after.len());
             }
@@ -380,19 +377,16 @@ fn said(
             ..
         } => {
             // One place spells this line, because `alo-ask` reads it back.
-            println!(
-                "{}",
-                never_read_as_the_end(
-                    &alo_protocol::what_the_agent_says_back::a_change_is_waiting(*number, sentence)
-                )
-            );
-            tell_what_was_done(happened, told_already, reports, door);
+            reply(&never_read_as_the_end(
+                &alo_protocol::what_the_agent_says_back::a_change_is_waiting(*number, sentence),
+            ))?;
+            tell_what_was_done(happened, told_already, reports, door)?;
             eprintln!("alo-agent: after {} step(s)", after.len());
             ExitCode::SUCCESS
         }
         WhatHappened::ItWasRefused { said, after } => {
             if reports == ReportMode::V2 {
-                println!("{}", alo_protocol::what_the_agent_says_back::REFUSED_V2);
+                reply(alo_protocol::what_the_agent_says_back::REFUSED_V2)?;
             }
             // **And to the person**, on the output the shell puts in their
             // window. The sentence was worded for them by the daemon, in their
@@ -400,7 +394,7 @@ fn said(
             // can read* among them (ADR 0138) — and until 2026-10-28 it went
             // only to the service log, so the window could say no more than
             // that the request stopped.
-            say(said);
+            say(said)?;
             eprintln!("alo-agent: refused after {} step(s): {said}", after.len());
             ExitCode::FAILURE
         }
@@ -453,7 +447,7 @@ fn said(
             );
             ExitCode::FAILURE
         }
-    }
+    })
 }
 
 /// One line for each change carried out without the OK on the way (ADR 0149),
@@ -464,11 +458,11 @@ fn tell_what_was_done(
     told_already: &mut usize,
     reports: ReportMode,
     door: &mut AtTheDaemonsSocket,
-) {
+) -> Result<(), String> {
     if reports == ReportMode::V2 {
         for report in door.take_outcomes() {
             if let Ok(line) = report.written() {
-                println!("{line}");
+                reply(&line)?;
             }
             if !matches!(
                 report.outcome,
@@ -477,10 +471,10 @@ fn tell_what_was_done(
                         | alo_protocol::what_the_agent_says_back::InventoryObservation::Unknown
                 )
             ) {
-                say(&report.sentence);
+                say(&report.sentence)?;
             }
         }
-        return;
+        return Ok(());
     }
     for (step, done) in alo_agent::automatic_actions_in(happened.after())
         .enumerate()
@@ -498,18 +492,30 @@ fn tell_what_was_done(
             .ok(),
         };
         if let Some(line) = line {
-            println!("{line}");
+            reply(&line)?;
         }
-        say(&done.sentence);
+        say(&done.sentence)?;
         *told_already = step + 1;
     }
+    Ok(())
+}
+
+/// A closed shell cannot receive a report or answer an approval. Propagate
+/// the error so the daemon connection drops without replaying any action.
+/// Keep the sentence and all protocol fields out of the diagnostic.
+fn reply(line: &str) -> Result<(), String> {
+    use std::io::Write;
+    let mut output = std::io::stdout().lock();
+    writeln!(output, "{line}")
+        .and_then(|()| output.flush())
+        .map_err(|_| "could not deliver the reply".to_owned())
 }
 
 /// Words for the person, written so that no line of them is read as the
 /// agent saying a change waits or that its reply has paused for the answer
 /// (`alo_protocol::what_the_agent_says_back`).
-fn say(words: &str) {
-    println!("{}", never_read_as_the_end(&never_read_as_a_change(words)));
+fn say(words: &str) -> Result<(), String> {
+    reply(&never_read_as_the_end(&never_read_as_a_change(words)))
 }
 
 /// What this process was told to do.
@@ -563,7 +569,7 @@ fn what_was_asked() -> Result<Asked, String> {
                 )?));
             }
             "--help" | "-h" => {
-                println!(
+                reply(
                     "alo-agent: drive one request to its end.\n\n  alo-agent <request…>\n  \
                      alo-agent --at /run/alo/1000/agentd.sock <request…>\n\nWith no request on \
                      the command line, one line is read from the input.\n\nRun this as the \
@@ -573,8 +579,8 @@ fn what_was_asked() -> Result<Asked, String> {
                      wrong one. That is the two doors holding, not a fault.\n\n  sudo -u \
                      alo-agent alo-agent <request…>\n\nOrdinarily nothing types this: \
                      alo-asking.socket hands a person's words to one of these, running as the \
-                     agent (ADR 0109)."
-                );
+                     agent (ADR 0109).",
+                )?;
                 std::process::exit(0);
             }
             _ => words.push(argument),

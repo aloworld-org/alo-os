@@ -66,8 +66,15 @@ pub(crate) fn what_an_answer_did(answered: Option<&Answered>, strings: &Strings)
             .to_owned();
     }
     let word = match answered {
+        // The app request can finish before the user stops the larger task.
+        Some(Answered::It(done)) if matches!(done.as_ref(), alo_changing::Done::Reached { act, .. } if act == "open") => {
+            crate::the_cards_words::APP_OPEN_REQUESTED
+        }
         Some(Answered::It(done)) if matches!(done.as_ref(), alo_changing::Done::Reached { act, application, .. } if act == alo_protocol::VERIFIED_FILE && application == "geany") => {
             crate::the_cards_words::VERIFIED_DOCUMENT
+        }
+        Some(Answered::It(done)) if matches!(done.as_ref(), alo_changing::Done::Reached { act, .. } if act == alo_acting::OPEN_FILE) => {
+            crate::the_cards_words::FILE_OPEN_REQUESTED
         }
         Some(Answered::It(done))
             if done.execution_status() == alo_protocol::ExecutionStatus::Unknown =>
@@ -141,6 +148,47 @@ mod tests {
         let mut vocabulary = Vocabulary::empty();
         crate::the_cards_words::declare_the_cards_words(&mut vocabulary).unwrap();
         Strings::of(vocabulary)
+    }
+
+    #[test]
+    fn opening_an_app_reports_only_the_requested_step() {
+        let strings = in_english();
+        let receipt = |act| Box::new(Done::of_an_application_act(act, "org.kde.dolphin"));
+        let reply = |answer| what_an_answer_did(Some(&answer), &strings);
+        assert_eq!(
+            reply(Answered::It(receipt("open"))),
+            "Sent the request to open the app."
+        );
+        for act in ["focus", "close"] {
+            assert_eq!(reply(Answered::It(receipt(act))), "Done.");
+        }
+        assert_eq!(
+            reply(Answered::ItCannotBeUndone(receipt("open"))),
+            reply(Answered::ItCannotBeUndone(receipt("focus")))
+        );
+    }
+
+    #[test]
+    fn an_open_request_is_neither_a_verified_document_nor_a_failed_edit() {
+        let strings = in_english();
+        for target in [None, Some(("brief.pdf".into(), "Document Viewer".into()))] {
+            let opened = Done::of_a_file_opened(alo_acting::OPEN_FILE, "org.gnome.Papers", target);
+            assert_eq!(
+                opened.execution_status(),
+                alo_protocol::ExecutionStatus::Unknown
+            );
+            let message = what_an_answer_did(Some(&Answered::It(Box::new(opened))), &strings);
+            assert_eq!(
+                message,
+                "Sent the open request. I couldn’t verify which file the app displayed."
+            );
+        }
+        let opened = Done::of_a_file_opened(alo_acting::OPEN_FILE, "org.gnome.Papers", None);
+        let answer = Answered::ItCannotBeUndone(Box::new(opened));
+        assert_eq!(
+            what_an_answer_did(Some(&answer), &strings),
+            "The app did not confirm the change. If it took effect, alo cannot undo it."
+        );
     }
 
     #[test]

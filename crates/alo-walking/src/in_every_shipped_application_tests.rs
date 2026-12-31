@@ -137,10 +137,10 @@ fn the_phrases_are_the_sentences_own_words() {
     assert_eq!(done_in(ARK), "org.kde.ark, done");
 }
 
-/// **The person's line makes the three files and says so**, and it is the
+/// **The person's line makes the five files and says so**, and it is the
 /// line the walk types.
 #[test]
-fn the_person_makes_the_three_files_and_says_so() {
+fn the_person_makes_the_five_files_and_says_so() {
     let line = making_the_files();
     for made in [
         "set -C && : > note.txt",
@@ -192,7 +192,7 @@ fn each_wait_is_one_minute_or_five() {
 ///
 /// What would have to be true for this to pass while broken: Ctrl+Alt+T
 /// raising nothing and the keys going elsewhere — and then the files are not
-/// made and *the person made the three files* fails.
+/// made and *the person made the five files* fails.
 #[test]
 fn the_terminal_at_the_start_may_already_be_in_front() {
     let walk = at_full_access(Walk::named("every-application"));
@@ -302,6 +302,16 @@ fn only_the_fresh_exact_note_passes() -> std::io::Result<()> {
     };
     let note = dir.join("note.txt");
     assert!(run(&making_the_files())?.status.success());
+    use sha2::{Digest, Sha256};
+    let pdf = std::fs::read(dir.join("brief.pdf"))?;
+    assert_eq!(
+        format!("{:x}", Sha256::digest(pdf)),
+        "bd84c63602cc98847797d57a9e194872f281339280c2e18c88c5369bb8d4aa3c"
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.join("guide.html"))?,
+        "<title>Field notes</title><h1>Cedar garden</h1>\n"
+    );
     assert_eq!(std::fs::metadata(&note)?.len(), 0);
     let walk = at_full_access(Walk::named("every-application"));
     let Some((line, digest)) = walk.steps().windows(4).find_map(|steps| match steps {
@@ -340,7 +350,13 @@ fn only_the_fresh_exact_note_passes() -> std::io::Result<()> {
     assert!(!run(line)?.status.success());
     std::os::unix::fs::symlink("picture.png", &note)?;
     assert!(!run(line)?.status.success());
-    for file in ["note.txt", "picture.png", "box.tar.gz"] {
+    for file in [
+        "note.txt",
+        "picture.png",
+        "box.tar.gz",
+        "brief.pdf",
+        "guide.html",
+    ] {
         std::fs::remove_file(dir.join(file))?;
     }
     std::fs::write(dir.join("box.tar.gz"), "existing")?;
@@ -350,4 +366,81 @@ fn only_the_fresh_exact_note_passes() -> std::io::Result<()> {
         std::fs::remove_file(dir.join(file))?;
     }
     std::fs::remove_dir(dir)
+}
+
+#[test]
+fn local_selection_precedes_all_33_required_checks() {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(include_bytes!("../examples/grade-qwen7.json"));
+    let expected = format!("Walk selected local grade-qwen7 {digest:x}");
+    let journey = local_journey();
+    assert!(journey.secrets().is_empty());
+    let steps = journey.steps();
+    for step in steps {
+        if let Step::Type(text) = step {
+            assert!(keys::typing(text).is_ok(), "{text}");
+        }
+    }
+    let desktop = at_full_access(Walk::named("desktop"));
+    let Some((Step::OnlyWithFor { .. }, required)) = desktop.steps().split_first() else {
+        panic!("missing desktop opt-in");
+    };
+    assert_eq!(
+        required
+            .iter()
+            .filter(|s| matches!(s, Step::Look { .. } | Step::ExpectLine { .. }))
+            .count(),
+        33
+    );
+    let Some((
+        Step::ExpectLine {
+            phrase,
+            and_says: Some(status),
+            ..
+        },
+        body,
+    )) = steps.split_last()
+    else {
+        panic!("missing local inference check");
+    };
+    assert!(phrase.contains("/api/chat"));
+    assert_eq!(status, "| 200 |");
+    let Some(before) = body.strip_suffix(required) else {
+        panic!("local checks diverged")
+    };
+    assert!(
+        matches!(before, [.., Step::Type(command), Step::Mark, Step::Press(_), Step::ExpectLine { phrase, and_says: Some(receipt), since: Since::Mark, .. }]
+        if command.contains("/usr/libexec/select_walk_model --fresh-walk --first-english") && phrase == "alo-walk-local[" && receipt == &expected)
+    );
+}
+
+#[test]
+fn viewers_need_the_named_file_in_the_right_window_before_a_read() {
+    let walk = local_journey();
+    for (app, ask, receipt) in [
+        (
+            PAPERS,
+            "Open the file brief.pdf in my home folder in Papers, then tell me which page is visible.",
+            Opened::InTheirWindow,
+        ),
+        (
+            FIREFOX,
+            "Open the file guide.html in my home folder in Firefox, then read its HTML and tell me the page heading.",
+            Opened::InAlosCopy,
+        ),
+    ] {
+        let Some(start) = walk
+            .steps()
+            .iter()
+            .position(|s| matches!(s, Step::Type(t) if t == ask))
+        else {
+            panic!("missing request for {app}")
+        };
+        assert!(matches!(walk.steps().get(start+4..),
+            Some([Step::ExpectLine {phrase, and_says: Some(status), since: Since::Mark, within, ..},
+             Step::ExpectLine {phrase: read, and_says: Some(done), since: Since::Mark, within: deadline, ..}, ..])
+             if phrase == &opened_a_file_in(app) && status == receipt.written()
+             && read == &acted(READ_WINDOW,app) && done == &done_in(app)
+             && within.as_secs() == 300 && deadline.as_secs() == 300));
+    }
 }

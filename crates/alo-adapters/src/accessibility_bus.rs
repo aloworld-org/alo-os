@@ -123,6 +123,18 @@ impl AccessibleSession {
         self.bus.unique_name().map(ToString::to_string)
     }
 
+    /// Does this unique accessibility connection belong to the Flatpak
+    /// instance the desktop launched? Pass the launcher's ID, never a value
+    /// from the agent. This check grants no read or write permission and
+    /// cannot establish which document is active.
+    #[must_use]
+    pub fn is_flatpak_instance(&self, holder: &str, application: &str, instance: &str) -> bool {
+        holder.starts_with(':')
+            && crate::whose_connection::with_peer(&self.bus, holder, |held| {
+                self.sandboxes.matches_instance(held, application, instance)
+            }) == Some(true)
+    }
+
     /// The accessibility bus a session bus announces.
     fn address_on(session: &Connection) -> Result<String, TreeFault> {
         session
@@ -167,6 +179,27 @@ impl AccessibleSession {
 }
 
 impl AccessibilityTree for AccessibleSession {
+    fn is_flatpak_instance(&self, holder: &str, application: &str, instance: &str) -> bool {
+        AccessibleSession::is_flatpak_instance(self, holder, application, instance)
+    }
+
+    fn editor_sees_file(
+        &self,
+        holder: &str,
+        instance: &str,
+        path: &std::path::Path,
+        pinned: &std::fs::File,
+    ) -> bool {
+        // Keep one process descriptor through both checks. A separate PID
+        // lookup could attest a different process from the field's owner.
+        holder.starts_with(':')
+            && crate::whose_connection::with_peer(&self.bus, holder, |held| {
+                self.sandboxes
+                    .matches_instance(held, crate::text_editor::APPLICATION, instance)
+                    && self.sandboxes.sees_same_file(held, path, pinned)
+            }) == Some(true)
+    }
+
     fn applications(&self) -> Result<Vec<Running>, TreeFault> {
         let registry = NodeAt {
             holder: REGISTRY.to_owned(),

@@ -3,6 +3,132 @@
 **Execution resumed 2026-09-07.** The full v0.01 release is now pursued by the
 repository-owned Rust development loop (`tools/dev-loop`).
 
+## Early access target for 7 January 2027
+
+**Decision pending.** Start with an invitation-only pilot on one documented
+x86-64 KVM configuration. Participants boot alo OS in a disposable Fedora
+VM with synthetic files and no host folders attached. Keep their existing OS
+and disks untouched. Use one qualified local model with no paid fallback.
+The test runner alone does not establish that a participant can set this up.
+
+### What a participant should be able to do
+
+From a clean first boot, choose language, privacy and model settings, then
+use the dock and Ask alo while keeping the application in view. Test the
+window controls, progress and Stop in each supported app. Require a useful
+final reply in the desktop for each of these five journeys.
+
+1. Open a folder in Dolphin, describe its visible files and close the window.
+2. Open a local document in Papers and identify the visible page.
+3. Open a local test page in Firefox and report its visible heading.
+4. Open a selected picture in Loupe and read the window after it opens.
+5. Open a selected note in Text Editor, approve an exact edit and save it.
+   Compare the saved bytes independently with the requested text.
+
+### Decision schedule
+
+- **28–31 December.** Focus on delivering replies after successful reads,
+  matching the selected file and app, and opening before reading. Keep all
+  33 application checks, existing deadlines and failures visible.
+- **1–3 January.** Freeze one candidate and document the host requirements,
+  image integrity check, first boot, recovery, removal and feedback process.
+  Verify scoped approval, denial, revocation, Stop and recovery without
+  replay. Check the activity log and test update integrity and rollback.
+- **4–6 January.** Repeat all five journeys on fresh guests with the installed
+  agent and production daemon. Verify a clean setup by someone outside the
+  build team. Record the build, outcomes, timings, skips and known issues.
+  Review security, privacy, licensing and support with the responsible people.
+- **7 January.** The owner reviews the evidence and decides whether to invite
+  the first cohort. Hold access if any promised journey lacks proof, replies
+  go missing, or a safety issue remains. A verified demo can be prepared
+  separately if the pilot is blocked. No automatic publication or outreach.
+
+### Baseline and deferred scope
+
+The [27 December local model Walk](https://github.com/aloworld-org/alo-os/actions/runs/52133096398)
+on `0a73300` recorded 23 passes, four failures, six unreached and zero
+skips among 33 application checks. The production code matches `0c0127f`.
+There were no agent panics, but five replies failed delivery. This run used
+scripted full access. None of the five pilot journeys is certified by it.
+
+The [28 December Fedora KVM Walk](https://github.com/aloworld-org/alo-os/actions/runs/52282700876)
+tested the same source tree as `90c133c` with local Qwen 7B, synthetic files
+and scripted full access. All 33 application checks passed, with no skips or
+unreached checks. The agent logged seven answers in words and no delivery
+errors. Each of the five window reads followed an open and occurred once.
+The screenshots do not establish a useful final desktop reply for each task.
+
+### Pilot evidence on 30 December
+
+The [dedicated Fedora KVM Walk](https://github.com/aloworld-org/alo-os/actions/runs/52741838030)
+tested `b607adc`, the same source tree as main `2d0ecb4`. The installed agent
+and production daemon used local Qwen 7B and synthetic files. All 104 checks
+passed, including the 33 application checks under scripted full access.
+None were skipped or unreached. The [standard Walk](https://github.com/aloworld-org/alo-os/actions/runs/52754519548)
+passed 270 checks and skipped those 33.
+
+All eight task replies appeared on the desktop. The five window reads each
+followed an opening and occurred once. Frame numbers refer to the dedicated
+Walk. The archive task also identified `note.txt` inside `box.tar.gz` (27).
+
+| Journey | Desktop evidence | Remaining pilot check |
+|---|---|---|
+| Dolphin | Listed all five files (21) and confirmed closure (39). | Repeat with participant permissions and check window controls. |
+| Papers | Opened `brief.pdf` and answered page 1 (33). | Confirm the page reply with scoped access on the candidate. |
+| Firefox | Opened `guide.html` and answered “Cedar garden” (36), the heading on the page. | Check the same heading with scoped access on the candidate. |
+| Loupe | Identified `picture.png` and viewer controls (24). Dolphin also opened the picture in Loupe (30). | Verify the selected picture and controls with scoped access. |
+| Text Editor | Reported requesting a save (18). An independent guest digest matched all 29 requested bytes without a trailing newline. | Verify the active file at write time, require separate approval for the exact edit and independently check the scoped save. |
+
+**Stop and recovery.** In a separate Dolphin task, Stop revoked the task
+grant. The observer reported no active request after 34 seconds. Recovery
+showed no replay or new approval for 15 seconds. A new task asked again and
+denial gave no access. Keep the existing checks and deadlines.
+
+**Scoped editing remains blocked.** The [focused Text Editor Walk](https://github.com/aloworld-org/alo-os/actions/runs/52779791393)
+passed 65 checks with no skips or unreached checks. The agent opened the
+approved note, refused an unverifiable edit and recovered the draft without
+replay. After that request ended, a test observer rejected an unfocused field
+and matched the synthetic marker field after a scripted window switch.
+All files stayed unchanged. Focus and process identity alone cannot prove
+the active file. Stop during a scoped write remains untested.
+
+### Text Editor recovery on 31 December
+
+The [standard Fedora Walk](https://github.com/aloworld-org/alo-os/actions/runs/52925223951)
+on main `e7457e8` passed 270 checks and skipped the 33 application checks.
+The [focused Fedora KVM Walk](https://github.com/aloworld-org/alo-os/actions/runs/52926583670)
+tested `8fe15d0` with local Qwen2.5 7B Instruct. It passed all 65 checks
+with none skipped or unreached. Neither run repeated the full application suite.
+
+After scripted approval, Text Editor opened `note.txt` (frame 28). Ask alo
+explained that it could not verify the document and refused to edit it.
+F5 restored the draft (30). The added words “Check first.” survived a second
+F5 (31–32). No request replay or new approval appeared during the next
+15 seconds. Both synthetic notes retained their bytes and metadata.
+
+After the request ended, a read-only observer matched only the active note
+as the test switched between two same-name tabs and back. It rejected a
+swapped file descriptor, an invalid launch ID and simulated loss of authority
+before and during the properties scan. The observer used a fixture launch ID
+and an open English Document Properties panel.
+
+**Scoped save remains unverified.** The daemon still needs to bind the
+launcher identity and live grant to the active document, obtain separate
+approval for the exact edit and protect the target through the write.
+Test real revocation and Stop during editing, recovery without replay and
+an independent byte comparison before accepting this journey.
+
+Keep invitations on hold pending the five candidate journeys, controls,
+onboarding, update and rollback evidence. Track independent human setup,
+host hardware, security and privacy review, licensing, support and the
+owner's invitation decision separately.
+
+Keep broader hardware and dual boot, additional models, Store expansion,
+wider installation sources, advanced canvas features and general multi-app
+orchestration on the full roadmap. Keep testing them and address any shared
+safety failures before the pilot. Preserve the public launch criteria and
+all 16 workstreams below. Public distribution requires a separate decision.
+
 ## Launch workstreams
 
 P0 items block public launch. P1 items improve the launch experience. P2

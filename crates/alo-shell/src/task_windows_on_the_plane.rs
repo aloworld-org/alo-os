@@ -140,26 +140,7 @@ impl crate::Server {
         else {
             return somewhere_else;
         };
-        let Some(room) = self.surfaces.popups.output_size else {
-            return somewhere_else;
-        };
-        let camera = self.the_camera();
-        let seen = crate::the_terminal_on_the_plane::on_the_screen(window, camera);
-        if Rectangle::<i32, Physical>::from_size(room).contains_rect(seen) {
-            return somewhere_else;
-        }
-        let zoom = crate::scene::drawn_at(camera);
-        if zoom <= 0.0 {
-            return somewhere_else;
-        }
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "half a display divided by a zoom of at least a twentieth fits an i32"
-        )]
-        let at = alo_canvas::At::checked(
-            window.loc.x + window.size.w / 2 - (f64::from(room.w) / 2.0 / zoom) as i32,
-            window.loc.y + window.size.h / 2 - (f64::from(room.h) / 2.0 / zoom) as i32,
-        );
+        let at = self.camera_for_window(window, true, true);
         at.and_then(|at| self.look_at_the_canvas(at)).is_some() || somewhere_else
     }
 }

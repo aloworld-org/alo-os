@@ -1314,15 +1314,21 @@ pub(crate) fn furniture(
     // face it is drawn in, and to the room this display's window actually has.
     // The whole request is never lost: it is the first thing in the
     // conversation, drawn in full.
-    let identity_is_wide = rows.heading.wide.saturating_sub(m::BESIDE_A_ROW * 2);
-    let the_titles_room = THE_IDENTITY_IS_WIDE.min(identity_is_wide);
+    // On compact windows the status can start inside the design's 680-wide
+    // column. Keep both opaque text boxes clear of its measured left edge.
+    let identity_right = if words.status.is_empty() {
+        rows.heading.wide.saturating_sub(m::BESIDE_A_ROW)
+    } else {
+        the_pills_left.saturating_sub(m::GAP)
+    };
+    let identity_is_wide = THE_IDENTITY_IS_WIDE.min(identity_right.saturating_sub(m::BESIDE_A_ROW));
     let one_line = words.title.split_whitespace().collect::<Vec<_>>().join(" ");
     // One short of the room, so the line the writer shapes at the full room
     // can never wrap on a rounding of the measurement.
     let title = crate::window_edge_title::fitted(
         fonts,
         &one_line,
-        px(the_titles_room).saturating_sub(1),
+        px(identity_is_wide).saturating_sub(1),
         AStyle::Heading.metrics(measure),
     );
     // **Each row's name and where it is, one line each**, fitted as the title
@@ -1442,7 +1448,7 @@ pub(crate) fn furniture(
         palette.ink,
         m::BESIDE_A_ROW,
         (rows.heading.from_the_top + IDENTITY_STARTS, TITLE_IS_TALL),
-        the_titles_room,
+        identity_is_wide,
         false,
         None,
     );
@@ -1457,7 +1463,7 @@ pub(crate) fn furniture(
             rows.heading.from_the_top + IDENTITY_STARTS + TITLE_IS_TALL + BETWEEN_THEM,
             THE_KIND_IS_TALL,
         ),
-        THE_IDENTITY_IS_WIDE.min(identity_is_wide),
+        identity_is_wide,
         false,
         None,
     );

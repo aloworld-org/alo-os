@@ -44,20 +44,12 @@ ARG THE_RUNTIME_SHA256=cf95886728959aa09910bb34de5cca1cc5a8f68003b5597197d3f2c2d
 # The office engine a document someone was sent is converted with (ADR 0039):
 # one exact release and the digest of the one artefact it published for this
 # base's package format, checked below before anything is unpacked, for the
-# runtime's reason. The machine this repository is gated on carries the same
-# release from the same publisher, in its own distribution's package format;
-# the report that pinned it gives both digests. Which program this is appears
-# nowhere a person reads — `crates/alo-converting/src/engine.rs` is the one
-# file that names it, and it runs only inside `alo-convertd.service`, which can
-# reach nothing.
-ARG THE_CONVERTER=26.2.6
-ARG THE_CONVERTER_SHA256=9833c61bfbec0905c6da54f82ef56123818661c9fec99706d9afece3ad7e9988
-# **The build number the archive files it under.** The publisher's `stable/` address
-# drops a release once a newer one ships (26.2.6 answered 404 on 2026-11-12), and
-# keeps every release for good in its archive, named by the full build number. The
-# digest above is that archive file's own: `26.2.6.3`'s published SHA-256 is the
-# pinned one, byte for byte, so this is the same artefact from a place that stays.
-ARG THE_CONVERTER_BUILD=26.2.6.3
+# runtime's reason. The publisher's stable channel names the release and
+# the archive names its full build. Accept only the same pinned RPM bundle
+# from either location, even after the stable channel rotates.
+ARG THE_CONVERTER=26.2.7
+ARG THE_CONVERTER_SHA256=c22c6175d620afd89789d6cacebca90345aad75a24cee21cff882feec19fdee7
+ARG THE_CONVERTER_BUILD=26.2.7.3
 # **No weights, and this is where they used to be named.**
 # [ADR 0095](../docs/decisions/0095-the-release-carries-no-model-and-a-person-brings-their-own.md)
 # — the release carries no model. A person brings weights they already have, or
@@ -196,9 +188,16 @@ RUN apt-get update \
  && apt-get install --yes --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 
-RUN curl --proto '=https' --tlsv1.2 --silent --show-error --fail --location \
+# The publisher can briefly refuse connections. Retry only the transfer,
+# leaving the pinned digest check and extraction outside the retry loop.
+RUN ( curl --proto '=https' --tlsv1.2 --silent --show-error --fail --location \
+      --retry 3 --retry-all-errors --retry-max-time 120 --connect-timeout 20 \
       --output /converter.tar.gz \
-      https://downloadarchive.documentfoundation.org/libreoffice/old/${THE_CONVERTER_BUILD}/rpm/x86_64/LibreOffice_${THE_CONVERTER_BUILD}_Linux_x86-64_rpm.tar.gz \
+      https://download.documentfoundation.org/libreoffice/stable/${THE_CONVERTER}/rpm/x86_64/LibreOffice_${THE_CONVERTER}_Linux_x86-64_rpm.tar.gz \
+   || curl --proto '=https' --tlsv1.2 --silent --show-error --fail --location \
+      --retry 3 --retry-all-errors --retry-max-time 120 --connect-timeout 20 \
+      --output /converter.tar.gz \
+      https://downloadarchive.documentfoundation.org/libreoffice/old/${THE_CONVERTER_BUILD}/rpm/x86_64/LibreOffice_${THE_CONVERTER_BUILD}_Linux_x86-64_rpm.tar.gz ) \
  && echo "${THE_CONVERTER_SHA256}  /converter.tar.gz" | sha256sum --check - \
  && mkdir /converter \
  && tar --extract --gzip --file /converter.tar.gz --directory /converter --strip-components 2 --wildcards '*/RPMS/*.rpm'

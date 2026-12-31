@@ -53,7 +53,7 @@ struct ATasksWords {
     model: String,
     /// Where the processing happens.
     destination: String,
-    /// The invitation in the empty reply field.
+    /// The task's draft, or the invitation when its reply field is empty.
     invitation: String,
     /// How far the choices in it reach.
     scope_note: String,
@@ -164,15 +164,19 @@ impl TheTasksWords {
                     // crate's to say: two sentences about where a person's data
                     // goes is the one duplication law 1 cannot afford.
                     destination: task.model().answering().said(strings).into_text(),
-                    invitation: format!(
-                        "{} · {}",
-                        say(alo_tasks::words::REPLY_TO_ALO),
-                        say(if task.paused() {
-                            alo_tasks::words::ON_HOLD
-                        } else {
-                            alo_tasks::words::DETAILS_HINT
-                        })
-                    ),
+                    invitation: if task.the_draft().is_empty() {
+                        format!(
+                            "{} · {}",
+                            say(alo_tasks::words::REPLY_TO_ALO),
+                            say(if task.paused() {
+                                alo_tasks::words::ON_HOLD
+                            } else {
+                                alo_tasks::words::DETAILS_HINT
+                            })
+                        )
+                    } else {
+                        task.the_draft().to_owned()
+                    },
                     scope_note: say(alo_tasks::words::WHAT_THIS_TASK_REACHES),
                     // Nothing shares a file with a task yet: attachments are
                     // their own promise and are not built, so this is empty

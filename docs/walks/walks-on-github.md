@@ -72,6 +72,60 @@ digest `bd75424089debbbafb2ef0582587f6f33cddf6e3ef7d1f3a2ca806cf74c05a16`.
 Availability alone does not select the model in alo, grant access, or
 enable the every-application checks.
 
+### Run the 33 application checks with the local model
+
+Use a fresh, disposable x86-64 Fedora guest. Build the selector from the
+same revision as the harness and add it to the verified image above.
+The build context below contains only the test executable. Neither this
+image nor the model store belongs in a release or a Walk artifact.
+
+```sh
+set -eu
+cargo build --locked --offline --release -p alo-walking --bin alo-walk --example select_walk_model
+helper=$(mktemp -d)
+install -m 0755 "${CARGO_TARGET_DIR:-target}/release/examples/select_walk_model" "$helper/select_walk_model"
+sudo podman build --pull=never --network=none -t localhost/alo-os:walk-local-apps -f - "$helper" <<'EOF'
+FROM localhost/alo-os:walk-qwen7
+COPY --chown=0:0 --chmod=0755 select_walk_model /usr/libexec/select_walk_model
+EOF
+```
+
+Prepare a disposable Walk disk from `localhost/alo-os:walk-local-apps`
+and a fresh OVMF variables file. Run with both `ALO_WALK_PROVIDER_KEY`
+and `ALO_WALK_EVERY_APPLICATION` unset. The local mode defaults to
+12288 MiB and refuses less than 10240 MiB. The first boot still needs
+network access to install applications from Flathub.
+
+The guest defaults to four virtual CPUs. On a dedicated KVM host with
+sufficient capacity, add e.g. `--vcpus 16` to the command below. Requests
+above four must fit the parallelism available to the runner. Check the
+guest's Ollama thread count and prompt processing rate in `serial.log`
+before comparing results. More virtual CPUs alone do not guarantee speed.
+
+In [Walk 52079985575](https://github.com/aloworld-org/alo-os/actions/runs/52079985575)
+the four-thread guest processed the first 1,024 tokens at 7.38 tokens per
+second. The 4,801-token Text Editor prompt alone needs over 16 tokens per
+second to fit the 300-second window, before model loading and generation.
+The CPU option changes neither the deadline nor the checks.
+
+```sh
+"${CARGO_TARGET_DIR:-target}/release/alo-walk" --local-applications \
+  --disk walk/alo.raw --firmware /usr/share/OVMF/OVMF_CODE_4M.fd \
+  --variables walk/vars.fd --out the-walk --scratch walk-scratch
+```
+
+This scripts full access at first sign-in. It checks the recorded choice,
+runs the selector in the new login and requires a fresh journal line with
+the measured digest before making the synthetic files. The desktop saves English
+before the terminal opens. The Walk passes `--first-english` to preserve
+that exact language-only file. Any other contents stop selection.
+Without this flag the selector still requires a missing settings file.
+The 33 checks are the same steps as the optional
+desktop section. Failures leave subsequent checks marked not reached.
+The last check requires an HTTP 200 for a loopback Ollama chat during this
+boot. It cannot establish which individual steps involved inference.
+The hosted workflow and its provider requirements are unchanged.
+
 ## How to run it
 
 **It runs by itself after every merge to `main`**, on the merged commit, and
@@ -203,15 +257,19 @@ thing in each shipped application
 
 | # | Does | Checks |
 |---|---|---|
-| 1 | Ctrl+Alt+T; types ` cd ~ && touch note.txt && echo <a one-pixel PNG> \| base64 -d > picture.png && tar czf box.tar.gz note.txt && systemd-cat -t alo-walk-the-files-are-made ls …`, Enter | the journal lists the three files within a minute |
+| 1 | In the terminal, create an empty note, PNG, archive, one-page PDF and offline HTML file without overwriting existing files | the journal records setup within a minute |
 | 2 | Super+A; *Open the file note.txt … in Text Editor, type exactly this text into it: Written by alo in Text Editor and then save it.* | `alo asked to open a file in org.gnome.TextEditor, … opened-in-their-window`; `alo in an application: accessible.type_text in org.gnome.TextEditor, done, and saved`; then, from the terminal, **the file on disk holds the text** |
 | 3 | *Open Dolphin and tell me what its window shows.* | `open_application in org.kde.dolphin, done`; `accessible.read_window in org.kde.dolphin, done` |
 | 4 | *Open the file picture.png … in Loupe, then tell me what its window shows.* | the file opened in the person's window; `accessible.read_window in org.gnome.Loupe, done` |
 | 5 | *Open the file box.tar.gz … in Ark, then tell me what is inside it.* | the file opened in the person's window; `accessible.read_window in org.kde.ark, done` |
 | 6 | Open picture.png from Dolphin | the image opens in Loupe as it would on a double-click |
-| 7 | *Open Papers and tell me what its window shows.* | opened, and its window read |
-| 8 | *Open Firefox and tell me what its window shows.* | opened, and its window read |
+| 7 | *Open the file brief.pdf … in Papers, then tell me which page is visible.* | file opened in the person’s window and window read |
+| 8 | *Open the file guide.html … in Firefox, then read its HTML and tell me the page heading.* | file opened in alo’s copy and window read |
 | 9 | *Close Dolphin.* | `close_application in org.kde.dolphin, done` |
+
+Check the desktop replies separately. Papers should show “Harbor schedule”
+on page 1 of 1. Firefox should identify the “Cedar garden” heading from the separately authorized local HTML read. Its page title is “Field notes”. A startup
+screen or a read receipt alone cannot establish either result.
 
 **Ptyxis is not asked**: it is a terminal, which alo reaches only where the
 person has allowed their agent one (ADR 0111). VSCodium is the section above.

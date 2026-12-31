@@ -33,6 +33,10 @@ RemainAfterExit=no
 # parent a fresh machine may not have.
 ExecStart=/usr/sbin/btrfs subvolume create -p /var/home/alo
 
+# Only a newly created home receives initial user defaults. This marker
+# expires at reboot. A missing marker must never prevent sign-in.
+ExecStartPost=-/usr/bin/touch /run/alo-created-home
+
 User=root
 Group=root
 NoNewPrivileges=yes
@@ -42,7 +46,7 @@ NoNewPrivileges=yes
 CapabilityBoundingSet=
 # No other sandboxing: this runs before `systemd-tmpfiles-setup`, and a
 # namespace set up that early is one more thing that can fail before the
-# machine has a home at all. It runs one fixed command and touches no network.
+# machine has a home at all. It runs fixed commands and touches no network.
 
 StandardOutput=journal
 StandardError=journal

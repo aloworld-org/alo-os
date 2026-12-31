@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! alo-walk --disk alo.raw --firmware OVMF_CODE_4M.fd --variables vars.fd \
-//!          --out the-walk --scratch walk-scratch [--no-kvm] [--first-task] [--memory-mib N]
+//!          --out the-walk --scratch walk-scratch [--no-kvm] [--first-task | --local-applications] [--memory-mib N] [--vcpus N]
 //! ```
 //!
 //! Into `--out`, which is what a workflow uploads: one picture per look,
@@ -21,6 +21,17 @@ use alo_walking::qemu::Qemu;
 use alo_walking::redacting;
 use alo_walking::{Booting, Pace, the_first_walk, walk};
 
+/// A focused Walk cannot fall through to the normal desktop provider steps.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Journey {
+    /// Regular desktop coverage.
+    Desktop,
+    /// Hosted first task.
+    FirstTask,
+    /// All application checks with the measured guest model.
+    LocalApplications,
+}
+
 /// What the command line named.
 struct Asked {
     /// The machine to boot.
@@ -29,8 +40,8 @@ struct Asked {
     out: PathBuf,
     /// Where what is not kept goes.
     scratch: PathBuf,
-    /// Require the application task instead of the general desktop checks.
-    first_task: bool,
+    /// Which checks to require.
+    journey: Journey,
 }
 
 /// Boot, walk, keep, and say.
@@ -42,6 +53,11 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    let available = std::thread::available_parallelism().map(|n| n.get());
+    if let Err(why) = check_capacity(asked.booting.processors, available) {
+        eprintln!("alo-walk: {why}");
+        return ExitCode::from(2);
+    }
     for directory in [&asked.out, &asked.scratch] {
         if let Err(why) = std::fs::create_dir_all(directory) {
             eprintln!("alo-walk: {} could not be made: {why}", directory.display());
@@ -50,7 +66,18 @@ fn main() -> ExitCode {
     }
     let secret = |name: &str| std::env::var(name).ok().filter(|it| !it.is_empty());
     let every_app = alo_walking::in_every_shipped_application::EVERY_APPLICATION;
-    let requires_provider = match (asked.first_task, secret(every_app).is_some()) {
+    if asked.journey == Journey::LocalApplications {
+        for name in [alo_walking::THE_PROVIDER_KEY, every_app] {
+            if std::env::var_os(name).is_some_and(|value| !value.is_empty()) {
+                eprintln!("alo-walk: --local-applications refuses {name}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let requires_provider = match (
+        asked.journey == Journey::FirstTask,
+        secret(every_app).is_some(),
+    ) {
         (true, true) => {
             eprintln!("alo-walk: {every_app} requires the desktop walk");
             return ExitCode::from(2);
@@ -65,10 +92,10 @@ fn main() -> ExitCode {
         eprintln!("alo-walk: {request} requires ALO_WALK_PROVIDER_KEY");
         return ExitCode::from(2);
     }
-    let the_walk = if asked.first_task {
-        alo_walking::first_task::journey()
-    } else {
-        the_first_walk()
+    let the_walk = match asked.journey {
+        Journey::Desktop => the_first_walk(),
+        Journey::FirstTask => alo_walking::first_task::journey(),
+        Journey::LocalApplications => alo_walking::in_every_shipped_application::local_journey(),
     };
     let mut machine = match Qemu::boot(&asked.booting, &asked.out, &asked.scratch) {
         Ok(machine) => machine,
@@ -120,6 +147,22 @@ fn main() -> ExitCode {
     }
 }
 
+/// A larger VM needs real host capacity. Keep the original four-CPU
+/// configuration usable on small machines, including emulated runs.
+fn check_capacity(requested: u32, available: std::io::Result<usize>) -> Result<(), String> {
+    if requested <= 4 {
+        return Ok(());
+    }
+    let capacity =
+        available.map_err(|why| format!("cannot check host capacity for --vcpus: {why}"))?;
+    if requested as usize > capacity {
+        return Err(format!(
+            "--vcpus requested {requested} but only {capacity} available"
+        ));
+    }
+    Ok(())
+}
+
 /// Read the command line.
 fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let mut disk = None;
@@ -127,9 +170,10 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let mut variables = None;
     let mut out = None;
     let mut scratch = None;
-    let mut first_task = false;
+    let mut journey = Journey::Desktop;
     let mut kvm = true;
     let mut memory = None;
+    let mut processors = None;
     let mut given = arguments.into_iter();
     while let Some(argument) = given.next() {
         let mut value = || {
@@ -144,8 +188,27 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
             "--variables" => variables = Some(value()?),
             "--out" => out = Some(value()?),
             "--scratch" => scratch = Some(value()?),
-            "--first-task" => first_task = true,
+            "--first-task" | "--local-applications" => {
+                if journey != Journey::Desktop {
+                    return Err("choose only one journey".to_owned());
+                }
+                journey = if argument == "--first-task" {
+                    Journey::FirstTask
+                } else {
+                    Journey::LocalApplications
+                };
+            }
             "--no-kvm" => kvm = false,
+            "--vcpus" => {
+                if processors.is_some() {
+                    return Err("--vcpus may only be specified once".to_owned());
+                }
+                let count = given
+                    .next()
+                    .and_then(|s| s.parse::<std::num::NonZeroU32>().ok())
+                    .ok_or_else(|| "--vcpus needs a positive integer".to_owned())?;
+                processors = Some(count.get());
+            }
             "--memory-mib" => {
                 if memory.is_some() {
                     return Err("--memory-mib may only be specified once".to_owned());
@@ -163,8 +226,17 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
     let scratch = needed(scratch, "--scratch")?;
     let absolute = |it: PathBuf| std::path::absolute(&it).unwrap_or(it);
     let scratch = absolute(scratch);
+    let memory = if journey == Journey::LocalApplications {
+        let mib = memory.unwrap_or(12288);
+        if mib < 10240 {
+            return Err("--local-applications needs at least 10240 MiB".to_owned());
+        }
+        mib
+    } else {
+        memory.unwrap_or(6144)
+    };
     Ok(Asked {
-        first_task,
+        journey,
         booting: Booting {
             disk: absolute(needed(disk, "--disk")?),
             firmware: absolute(needed(firmware, "--firmware")?),
@@ -172,8 +244,8 @@ fn asked(arguments: Vec<String>) -> Result<Asked, String> {
             serial: scratch.join("serial.raw.log"),
             qmp_port: 4444,
             kvm,
-            memory: memory.unwrap_or(6144),
-            processors: 4,
+            memory,
+            processors: processors.unwrap_or(4),
         },
         out: absolute(needed(out, "--out")?),
         scratch,
@@ -207,6 +279,48 @@ mod tests {
     }
 
     #[test]
+    fn larger_local_guest_changes_only_the_cpu_count() -> Result<(), String> {
+        for mode in [&[][..], &["--first-task"], &["--local-applications"]] {
+            assert_eq!(request(mode)?.booting.processors, 4);
+        }
+        let mut expected = request(&["--local-applications"])?.booting;
+        expected.processors = 16;
+        let larger = request(&["--vcpus", "16", "--local-applications"])?.booting;
+        assert_eq!(larger, expected);
+        assert!(
+            larger
+                .arguments()
+                .windows(2)
+                .any(|pair| pair == ["-smp", "16"])
+        );
+        super::check_capacity(4, Ok(2))?;
+        super::check_capacity(2, Ok(1))?;
+        assert!(super::check_capacity(5, Ok(4)).is_err());
+        super::check_capacity(16, Ok(16))?;
+        super::check_capacity(16, Ok(17))?;
+        assert!(super::check_capacity(16, Ok(15)).is_err());
+        assert!(super::check_capacity(16, Err(std::io::Error::other("unknown"))).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn invalid_cpu_counts_never_reach_qemu() {
+        for extra in [
+            &["--vcpus"][..],
+            &["--vcpus", "0"],
+            &["--vcpus", "-1"],
+            &["--vcpus", "16x"],
+            &["--vcpus", "4294967296"],
+            &["--vcpus", "4", "--vcpus", "8"],
+        ] {
+            assert!(
+                matches!(request(extra), Err(why) if why.contains("--vcpus")),
+                "{extra:?}"
+            );
+        }
+    }
+
+    #[test]
     fn guest_memory_reaches_qemu_without_changing_the_other_devices() -> Result<(), String> {
         let mut default = request(&[])?.booting;
         assert_eq!(default.memory, 6144);
@@ -218,6 +332,18 @@ mod tests {
                 .arguments()
                 .windows(2)
                 .any(|pair| pair == ["-m", "12288"])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn local_guest_has_room_for_the_model() -> Result<(), String> {
+        assert_eq!(request(&["--local-applications"])?.booting.memory, 12288);
+        assert_eq!(
+            request(&["--local-applications", "--memory-mib", "10240"])?
+                .booting
+                .memory,
+            10240
         );
         Ok(())
     }

@@ -76,6 +76,47 @@ pub trait AccessibilityTree {
     /// [`TreeFault`].
     fn applications(&self) -> Result<Vec<Running>, TreeFault>;
 
+    /// Only trees with a trusted connection identity can prove a launch.
+    fn is_flatpak_instance(&self, _holder: &str, _application: &str, _instance: &str) -> bool {
+        false
+    }
+
+    /// Does the unique Text Editor connection for this desktop launch see the
+    /// pinned regular file at the granted path? Only use the desktop's launch
+    /// ID and a caller-held descriptor. This checks the peer's file view, not
+    /// the active buffer or permission to edit. Unsupported trees fail closed.
+    fn editor_sees_file(
+        &self,
+        _holder: &str,
+        _instance: &str,
+        _path: &std::path::Path,
+        _pinned: &std::fs::File,
+    ) -> bool {
+        false
+    }
+
+    /// Find the sole registered root proven to belong to this desktop launch.
+    /// Use the launcher's instance ID, never one supplied by the agent.
+    /// This snapshot grants no access and cannot identify the active document.
+    ///
+    /// # Errors
+    /// Returns the registry fault when the tree cannot list applications.
+    fn application_in_instance(
+        &self,
+        application: &str,
+        instance: &str,
+    ) -> Result<Option<Running>, TreeFault> {
+        let mut matches = self.applications()?.into_iter().filter(|root| {
+            root.is.as_deref() == Some(application)
+                && self.is_flatpak_instance(&root.at.holder, application, instance)
+        });
+        let first = matches.next();
+        if matches.next().is_some() {
+            return Ok(None);
+        }
+        Ok(first)
+    }
+
     /// The facts about one thing.
     ///
     /// # Errors
@@ -308,6 +349,81 @@ mod tests {
         assert_eq!(range(Some(5.0), Some(1.0), Some(1.0)), None);
         assert_eq!(range(None, Some(1.0), Some(1.0)), None);
         assert_eq!(range(Some(0.0), None, Some(1.0)), None);
+    }
+
+    /// Registry fixture with a single proven connection.
+    struct Registry(Result<Vec<Running>, TreeFault>);
+
+    impl AccessibilityTree for Registry {
+        fn applications(&self) -> Result<Vec<Running>, TreeFault> {
+            self.0.clone()
+        }
+        fn is_flatpak_instance(&self, holder: &str, application: &str, instance: &str) -> bool {
+            (holder, application, instance) == (":1.2", "org.example.Editor", "42")
+        }
+        fn facts(&self, _: &NodeAt) -> Result<Facts, TreeFault> {
+            Err(TreeFault::Vanished)
+        }
+        fn text(&self, _: &NodeAt) -> Result<String, TreeFault> {
+            Ok(String::new())
+        }
+        fn actions(&self, _: &NodeAt) -> Result<Vec<String>, TreeFault> {
+            Ok(Vec::new())
+        }
+        fn act(&self, _: &NodeAt, _: usize) -> Result<bool, TreeFault> {
+            Ok(false)
+        }
+    }
+
+    /// Registry order cannot select another window or break a tie.
+    #[test]
+    fn only_a_unique_proven_launch_is_selected() {
+        let app = "org.example.Editor";
+        let editor = Running {
+            at: NodeAt {
+                holder: ":1.2".into(),
+                object: "/root".into(),
+            },
+            is: Some(app.into()),
+        };
+        let mut other = editor.clone();
+        other.at.holder = ":1.1".into();
+        let select = |tree: &dyn AccessibilityTree| tree.application_in_instance(app, "42");
+        for roots in [
+            vec![other.clone(), editor.clone()],
+            vec![editor.clone(), other.clone()],
+        ] {
+            let registry = Registry(Ok(roots));
+            assert_eq!(select(&registry), Ok(Some(editor.clone())));
+            assert_eq!(registry.application_in_instance(app, "43"), Ok(None));
+        }
+        let mut duplicate = editor.clone();
+        duplicate.at.object = "/another".into();
+        assert_eq!(
+            select(&Registry(Ok(vec![editor.clone(), duplicate]))),
+            Ok(None)
+        );
+        for label in [None, Some("org.example.Other".into())] {
+            let wrong = Running {
+                is: label,
+                ..editor.clone()
+            };
+            assert_eq!(select(&Registry(Ok(vec![other.clone(), wrong]))), Ok(None));
+        }
+        assert_eq!(
+            select(&Registry(Err(TreeFault::DidNotAnswer))),
+            Err(TreeFault::DidNotAnswer)
+        );
+        assert_eq!(select(&OnlyWhatIsRequired), Ok(None));
+        assert!(!OnlyWhatIsRequired.is_flatpak_instance(":1.2", app, "42"));
+    }
+
+    #[test]
+    fn a_tree_without_peer_evidence_cannot_confirm_a_file() -> std::io::Result<()> {
+        let path = std::env::current_exe()?;
+        let file = std::fs::File::open(&path)?;
+        assert!(!OnlyWhatIsRequired.editor_sees_file(":1.2", "42", &path, &file));
+        Ok(())
     }
 
     /// A tree that answers only what every tree must.

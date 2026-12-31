@@ -183,6 +183,47 @@ fn walk_text(
         .filter(|running| running.is.as_deref() == Some(application))
         .map(|running| running.at)
         .collect();
+    walk_roots(tree, roots, owner)
+}
+
+/// Locate the only showing text control in a separately launched editor.
+/// The instance ID must come from the desktop's launcher. Return no titles,
+/// names or contents. This snapshot proves neither the file nor permission
+/// to write. A caller must still establish both at the point of use.
+///
+/// # Errors
+/// A missing, ambiguous or changed root, an incomplete walk or an unsuitable
+/// field cannot establish a stable target. Propagate transport faults.
+pub fn editor_field_in_instance(
+    tree: &dyn AccessibilityTree,
+    instance: &str,
+) -> Result<NodeAt, TreeFault> {
+    let root = || {
+        tree.application_in_instance(crate::text_editor::APPLICATION, instance)?
+            .map(|app| app.at)
+            .ok_or(TreeFault::Vanished)
+    };
+    let start = root()?;
+    let fields = walk_roots(tree, vec![start.clone()], Some(&start.holder))?;
+    let [field] = fields.as_slice() else {
+        return Err(TreeFault::Vanished);
+    };
+    if !field.has_the_keyboard()
+        || is_one_line(field.role, &field.states)
+        || why_typing_refuses(tree, &field.at, field.role, &field.states).is_some()
+        || root()? != start
+    {
+        return Err(TreeFault::Vanished);
+    }
+    Ok(field.at.clone())
+}
+
+/// Traverse only the supplied roots. A strict walk rejects every foreign child.
+fn walk_roots(
+    tree: &dyn AccessibilityTree,
+    roots: Vec<NodeAt>,
+    owner: Option<&str>,
+) -> Result<Vec<APlaceForText>, TreeFault> {
     let mut found = Vec::new();
     let mut waiting: Vec<(NodeAt, usize, String)> =
         roots.into_iter().map(|at| (at, 0, String::new())).collect();
