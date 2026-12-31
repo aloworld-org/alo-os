@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 3b6fe638ae82f51c21aed7872cf0e2d1f129db72
+          ref: 4998f0ea5d448f94c0f61faeaba9df96ce9f04fd
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
@@ -144,7 +144,7 @@ jobs:
                   "Rust verified the connection and note together and rejected swapped owners, IDs and files"
               );
               if args.next().as_deref() == Some("before") {
-                  if alo_adapters::places_for_text::editor_field_in_instance(tree, &two)
+                  if alo_adapters::places_for_text::editor_field_in_instance(tree, &two, || true)
                       != Err(alo_adapters::TreeFault::Vanished)
                   {
                       return Err("unfocused field did not fail closed".into());
@@ -152,11 +152,30 @@ jobs:
                   println!("Rust refused the unfocused editor field");
                   return Ok(());
               }
-              let field = alo_adapters::places_for_text::editor_field_in_instance(tree, &two)
+              let field = alo_adapters::places_for_text::editor_field_in_instance(tree, &two, || true)
                   .map_err(|_| "no unique focused field")?;
               if field.holder != second || field.object != expected || !sees(&field.holder, &two) {
                   return Err("wrong isolated field".into());
               }
+              for stop in [1,3,8] {
+                  let mut n=0;
+                  let found=alo_adapters::places_for_text::editor_field_in_instance(tree, &two, || {n+=1; n!=stop});
+                  assert_eq!(found,Err(alo_adapters::TreeFault::Vanished));
+                  assert_eq!(n,stop);
+              }
+              println!("Rust stopped discovery at simulated permission loss 1,3,8");
+              let mut count=0;
+              for candidate in [path, std::path::Path::new("/home/alo/alo-isolated/note.txt")] {
+                  if candidate != path && candidate.canonicalize()? != path {return Err("unexpected alias".into());}
+                  if alo_adapters::editor_properties::matches_pinned_document(tree,&field,&two,candidate,&pin,||true).map_err(|_|"panel incomplete")? {
+                      count+=1;
+                      assert!(!alo_adapters::editor_properties::matches_pinned_document(tree,&field,&one,candidate,&pin,||true).map_err(|_|"other id")?);
+                      assert!(!alo_adapters::editor_properties::matches_pinned_document(tree,&field,&two,candidate,&std::fs::File::open(&sibling)?,||true).map_err(|_|"other file")?);
+                      if candidate==path {break;}
+                  }
+              }
+              assert_eq!(count,1);
+              println!("Verified launcher instance, focused field, native properties and pinned file together");
               println!("Rust matched the independent focused editor field in the second instance");
               Ok(())
           }
@@ -596,6 +615,18 @@ jobs:
               print('field at Rust check focused',focused(),flush=True)
               assert focused()
               assert invoke(holder,fields[0],'org.a11y.atspi.Text','GetText',dbus.Int32(0),dbus.Int32(len(marker)+1))==marker
+              controls=[]
+              for n in seen:
+                  if str(invoke(holder,n,ACC,'GetRoleName'))!='toggle button': continue
+                  if not int(invoke(holder,n,ACC,'GetState')[0]) & (1<<25): continue
+                  if 'Document Properties' in [str(invoke(holder,n,'org.freedesktop.DBus.Properties','Get',ACC,k)) for k in ('Name','Description')]:
+                      controls.append(n)
+              assert len(controls)==1
+              action='org.a11y.atspi.Action'
+              assert [str(a[0]) for a in invoke(holder,controls[0],action,'GetActions')]==['Click']
+              assert invoke(holder,controls[0],action,'DoAction',dbus.Int32(0))
+              time.sleep(2)
+              assert focused()
               subprocess.run(['/usr/libexec/check_peer',str(address),str(original[0]),original[1],str(entry[0]),expected,str(fields[0]),str(peer_pid),str(target.resolve()),str(note.resolve())],check=True,timeout=15)
               assert editors()==candidates and session.get_name_owner(APP)==owner
               assert pristine==fingerprint(target) and before==fingerprint(note) and decoy==fingerprint(other)
