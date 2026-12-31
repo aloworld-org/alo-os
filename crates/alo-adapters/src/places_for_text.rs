@@ -183,10 +183,12 @@ fn walk_text(
         .filter(|running| running.is.as_deref() == Some(application))
         .map(|running| running.at)
         .collect();
-    walk_roots(tree, roots, owner)
+    walk_roots(tree, roots, owner, || true)
 }
 
 /// Locate the only showing text control in a separately launched editor.
+/// Check the live grant, Stop and deadline in `current` before each lookup.
+/// An in-flight lookup cannot be interrupted.
 /// The instance ID must come from the desktop's launcher. Return no titles,
 /// names or contents. This snapshot proves neither the file nor permission
 /// to write. A caller must still establish both at the point of use.
@@ -197,21 +199,28 @@ fn walk_text(
 pub fn editor_field_in_instance(
     tree: &dyn AccessibilityTree,
     instance: &str,
+    mut current: impl FnMut() -> bool,
 ) -> Result<NodeAt, TreeFault> {
     let root = || {
         tree.application_in_instance(crate::text_editor::APPLICATION, instance)?
             .map(|app| app.at)
             .ok_or(TreeFault::Vanished)
     };
+    if !current() {
+        return Err(TreeFault::Vanished);
+    }
     let start = root()?;
-    let fields = walk_roots(tree, vec![start.clone()], Some(&start.holder))?;
+    let fields = walk_roots(tree, vec![start.clone()], Some(&start.holder), &mut current)?;
     let [field] = fields.as_slice() else {
         return Err(TreeFault::Vanished);
     };
     if !field.has_the_keyboard()
         || is_one_line(field.role, &field.states)
+        || !current()
         || why_typing_refuses(tree, &field.at, field.role, &field.states).is_some()
+        || !current()
         || root()? != start
+        || !current()
     {
         return Err(TreeFault::Vanished);
     }
@@ -223,6 +232,7 @@ fn walk_roots(
     tree: &dyn AccessibilityTree,
     roots: Vec<NodeAt>,
     owner: Option<&str>,
+    mut current: impl FnMut() -> bool,
 ) -> Result<Vec<APlaceForText>, TreeFault> {
     let mut found = Vec::new();
     let mut waiting: Vec<(NodeAt, usize, String)> =
@@ -236,7 +246,7 @@ fn walk_roots(
             }
             break;
         }
-        if owner.is_some_and(|id| id != at.holder) {
+        if owner.is_some_and(|id| id != at.holder) || !current() {
             return Err(TreeFault::Vanished);
         }
         let facts = match tree.facts(&at) {
