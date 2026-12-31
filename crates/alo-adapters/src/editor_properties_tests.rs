@@ -324,3 +324,25 @@ fn a_stale_field_after_the_panel_walk_refuses() -> std::io::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn a_single_line_control_cannot_stand_in_for_the_document_during_the_walk() {
+    let mut panel = Panel::new();
+    panel.get("field").states = vec![
+        1 << SHOWING | 1 << EDITABLE | 1 << FOCUSED | 1 << crate::places_for_text::SINGLE_LINE,
+    ];
+    assert!(!panel.matches());
+}
+
+#[test]
+fn the_same_field_can_become_single_line_after_the_walk() -> std::io::Result<()> {
+    let mut panel = Panel::new();
+    let mut changed = panel.get("field").clone();
+    changed.states = vec![
+        1 << SHOWING | 1 << EDITABLE | 1 << FOCUSED | 1 << crate::places_for_text::SINGLE_LINE,
+    ];
+    panel.2.last_field = Some(changed);
+    assert!(!observe(&panel, 0)?);
+    assert_eq!(panel.2.reads.get(), 2);
+    Ok(())
+}
