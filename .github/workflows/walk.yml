@@ -383,9 +383,9 @@ jobs:
                   def get(path,method,*args,iface=ACC):
                       return ask(access,holder,path,iface,method,*args)
                   try:
-                      identity=str(get(path,'Get',ACC,'Name',iface='org.freedesktop.DBus.Properties')).lower()
+                      application_label=str(get(path,'Get',ACC,'Name',iface='org.freedesktop.DBus.Properties')).lower()
                       same=pid is not None and ask(access,'org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','GetConnectionUnixProcessID',holder)==pid
-                      if not same and identity not in ('text editor','gnome-text-editor','org.gnome.texteditor','texteditor'):continue
+                      if not same and application_label not in ('text editor','gnome-text-editor','org.gnome.texteditor','texteditor'):continue
                       stats['editor_roots']+=1
                       stats['pid_matches']+=int(same)
                       parents={path:None}
