@@ -18,6 +18,40 @@ const LABEL: u32 = 29;
 /// AT-SPI text box role.
 const TEXT: u32 = 61;
 
+/// Check the previously selected field, native page and pinned file together.
+/// Supply only the launcher's instance ID, the granted path and its original
+/// open descriptor. The caller must check live authority, cancellation and
+/// the deadline in `current`. Recheck between stages, including after the
+/// bounded panel walk and final field read.
+///
+/// This read-only observation is not a write permit or an atomic operation.
+/// The caller still needs separate approval and exclusive access for an edit.
+///
+/// # Errors
+/// Propagates accessibility failures. A mismatch or lost grant returns false.
+pub fn matches_pinned_document(
+    tree: &dyn AccessibilityTree,
+    field: &NodeAt,
+    instance: &str,
+    path: &Path,
+    pinned: &std::fs::File,
+    mut current: impl FnMut() -> bool,
+) -> Result<bool, TreeFault> {
+    let same_file = || tree.editor_sees_file(&field.holder, instance, path, pinned);
+    if !current() || !same_file() || !current() || !shows_document(tree, field, path)? {
+        return Ok(false);
+    }
+    if !current() || !same_file() || !current() {
+        return Ok(false);
+    }
+    let last = tree.facts(field)?;
+    Ok(current()
+        && last.role == TEXT
+        && holds(&last.states, SHOWING)
+        && holds(&last.states, EDITABLE)
+        && holds(&last.states, FOCUSED))
+}
+
 /// Check the exact granted path against the open English properties panel
 /// and the previously identified editor field. Never open the panel, read
 /// the text buffer, or return any labels. This snapshot is not atomic and

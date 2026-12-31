@@ -10,7 +10,15 @@ fn node(object: &str) -> NodeAt {
     }
 }
 
-struct Panel(BTreeMap<String, Facts>, Vec<Running>);
+#[derive(Default)]
+struct Changes {
+    peers: std::cell::Cell<usize>,
+    fail_peer: Option<usize>,
+    reads: std::cell::Cell<usize>,
+    last_field: Option<Facts>,
+}
+
+struct Panel(BTreeMap<String, Facts>, Vec<Running>, Changes);
 #[expect(
     clippy::expect_used,
     clippy::indexing_slicing,
@@ -24,6 +32,7 @@ impl Panel {
                 at: node("root"),
                 is: Some(crate::text_editor::APPLICATION.into()),
             }],
+            Changes::default(),
         );
         panel.put("root", 75, "", &["window"]);
         panel.put("window", 23, "note.txt", &["field", "list", "decoy"]);
@@ -64,7 +73,31 @@ impl AccessibilityTree for Panel {
     fn applications(&self) -> Result<Vec<Running>, TreeFault> {
         Ok(self.1.clone())
     }
+    fn editor_sees_file(
+        &self,
+        holder: &str,
+        instance: &str,
+        path: &Path,
+        pinned: &std::fs::File,
+    ) -> bool {
+        let count = self.2.peers.get() + 1;
+        self.2.peers.set(count);
+        holder == ":1.7"
+            && instance == "123"
+            && path == Path::new("/home/alo/note.txt")
+            && pinned.metadata().is_ok_and(|m| m.is_file())
+            && self.2.fail_peer != Some(count)
+    }
     fn facts(&self, at: &NodeAt) -> Result<Facts, TreeFault> {
+        if at.object == "field" {
+            let previous = self.2.reads.get();
+            self.2.reads.set(previous + 1);
+            if previous != 0
+                && let Some(last) = self.2.last_field.as_ref()
+            {
+                return Ok(last.clone());
+            }
+        }
         self.0.get(&at.object).cloned().ok_or(TreeFault::Vanished)
     }
     fn text(&self, _: &NodeAt) -> Result<String, TreeFault> {
@@ -217,4 +250,71 @@ fn a_matching_panel_cannot_override_a_wrong_or_ambiguous_owner() {
         is: None,
     }];
     assert!(!p.matches());
+}
+
+fn observe(panel: &Panel, stop: usize) -> std::io::Result<bool> {
+    let file = std::fs::File::open(std::env::current_exe()?)?;
+    let mut calls = 0;
+    matches_pinned_document(
+        panel,
+        &node("field"),
+        "123",
+        Path::new("/home/alo/note.txt"),
+        &file,
+        || {
+            calls += 1;
+            calls != stop
+        },
+    )
+    .map_err(|_| std::io::Error::other("unexpected tree fault"))
+}
+
+#[test]
+fn loss_of_authority_stops_the_next_lookup() -> std::io::Result<()> {
+    for (stop, peers, reads) in [
+        (1, 0, 0),
+        (2, 1, 0),
+        (3, 1, 1),
+        (4, 2, 1),
+        (5, 2, 2),
+        (6, 2, 2),
+    ] {
+        let p = Panel::new();
+        assert_eq!(observe(&p, stop)?, stop == 6);
+        assert_eq!((p.2.peers.get(), p.2.reads.get()), (peers, reads));
+    }
+    Ok(())
+}
+
+#[test]
+fn neither_the_panel_nor_the_file_alone_is_enough() -> std::io::Result<()> {
+    for fail in [1, 2] {
+        let mut p = Panel::new();
+        p.2.fail_peer = Some(fail);
+        assert!(!observe(&p, 0)?);
+        assert_eq!(p.2.reads.get(), fail - 1);
+    }
+    let mut p = Panel::new();
+    p.get("folder").name = "/home/alo/side".into();
+    assert!(!observe(&p, 0)?);
+    assert_eq!(p.2.peers.get(), 1);
+    Ok(())
+}
+
+#[test]
+fn a_stale_field_after_the_panel_walk_refuses() -> std::io::Result<()> {
+    for lost in [SHOWING, EDITABLE, FOCUSED, 0] {
+        let mut p = Panel::new();
+        let mut last = p.get("field").clone();
+        if lost == 0 {
+            last.role = 20;
+        } else {
+            for word in &mut last.states {
+                *word &= !(1 << lost);
+            }
+        }
+        p.2.last_field = Some(last);
+        assert!(!observe(&p, 0)?);
+    }
+    Ok(())
 }
