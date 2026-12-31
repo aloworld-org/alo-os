@@ -416,17 +416,8 @@ impl<'a, 'm> Turning<'a, 'm> {
         }
         let id = self.approvals.propose(proposal);
         self.became.push((id.as_u64(), Became::Waiting));
-        if matches!(
-            call.verb(),
-            alo_software::INSTALL_APPLICATION
-                | alo_applications::OPEN_FILE_IN_APPLICATION
-                | alo_applications::verbs::OPEN_APPLICATION
-        ) && let Some(alo_capability::Value::Application(identifier)) = call.value("application")
-        {
-            eprintln!(
-                "alo-agentd: {}",
-                alo_acting::said_on_the_log::application_proposal(call.verb(), identifier)
-            );
+        if let Some(line) = pending_application_line(&call) {
+            eprintln!("alo-agentd: {line}");
         }
         Ok(id)
     }
@@ -1212,6 +1203,24 @@ impl<'a, 'm> Turning<'a, 'm> {
     }
 }
 
+/// Identify a waiting application card without logging paths or document text.
+fn pending_application_line(call: &Call) -> Option<String> {
+    if matches!(
+        call.verb(),
+        alo_software::INSTALL_APPLICATION
+            | alo_applications::OPEN_FILE_IN_APPLICATION
+            | alo_applications::verbs::OPEN_APPLICATION
+            | alo_applications::verbs::CLOSE_APPLICATION
+    ) && let Some(alo_capability::Value::Application(identifier)) = call.value("application")
+    {
+        return Some(alo_acting::said_on_the_log::application_proposal(
+            call.verb(),
+            identifier,
+        ));
+    }
+    None
+}
+
 #[cfg(test)]
 #[expect(
     clippy::unwrap_used,
@@ -1232,6 +1241,26 @@ mod tests {
     use alo_strings::{Strings, Vocabulary};
     use std::fs;
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn pending_application_line_names_the_close_target_without_reporting_success() {
+        let verbs = alo_applications::application_verbs().unwrap();
+        let args = [(
+            "application",
+            alo_capability::Given::text("org.kde.dolphin"),
+        )];
+        for verb in ["open_application", "close_application"] {
+            let call = verbs.call(verb, &args).unwrap();
+            assert_eq!(
+                pending_application_line(&call),
+                Some(format!(
+                    "alo application proposal: {verb} for org.kde.dolphin, waiting"
+                ))
+            );
+        }
+        let focus = verbs.call("focus_application", &args).unwrap();
+        assert_eq!(pending_application_line(&focus), None);
+    }
 
     /// A record that cannot be written to, which is what a full disk looks like
     /// from inside a turn.
