@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: e8de4f3cf84000ebfea2bb20251f54d52c5886f9
+          ref: dcb75c6a5b3f210610e89d033850e4709ab1074a
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
@@ -161,7 +161,39 @@ jobs:
               Ok(())
           }
           RUST
-          cargo build --release --locked -p alo-adapters --example check_peer
+          cat > crates/alo-adapters/examples/check_properties.rs <<'RUST'
+          //! Test-only passive comparison with the independently observed focused field.
+          use alo_adapters::{AccessibleSession, NodeAt, editor_properties::shows_document};
+          use alo_portals::Sandboxes;
+          use std::path::Path;
+          fn main() -> Result<(), Box<dyn std::error::Error>> {
+              let mut args = std::env::args().skip(1);
+              let address = args.next().ok_or("bus")?;
+              let field = NodeAt {
+                  holder: args.next().ok_or("owner")?,
+                  object: args.next().ok_or("field")?,
+              };
+              let active = args.next().ok_or("expected")?;
+              let tree =
+                  AccessibleSession::at(&address, Sandboxes::of_this_machine()).map_err(|_| "no bus")?;
+              let mut matches = Vec::new();
+              for prefix in ["/home/alo", "/var/home/alo"] {
+                  for (which, relative) in [("A", "note.txt"), ("B", "alo-side/note.txt")] {
+                      let path = Path::new(prefix).join(relative);
+                      if shows_document(&tree, &field, &path).map_err(|_| "incomplete tree")? {
+                          matches.push(which);
+                      }
+                  }
+              }
+              if matches != [active.as_str()] {
+                  return Err(format!("unexpected native panel matches {matches:?}").into());
+              }
+              println!("Rust properties match {active} only");
+              Ok(())
+          }
+          RUST
+          cargo build --release --locked -p alo-adapters --example check_peer --example check_properties
+          mv crates/alo-adapters/examples/check_properties.rs "$RUNNER_TEMP/"
           mv crates/alo-adapters/examples/check_peer.rs "$RUNNER_TEMP/"
 
           cat > crates/alo-turn/examples/walk_prefix.rs <<'RUST'
@@ -208,6 +240,8 @@ jobs:
           install -m 0755 target/release/examples/select_walk_model models/select_walk_model
           cp prefix models/
           install -m 0755 target/release/examples/check_peer models/check_peer
+          install -m 0755 target/release/examples/check_properties models/check_properties
+          echo 'COPY --chown=0:0 --chmod=0755 check_properties /usr/libexec/check_properties' >> Modelfile.walk
           echo 'COPY --chown=0:0 --chmod=0755 check_peer /usr/libexec/check_peer' >> Modelfile.walk
           cat > models/editor_probe.py <<'PY'
           """Read-only observer for the disposable guest's synthetic note. Never log raw values."""
@@ -279,6 +313,7 @@ jobs:
               graph={}
               controls=[]
               props={}
+              focused=[]
               pid=None
               try:
                   owner=session.get_name_owner(APP)
@@ -343,6 +378,8 @@ jobs:
                               if same and 'Document Properties' in (str(name),description) and state&(1<<25):
                                   controls.append((holder,node,str(role),'org.a11y.atspi.Action' in interfaces))
                               props[slot(holder,node)]=(str(name),description)
+                              if same and state&(1<<12) and 'org.a11y.atspi.EditableText' in interfaces:
+                                  focused.append((str(holder),str(node)))
                               links=[(int(t),slot(holder,z)) for t,targets in get(node,'GetRelationSet') for peer,z in targets if peer==holder]
                               graph[slot(holder,node)]=(slot(holder,parents[node]),str(role),state,classify(description),'org.a11y.atspi.EditableText' in interfaces,links)
                               for key in ['Name','Description']:
@@ -384,6 +421,11 @@ jobs:
                       print('property node',stage,k,role,tags.get(name,'-'),tags.get(desc,'-'),bool(state&(1<<25)),int(edit),chain[:6],flush=True)
                       if state&(1<<25) and tags.get(name) in ('A','B'):seen_dirs.add(tags[name])
                   print('property visible directories',stage,sorted(seen_dirs),flush=True)
+                  import subprocess
+                  [(peer,field)]=focused
+                  expected_dir='B' if stage=='sibling' else 'A'
+                  assert seen_dirs=={expected_dir}
+                  subprocess.run(['/usr/libexec/check_properties',str(address),peer,field,expected_dir],check=True,timeout=15)
           import configparser
           def identity(info):
               cfg=configparser.ConfigParser(interpolation=None,strict=False)
