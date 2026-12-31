@@ -68,6 +68,7 @@ pub fn shows_document(
     scan_panel(tree, field, path, || true)
 }
 
+/// Walk from the verified owner, consulting the caller before each node and final owner lookup.
 fn scan_panel(
     tree: &dyn AccessibilityTree,
     field: &NodeAt,
