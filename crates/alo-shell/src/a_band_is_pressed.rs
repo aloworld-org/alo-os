@@ -115,9 +115,13 @@ impl AlosBand {
     }
 }
 
+/// The part of a built-in title bar pressed outside its window controls.
 enum HeaderAction {
+    /// Give the general composer the keyboard.
     Ask,
+    /// Toggle inspection for the task that owns this band.
     Details(crate::the_tasks_a_person_opened::WhichTask),
+    /// Use the normal title bar focus behaviour.
     Rest,
 }
 
