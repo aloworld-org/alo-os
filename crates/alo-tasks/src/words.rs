@@ -52,6 +52,16 @@ pub const A_TASK: Word = Word::saying("tasks.window.kind", "alo task").noting(
      happening** is a separate line in the same row.",
 );
 
+/// The title stays stable as the conversation grows.
+pub const ASK_TITLE: Word =
+    Word::saying("tasks.window.ask-title", "Ask alo").noting("Title of the task window.");
+/// Placeholder in an empty local reply field.
+pub const FOLLOW_UP: Word = Word::saying("tasks.window.follow-up", "Ask a follow-up…")
+    .noting("Invitation to continue a finished task.");
+/// The model answers on the current computer.
+pub const ON_DEVICE: Word =
+    Word::saying("tasks.window.on-device", "On device").noting("Shown only for local inference.");
+
 /// Alo is working on it.
 pub const ALO_IS_WORKING: Word = Word::saying("tasks.status.working", "alo is working").noting(
     "The status while alo is acting, drawn in the teal ADR 0067 reserves for exactly that. \
@@ -206,7 +216,10 @@ pub const CONFIRMED_ACTIONS: Word = Word::saying(
 
 /// Every word this crate can say: the task window's, then its card's and
 /// square's in the right-hand panel (`crate::card_words`).
-pub const EVERY_WORD: [Word; 47] = [
+pub const EVERY_WORD: [Word; 50] = [
+    ASK_TITLE,
+    FOLLOW_UP,
+    ON_DEVICE,
     AUTOMATIC,
     REPORTED_SUCCESS,
     ACTION_FAILED,

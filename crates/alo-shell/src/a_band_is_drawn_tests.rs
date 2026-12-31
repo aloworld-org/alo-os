@@ -113,8 +113,8 @@ fn every_kind_of_alo_window_says_its_title_and_name() {
             crate::the_bands_over_alos_windows::AlosBand::ATask(_) => {
                 assert_eq!(
                     (title.as_str(), says.application.as_deref()),
-                    ("tidy my invoices", Some("alo")),
-                    "a task window's band is not the request · alo"
+                    ("Ask alo", None),
+                    "keep the request in the conversation"
                 );
             }
             crate::the_bands_over_alos_windows::AlosBand::Its(_) => {

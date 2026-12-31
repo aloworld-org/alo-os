@@ -548,3 +548,48 @@ fn a_stopped_task_shows_the_recovered_request_only_in_its_own_reply_box() {
         empty
     );
 }
+
+#[test]
+fn only_an_empty_finished_local_reply_collapses() {
+    let strings = words();
+    let mut task = a_task();
+    let compact = |task: &ATask| {
+        let text = TheTasksWords::said(
+            std::slice::from_ref(task),
+            &[Some(somewhere())],
+            &strings,
+            None,
+        );
+        text.as_displayed()
+            .first()
+            .expect("task")
+            .words
+            .compact
+            .is_some()
+    };
+    assert!(compact(&task));
+    task.toggle_inspection();
+    assert!(!compact(&task));
+    task.toggle_inspection();
+    task.the_person_is_typing("keep this draft");
+    assert!(!compact(&task));
+    assert!(!compact(&a_task_asking("Open a document?")));
+}
+
+#[test]
+fn file_rows_are_inert_and_keep_the_access_notice() {
+    let list =
+        super::file_list("Full access\nDolphin shows “a__b__.txt”, “Map.png”.").expect("rows");
+    assert_eq!(
+        list.text(),
+        "Dolphin  ·  2\n•   a__b__.txt\n•   Map.png\n\nFull access"
+    );
+    for invalid in [
+        "Dolphin shows “../note.txt”.",
+        "Dolphin shows “no extension”.",
+        "Dolphin shows “a.txt”, “a.txt”.",
+        "Dolphin shows “a.txt”. More",
+    ] {
+        assert!(super::file_list(invalid).is_none());
+    }
+}

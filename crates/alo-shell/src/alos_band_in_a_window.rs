@@ -205,6 +205,18 @@ fn the_tab_drawn(
     rasters
 }
 
+/// Keep the action and its pointer target together on the leading side of Ask alo.
+pub(crate) fn ask_target(
+    edge: &crate::window_edge::WindowEdge,
+    task: bool,
+) -> Option<Rectangle<i32, Logical>> {
+    let mut at = mascot(edge)?;
+    if task {
+        at.loc.x = edge.strip.loc.x + 8;
+    }
+    Some(at)
+}
+
 /// A small icon with a generous target in the shell-owned title area.
 pub(crate) fn mascot(edge: &crate::window_edge::WindowEdge) -> Option<Rectangle<i32, Logical>> {
     let right = if edge.title.is_some() {

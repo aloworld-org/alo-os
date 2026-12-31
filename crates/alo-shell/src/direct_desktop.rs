@@ -2846,6 +2846,24 @@ impl LoopInput for TheDesktopLane<'_> {
             this_display.1,
             server.the_scale_an_edge_is_drawn_at(u32::from(this_display.0)),
         );
+        let transfer_slot = task_edges
+            .iter()
+            .find(|edge| {
+                edge.whose()
+                    .is_some_and(|band| server.has_the_bands_window_the_keyboard(band))
+            })
+            .and_then(|edge| edge.transfer_slot);
+        pictures.status.for_desktop(
+            transfer_slot,
+            server.where_the_pointer_is_in_pixels(),
+            frame.look.egress(),
+            transfer_slot.is_some()
+                && server
+                    .tasks()
+                    .the_one_in_front()
+                    .and_then(|which| server.tasks().the(which))
+                    .is_some_and(alo_tasks::ATask::inspecting),
+        );
         // **And alo's terminal's**: its title, its icon and Close, drawn with
         // the terminal wherever it is in the order (`crate::the_terminals_edge`).
         let terminal_edge = server.the_terminals_edge_picture(
@@ -2959,7 +2977,7 @@ impl LoopInput for TheDesktopLane<'_> {
             // **No record here**: it is a window on the canvas since ADR 0145's
             // fourth stage, and a window is on the display the loop holds, as
             // Settings and the task windows are.
-            let its_pictures = crate::nested_desktop::frame_pictures(
+            let mut its_pictures = crate::nested_desktop::frame_pictures(
                 frame,
                 None,
                 None,
@@ -2967,6 +2985,9 @@ impl LoopInput for TheDesktopLane<'_> {
                 (size.w, size.h),
                 its_terminal,
             )?;
+            its_pictures
+                .status
+                .for_desktop(None, None, frame.look.egress(), false);
             // **On this display too**, for the reason the first display's
             // own note gives.
             if let Some(why) = &its_pictures.record_refused {

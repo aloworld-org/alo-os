@@ -341,6 +341,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
                         at: smithay::utils::Rectangle::new((60, 24).into(), (1040, 700).into()),
                         how_many_files: 0,
                         words: alo_shell::task_text::TheWordsInATaskWindow {
+                            compact: None,
                             title: "Tidy my invoices folder",
                             kind: "alo task",
                             status: "alo is working",

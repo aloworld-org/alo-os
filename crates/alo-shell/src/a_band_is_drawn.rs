@@ -37,11 +37,6 @@ use crate::window_edge_picture::{EdgePicture, OverTheEdge, TheWindow};
 use crate::window_menu::{HowTheWindowIs, WhatARowDoes, WindowMenu, the_menu_of};
 use crate::window_menu_paint::{PointingAtTheMenu, ThePreview};
 
-/// **alo's name, as a task window's band says whose it is.** A name, so it
-/// is never translated, as the mark on a task's card is drawn
-/// (`crate::task_card_raster`).
-const ALOS_NAME: &str = "alo";
-
 /// What a band says: its window's title and its application's name.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct WhatTheBandSays {
@@ -114,17 +109,9 @@ impl Server {
                 title: Some(crate::the_records_words::TheRecordsSentences::of(says).title),
                 application: None,
             },
-            // **The person's request, then alo**: the owner, 2026-11-21,
-            // *"Request · alo"*. The request is the person's own words, never
-            // translated, as the task window draws them at its top.
-            ABand::Alos(AlosBand::ATask(which)) => WhatTheBandSays {
-                title: self
-                    .tasks()
-                    .the(*which)
-                    .map(|task| task.in_the_panel().request)
-                    .filter(|request| !request.trim().is_empty())
-                    .or_else(|| say(alo_tasks::words::A_TASK)),
-                application: Some(ALOS_NAME.to_owned()),
+            ABand::Alos(AlosBand::ATask(_)) => WhatTheBandSays {
+                title: say(alo_tasks::words::ASK_TITLE),
+                application: None,
             },
         }
     }
@@ -314,6 +301,7 @@ impl Server {
         let picture = EdgePicture::of(
             &edge,
             OverTheEdge {
+                task: matches!(band, ABand::Alos(AlosBand::ATask(_))),
                 ask: show_idle_mascot(laid_over, status.is_some()),
                 menu: panel.as_ref().map(|(menu, pointing)| (menu, *pointing)),
                 field,

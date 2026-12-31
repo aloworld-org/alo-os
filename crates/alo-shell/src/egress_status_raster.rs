@@ -132,6 +132,71 @@ pub(crate) struct EgressStatusPicture {
 }
 
 impl EgressStatusPicture {
+    /// The desktop keeps every sender's original wording for inspection.
+    /// The indicator is system-wide even when docked in the front task band.
+    pub(crate) fn for_desktop(
+        &mut self,
+        slot: Option<Rectangle<i32, Physical>>,
+        pointer: Option<smithay::utils::Point<i32, Physical>>,
+        look: EgressStatusLook,
+        inspect: bool,
+    ) {
+        if self.rows.is_empty() && self.inked.is_empty() {
+            self.washed.clear();
+            self.band = None;
+            return;
+        }
+        let Some(row) = self.rows.first() else { return };
+        // A task can be behind an app, off screen or too narrow. Keep a
+        // contrasting lamp in the reserved corner in those cases.
+        let target = slot.unwrap_or(row.mark);
+        let Some(shape) = AnArrow::Lit.shape() else {
+            return;
+        };
+        let side = (target.size.w / 3).clamp(8, 96);
+        let x = target.loc.x + (target.size.w - side) / 2;
+        let y = target.loc.y + (target.size.h - side) / 2;
+        let ink = match (look.contrast, look.scheme) {
+            (Contrast::High, scheme) => look.contrast.ink(scheme),
+            (_, Scheme::Light) => [157, 71, 0],
+            (_, Scheme::Dark) => [255, 190, 101],
+        };
+        let Ok(width) = u32::try_from(side) else {
+            return;
+        };
+        let pixels = shape
+            .coverage(width, width)
+            .into_iter()
+            .flat_map(|alpha| [ink[0], ink[1], ink[2], alpha])
+            .collect();
+        let arrow = Washed {
+            area: alo_drawing::area::Area::new((x, y).into(), (side, side).into()),
+            pixels,
+        }
+        .premultiplied();
+        let details = inspect || pointer.is_some_and(|p| target.contains(p));
+        if !details {
+            self.inked.clear();
+            self.washed.clear();
+            self.band = Some(target);
+        }
+        if slot.is_none() && !details {
+            let measure = Measure::at(look.scale, crate::display_scale::DisplayScale::ONE);
+            let ground = look.contrast.ground(look.scheme);
+            self.washed.extend(a_panel(
+                target,
+                ground,
+                the_hairline(look.scheme, look.contrast),
+                self.size,
+                at_this_scale(HowItIsRaised::THE_QUIET_INDICATOR, measure),
+                nothing_on_it(ground),
+            ));
+        }
+        if !details || slot.is_some() {
+            self.washed.push(arrow);
+        }
+    }
+
     /// Whether nothing at all is drawn — which, since 2026-10-31, is only an
     /// output too small to hold the quiet circle.
     pub(crate) fn is_empty(&self) -> bool {

@@ -310,8 +310,11 @@ impl Server {
                     room,
                 );
                 let under = what_is_under(&edge, at)?;
-                let ask = crate::alos_band_in_a_window::mascot(&edge)
-                    .is_some_and(|target| target.contains(at));
+                let ask = crate::alos_band_in_a_window::ask_target(
+                    &edge,
+                    kind == AKindOfWindow::TaskWindows,
+                )
+                .is_some_and(|target| target.contains(at));
                 Some((which, under, ask))
             })
     }

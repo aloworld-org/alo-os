@@ -219,6 +219,7 @@ fn hovered_and_focused_controls_stay_icon_only() {
                 &band(),
                 OverTheEdge {
                     ask: false,
+                    task: false,
                     menu: None,
                     field: None,
                     showing: Some(if keyboard {
@@ -256,6 +257,7 @@ fn an_open_panel_is_drawn_above_every_window() {
             &edge,
             OverTheEdge {
                 ask: false,
+                task: false,
                 menu: Some((menu, crate::window_menu_paint::PointingAtTheMenu::default())),
                 field: None,
                 showing: None,
@@ -383,6 +385,7 @@ fn a_window_alo_operates_near_the_top_still_wears_the_border() {
         &edge,
         OverTheEdge {
             ask: false,
+            task: false,
             menu: None,
             field: None,
             showing: None,
@@ -468,6 +471,7 @@ fn a_window_alo_operates_past_the_left_of_the_screen_wears_the_border_on_it() {
         &edge,
         OverTheEdge {
             ask: false,
+            task: false,
             menu: None,
             field: None,
             showing: None,

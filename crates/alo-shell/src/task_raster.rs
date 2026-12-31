@@ -371,9 +371,22 @@ pub(crate) fn furniture(
     // layout that reads them.
     let logical = |pixels: i32| scale.logical(pixels);
     let (wide, tall) = (logical(at.size.w), logical(at.size.h));
-    let rows = TheRows::of(wide, tall).map_err(NoTaskPicture::TooSmall)?;
+    let mut rows = TheRows::of(wide, tall).map_err(NoTaskPicture::TooSmall)?;
     let palette = TaskPalette::of(look).map_err(|_| NoTaskPicture::AccentRefused)?;
     let controls = rows.controls();
+    // Send stays on the same hit target. Reclaim the redundant heading and
+    // file row for conversation, keeping the status just above the field.
+    let compact = words.compact.filter(|_| {
+        !a_cloud
+            && how_many_files == 0
+            && words.status_is == alo_tasks::TheStatus::Complete
+            && button == alo_tasks::TheOneButton::NothingToSend
+    });
+    if compact.is_some() {
+        rows.heading.from_the_top = controls.from_the_top.saturating_sub(88);
+        rows.conversation.from_the_top = 0;
+        rows.conversation.tall = rows.heading.from_the_top;
+    }
 
     // Everything inside the window is placed from its inside corner, which is
     // one border in on each side.
@@ -415,7 +428,11 @@ pub(crate) fn furniture(
     let field_is_wide = rows.composer.wide.saturating_sub(m::BESIDE_A_ROW * 2);
     let (fx, fy) = inside(
         m::BESIDE_A_ROW,
-        rows.composer.from_the_top + m::ABOVE_THE_FIELD,
+        if compact.is_some() {
+            controls.from_the_top - m::INSIDE_THE_FIELD
+        } else {
+            rows.composer.from_the_top + m::ABOVE_THE_FIELD
+        },
     );
     // **An outline, not a fill.** The design gives the reply field `bg/surface`
     // with a `border/default` hairline, and the panel it sits on is already that
@@ -425,7 +442,15 @@ pub(crate) fn furniture(
     // vanished into it. Cool on cool is invisible, and no test was about colour.
     let field = Rectangle::new(
         (fx, fy).into(),
-        (px(field_is_wide), px(m::THE_FIELD_IS_TALL)).into(),
+        (
+            px(field_is_wide),
+            px(if compact.is_some() {
+                m::A_CONTROL_IS + 2 * m::INSIDE_THE_FIELD
+            } else {
+                m::THE_FIELD_IS_TALL
+            }),
+        )
+            .into(),
     );
 
     // **The three square controls**, at `radius/md`. Attach, the model and
@@ -436,6 +461,9 @@ pub(crate) fn furniture(
         (controls.model, m::THE_MODEL_CONTROL_IS_WIDE),
         (controls.permissions, m::A_CONTROL_IS),
     ] {
+        if compact.is_some() {
+            break;
+        }
         let (cx, cy) = inside(x, controls.from_the_top);
         wells.push(AWell {
             at: Rectangle::new((cx, cy).into(), (px(width), px(m::A_CONTROL_IS)).into()),
@@ -622,7 +650,7 @@ pub(crate) fn furniture(
         .iter()
         .zip(&the_cards)
         .map(|(one, card)| {
-            if card.is_some() {
+            if compact.is_some() || card.is_some() {
                 return None;
             }
             let label = the_speakers_label(one.whose, words)?;
@@ -1146,6 +1174,9 @@ pub(crate) fn furniture(
                 a_control(controls.permissions, m::A_CONTROL_IS),
             ),
         ] {
+            if compact.is_some() && !matches!(icon, AnIcon::Attach) {
+                continue;
+            }
             ink_an_icon(&mut panel, icon, control, scale, palette.ink);
         }
         for circle in &the_button {
@@ -1439,34 +1470,48 @@ pub(crate) fn furniture(
         }
     };
 
-    // The heading: the title, what kind of task it is, and the status.
-    write(
-        &title.shown,
-        &[],
-        AStyle::Heading,
-        palette.surface,
-        palette.ink,
-        m::BESIDE_A_ROW,
-        (rows.heading.from_the_top + IDENTITY_STARTS, TITLE_IS_TALL),
-        identity_is_wide,
-        false,
-        None,
-    );
-    write(
-        words.kind,
-        &[],
-        AStyle::SmallLabel,
-        palette.surface,
-        palette.ink_secondary,
-        m::BESIDE_A_ROW,
-        (
-            rows.heading.from_the_top + IDENTITY_STARTS + TITLE_IS_TALL + BETWEEN_THEM,
-            THE_KIND_IS_TALL,
-        ),
-        identity_is_wide,
-        false,
-        None,
-    );
+    if let Some((_, _, details)) = compact {
+        write(
+            details,
+            &[],
+            AStyle::Label,
+            palette.surface,
+            palette.ink_secondary,
+            m::BESIDE_A_ROW,
+            (the_pills_top, m::A_STATUS_IS_TALL),
+            identity_is_wide,
+            false,
+            None,
+        );
+    } else {
+        write(
+            &title.shown,
+            &[],
+            AStyle::Heading,
+            palette.surface,
+            palette.ink,
+            m::BESIDE_A_ROW,
+            (rows.heading.from_the_top + IDENTITY_STARTS, TITLE_IS_TALL),
+            identity_is_wide,
+            false,
+            None,
+        );
+        write(
+            words.kind,
+            &[],
+            AStyle::SmallLabel,
+            palette.surface,
+            palette.ink_secondary,
+            m::BESIDE_A_ROW,
+            (
+                rows.heading.from_the_top + IDENTITY_STARTS + TITLE_IS_TALL + BETWEEN_THEM,
+                THE_KIND_IS_TALL,
+            ),
+            identity_is_wide,
+            false,
+            None,
+        );
+    }
     // **The status's words, in its pill**: teal while alo is working and only
     // then, which is the caller's wording and this crate's colour — ADR 0067's
     // teal marks alo acting — on the pill's own ground, after its icon.
@@ -1504,54 +1549,82 @@ pub(crate) fn furniture(
         );
     }
 
-    // The composer: the invitation, the model's name, and where it happens.
-    write(
-        words.invitation,
-        &[],
-        AStyle::Body,
-        palette.surface,
-        palette.ink_quiet,
-        m::BESIDE_A_ROW + m::INSIDE_THE_FIELD,
-        (
-            rows.composer.from_the_top + m::ABOVE_THE_FIELD + m::ABOVE_THE_FIELDS_CONTENTS,
-            m::THE_FIELD_IS_TALL / 3,
-        ),
-        field_is_wide.saturating_sub(m::INSIDE_THE_FIELD * 2),
-        false,
-        None,
-    );
-    write(
-        words.model,
-        &[],
-        AStyle::Label,
-        palette.cool,
-        palette.ink,
-        the_name_starts,
-        (controls.from_the_top, m::A_CONTROL_IS),
-        the_names_room,
-        false,
-        None,
-    );
-    // **After the cloud, when there is one** (`549:112`): the icon frame, then
-    // six, then the words, in the room that is left.
-    let the_words_start = if a_cloud {
-        m::THE_DESTINATIONS_ICON + m::BESIDE_THE_DESTINATIONS_ICON
+    if let Some((reply, source, _)) = compact {
+        let start = controls.model;
+        let destination = controls.the_one_button - m::THE_DESTINATION_IS_WIDE - m::GAP;
+        let line = (controls.from_the_top, m::A_CONTROL_IS);
+        write(
+            reply,
+            &[],
+            AStyle::Body,
+            palette.surface,
+            palette.ink_quiet,
+            start,
+            line,
+            destination.saturating_sub(start + m::GAP),
+            false,
+            None,
+        );
+        write(
+            source,
+            &[],
+            AStyle::Destination,
+            palette.surface,
+            palette.ink_secondary,
+            destination,
+            line,
+            m::THE_DESTINATION_IS_WIDE,
+            true,
+            None,
+        );
     } else {
-        0
-    };
-    write(
-        words.destination,
-        &[],
-        AStyle::Destination,
-        palette.surface,
-        palette.ink_quiet,
-        controls.destination + the_words_start,
-        (controls.from_the_top, m::A_CONTROL_IS),
-        m::THE_DESTINATION_IS_WIDE.saturating_sub(the_words_start),
-        false,
-        None,
-    );
-
+        write(
+            words.invitation,
+            &[],
+            AStyle::Body,
+            palette.surface,
+            palette.ink_quiet,
+            m::BESIDE_A_ROW + m::INSIDE_THE_FIELD,
+            (
+                rows.composer.from_the_top + m::ABOVE_THE_FIELD + m::ABOVE_THE_FIELDS_CONTENTS,
+                m::THE_FIELD_IS_TALL / 3,
+            ),
+            field_is_wide.saturating_sub(m::INSIDE_THE_FIELD * 2),
+            false,
+            None,
+        );
+        write(
+            words.model,
+            &[],
+            AStyle::Label,
+            palette.cool,
+            palette.ink,
+            the_name_starts,
+            (controls.from_the_top, m::A_CONTROL_IS),
+            the_names_room,
+            false,
+            None,
+        );
+        // **After the cloud, when there is one** (`549:112`): the icon frame, then
+        // six, then the words, in the room that is left.
+        let the_words_start = if a_cloud {
+            m::THE_DESTINATIONS_ICON + m::BESIDE_THE_DESTINATIONS_ICON
+        } else {
+            0
+        };
+        write(
+            words.destination,
+            &[],
+            AStyle::Destination,
+            palette.surface,
+            palette.ink_quiet,
+            controls.destination + the_words_start,
+            (controls.from_the_top, m::A_CONTROL_IS),
+            m::THE_DESTINATION_IS_WIDE.saturating_sub(the_words_start),
+            false,
+            None,
+        );
+    }
     for ((((((one, block), the_card), rows_shown), its_lines), heights), the_label) in said
         .iter()
         .zip(blocks.each())
@@ -1878,7 +1951,11 @@ pub(crate) fn furniture(
 
     // *Permissions and model choices apply to this task.*
     write(
-        words.scope_note,
+        if compact.is_some() {
+            ""
+        } else {
+            words.scope_note
+        },
         &[],
         AStyle::SmallLabel,
         palette.surface,
