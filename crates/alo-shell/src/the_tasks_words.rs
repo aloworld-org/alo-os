@@ -31,8 +31,8 @@ use crate::task_text::{TheWordsInATaskWindow, WhatWasSaid};
 /// One task window's words, owned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ATasksWords {
-    /// Follow-up, local processing label and task details shortcut for an empty local reply.
-    compact: Option<(String, String, String)>,
+    /// Follow-up and local processing label for an empty local reply.
+    compact: Option<(String, String)>,
     /// Where its window is on this display.
     at: Rectangle<i32, Physical>,
     /// Its place in the list of tasks.
@@ -149,7 +149,6 @@ impl TheTasksWords {
                         (
                             say(alo_tasks::words::FOLLOW_UP),
                             say(alo_tasks::words::ON_DEVICE),
-                            say(alo_tasks::words::DETAILS_HINT),
                         )
                     }),
                     at,
@@ -350,9 +349,10 @@ impl TheTasksWords {
                 a_provider_answers: one.a_provider_answers,
                 how_many_files: one.files.len(),
                 words: TheWordsInATaskWindow {
-                    compact: one.compact.as_ref().map(|(reply, source, details)| {
-                        (reply.as_str(), source.as_str(), details.as_str())
-                    }),
+                    compact: one
+                        .compact
+                        .as_ref()
+                        .map(|(reply, source)| (reply.as_str(), source.as_str())),
                     title: &one.title,
                     kind: &one.kind,
                     status: &one.status,

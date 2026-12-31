@@ -225,3 +225,38 @@ fn the_builtin_mascot_focuses_the_composer_without_sending_a_request() {
         assert!(it.server.take_what_was_asked_about_a_window().is_empty());
     }
 }
+
+#[test]
+fn task_details_button_opens_and_closes_the_clicked_tasks_inspection() {
+    let mut it = opened(
+        crate::every_kind_of_band_testing::Kind::ATask,
+        "task-details",
+    );
+    let crate::the_bands_over_alos_windows::AlosBand::ATask(id) = it.band else {
+        unreachable!()
+    };
+    let edge = crate::window_edge::edge_of(
+        crate::an_edge_in_its_displays_units::a_window_in_the_edges_units(it.window, 100),
+        it.band.decorations(),
+        true,
+        crate::every_kind_of_band_testing::A_DISPLAY.into(),
+    );
+    let target = crate::alos_band_in_a_window::details_target(&edge).expect("details");
+    let arrow = crate::alos_band_in_a_window::mascot(&edge).expect("transfer");
+    assert_eq!(target.loc.x, arrow.loc.x - 48);
+    assert!(!target.overlaps(arrow));
+    for (at, expected) in [
+        (arrow.loc.x + 22, false),
+        (target.loc.x + 22, true),
+        (target.loc.x + 22, false),
+    ] {
+        the_pointer_at(&mut it.server, (at, target.loc.y + 22).into());
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            let _ = it.server.pointer_button(0x110, state, 2).expect("button");
+        }
+        assert_eq!(
+            it.server.tasks().the(id).expect("task").inspecting(),
+            expected
+        );
+    }
+}

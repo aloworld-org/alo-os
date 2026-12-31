@@ -1036,13 +1036,16 @@ pub(crate) fn furniture(
         + the_statuss_icon.map_or(0, |(_, size, _)| size + m::BESIDE_A_STATUS_ICON);
     let the_pill_is_wide =
         (before_the_words + the_statuss_words_are + m::INSIDE_A_STATUS).min(THE_STATUS_IS_WIDE);
-    let the_pills_left = rows
-        .heading
-        .wide
-        .saturating_sub(m::BESIDE_A_ROW + the_pill_is_wide);
+    let the_pills_left = if compact.is_some() {
+        rows.heading.wide.saturating_sub(the_pill_is_wide) / 2
+    } else {
+        rows.heading
+            .wide
+            .saturating_sub(m::BESIDE_A_ROW + the_pill_is_wide)
+    };
     let the_pills_top =
         rows.heading.from_the_top + m::THE_HEADING_IS_TALL.saturating_sub(m::A_STATUS_IS_TALL) / 2;
-    if !words.status.is_empty() {
+    if compact.is_none() && !words.status.is_empty() {
         let (x, y) = inside(the_pills_left, the_pills_top);
         grounds.push(crate::dock_surface::AGround {
             well: AWell {
@@ -1470,20 +1473,7 @@ pub(crate) fn furniture(
         }
     };
 
-    if let Some((_, _, details)) = compact {
-        write(
-            details,
-            &[],
-            AStyle::Label,
-            palette.surface,
-            palette.ink_secondary,
-            m::BESIDE_A_ROW,
-            (the_pills_top, m::A_STATUS_IS_TALL),
-            identity_is_wide,
-            false,
-            None,
-        );
-    } else {
+    if compact.is_none() {
         write(
             &title.shown,
             &[],
@@ -1519,7 +1509,11 @@ pub(crate) fn furniture(
         words.status,
         &[],
         AStyle::Label,
-        the_pills_ground,
+        if compact.is_some() {
+            palette.surface
+        } else {
+            the_pills_ground
+        },
         the_statuss_ink,
         the_pills_left + before_the_words,
         (the_pills_top, m::A_STATUS_IS_TALL),
@@ -1549,7 +1543,7 @@ pub(crate) fn furniture(
         );
     }
 
-    if let Some((reply, source, _)) = compact {
+    if let Some((reply, source)) = compact {
         let start = controls.model;
         let destination = controls.the_one_button - m::THE_DESTINATION_IS_WIDE - m::GAP;
         let line = (controls.from_the_top, m::A_CONTROL_IS);

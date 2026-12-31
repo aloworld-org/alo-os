@@ -115,6 +115,12 @@ impl AlosBand {
     }
 }
 
+enum HeaderAction {
+    Ask,
+    Details(crate::the_tasks_a_person_opened::WhichTask),
+    Rest,
+}
+
 impl Server {
     /// What this band carries, for any window.
     #[must_use]
@@ -295,7 +301,7 @@ impl Server {
         &self,
         kind: AKindOfWindow,
         at: Point<i32, Logical>,
-    ) -> Option<(AlosBand, UnderThePointer, bool)> {
+    ) -> Option<(AlosBand, UnderThePointer, HeaderAction)> {
         let scale = self.the_scale_an_edge_is_measured_at();
         let room = self.the_room_an_edge_is_clamped_in();
         let at = a_point_in_the_edges_units(at, scale);
@@ -315,7 +321,17 @@ impl Server {
                     kind == AKindOfWindow::TaskWindows,
                 )
                 .is_some_and(|target| target.contains(at));
-                Some((which, under, ask))
+                let action = match which {
+                    AlosBand::ATask(id)
+                        if crate::alos_band_in_a_window::details_target(&edge)
+                            .is_some_and(|target| target.contains(at)) =>
+                    {
+                        HeaderAction::Details(id)
+                    }
+                    _ if ask => HeaderAction::Ask,
+                    _ => HeaderAction::Rest,
+                };
+                Some((which, under, action))
             })
     }
 
@@ -345,14 +361,22 @@ impl Server {
                 );
                 true
             }
-            Some((_, _, true)) => {
+            Some((_, _, HeaderAction::Details(id))) => {
+                self.the_composer.it_gave_the_keyboard_up();
+                self.this_task_took_the_keyboard(id);
+                if let Some(task) = self.tasks_mut().the_mut(id) {
+                    task.toggle_inspection();
+                }
+                true
+            }
+            Some((_, _, HeaderAction::Ask)) => {
                 self.the_composer.it_took_the_keyboard();
                 true
             }
             Some((
                 which,
                 UnderThePointer::Drag | UnderThePointer::TheEdgeAndNothingOnIt,
-                false,
+                HeaderAction::Rest,
             )) => {
                 self.the_rest_of_alos_band_is_pressed(which);
                 true

@@ -208,6 +208,22 @@ impl EdgePicture {
         if let Some(at) = ask {
             inked.extend(crate::alos_band_in_a_window::greeting(at, scale));
         }
+        let details = over
+            .task
+            .then(|| crate::alos_band_in_a_window::details_target(edge))
+            .flatten();
+        if let Some(at) = details
+            && let Some(shape) = crate::the_settings_icons::ASettingsIcon::Info.shape()
+        {
+            let mark = Rectangle::new((at.loc.x + 12, at.loc.y + 12).into(), (20, 20).into());
+            if let Some(icon) = crate::window_menu_paint::a_mark(
+                into_pixels(mark, scale),
+                shape,
+                crate::window_menu_paint::rgb(alo_appearance::Role::TextPrimary),
+            ) {
+                over_the_window.extend(crate::window_rasters_kept::placed(&[icon], (0, 0), output));
+            }
+        }
         let idle = over.alo.is_some_and(|alo| {
             alo.status.is_some() && alo.here.how == crate::alo_in_a_window::HowAloIsHere::Idle
         });
@@ -220,7 +236,13 @@ impl EdgePicture {
             at.x += leading;
             let room = (edge.the_room_a_title_has()
                 - leading
-                - if idle || ask.is_some() { 48 } else { 0 })
+                - if details.is_some() {
+                    96
+                } else if idle || ask.is_some() {
+                    48
+                } else {
+                    0
+                })
             .max(0);
             let (title, application) = what_the_band_says(window.title, window.application);
             let fraction = as_f32(as_a_fraction);

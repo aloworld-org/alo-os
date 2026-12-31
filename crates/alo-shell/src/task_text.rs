@@ -136,8 +136,8 @@ impl AStyle {
 /// `alo-saying`'s, said by the caller that holds the `Strings`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TheWordsInATaskWindow<'a> {
-    /// Local follow-up, destination and inspection shortcut for a completed task.
-    pub compact: Option<(&'a str, &'a str, &'a str)>,
+    /// Local follow-up, and destination for a completed task.
+    pub compact: Option<(&'a str, &'a str)>,
     /// What the person asked for, which names the task.
     pub title: &'a str,
     /// What kind of task it is — *alo task · Work*.

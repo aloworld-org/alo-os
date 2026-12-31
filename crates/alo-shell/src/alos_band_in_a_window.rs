@@ -217,6 +217,15 @@ pub(crate) fn ask_target(
     Some(at)
 }
 
+/// The inspection button sits one control before the transfer indicator.
+pub(crate) fn details_target(
+    edge: &crate::window_edge::WindowEdge,
+) -> Option<Rectangle<i32, Logical>> {
+    let mut at = mascot(edge).filter(|_| edge.title_room >= 160)?;
+    at.loc.x -= 48;
+    Some(at)
+}
+
 /// A small icon with a generous target in the shell-owned title area.
 pub(crate) fn mascot(edge: &crate::window_edge::WindowEdge) -> Option<Rectangle<i32, Logical>> {
     let right = if edge.title.is_some() {
