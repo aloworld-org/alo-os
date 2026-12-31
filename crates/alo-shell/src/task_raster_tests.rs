@@ -1385,7 +1385,7 @@ fn compact_reply_aligns_the_prompt_and_destination_with_send() {
     let mut text = the_words(&[]);
     text.status_is = alo_tasks::TheStatus::Complete;
     text.status = "Complete";
-    text.compact = Some(("Ask a follow-up…", "On device", "F7 Task details"));
+    text.compact = Some(("Ask a follow-up…", "On device"));
     let mut fonts = cosmic_text::FontSystem::new();
     let scale = crate::display_scale::DisplayScale::ONE;
     let draw = |fonts: &mut cosmic_text::FontSystem, cloud| {
@@ -1405,6 +1405,12 @@ fn compact_reply_aligns_the_prompt_and_destination_with_send() {
     };
     let send = crate::a_press_on_the_one_button::the_one_buttons_place(at, scale).expect("button");
     let local = draw(&mut fonts, false);
+    let status = local
+        .inked
+        .iter()
+        .find(|line| line.area.loc.y < send.loc.y)
+        .expect("Complete");
+    assert!((status.area.loc.x + status.area.size.w / 2 - 532).abs() <= 2);
     let aligned = local
         .inked
         .iter()

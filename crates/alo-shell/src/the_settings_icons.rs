@@ -219,7 +219,7 @@ impl ASettingsIcon {
     ///
     /// [`None`] for a file `alo_vector_shapes` refused, said once on the error
     /// stream, and refused on every build by this file's tests.
-    fn shape(self) -> Option<&'static AShape> {
+    pub(crate) fn shape(self) -> Option<&'static AShape> {
         static READ: OnceLock<Vec<Option<AShape>>> = OnceLock::new();
         READ.get_or_init(|| {
             ASettingsIcon::ALL
