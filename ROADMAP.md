@@ -92,6 +92,29 @@ and matched the synthetic marker field after a scripted window switch.
 All files stayed unchanged. Focus and process identity alone cannot prove
 the active file. Stop during a scoped write remains untested.
 
+### Dolphin launch and Stop on 31 December
+
+The [dedicated Fedora KVM Walk](https://github.com/aloworld-org/alo-os/actions/runs/52955647238)
+used the same source tree as main `09b9b87` with local Qwen2.5 7B Instruct.
+All 104 checks passed with no skips or unreached checks. The 33 application
+checks used scripted full access. The [standard Walk](https://github.com/aloworld-org/alo-os/actions/runs/52966871507)
+on that commit passed 270 checks and skipped those 33.
+
+The eight replies appeared in frames 18, 21, 24, 27, 30, 33, 36 and 39.
+Each of the five window reads followed an open in the same app and occurred
+once. Firefox’s accessibility read returned no text. The desktop reply still
+gave the correct heading, “Cedar garden”. The independent guest digest
+matched all 29 requested bytes in `note.txt` under full access.
+
+In a separate task, the script approved only the Dolphin launch (44–46).
+Ask alo showed “Sent the request to open the app.” while following up (47).
+Stop revoked the grant. The observer found no active request after eight
+seconds. The task stayed stopped (50) with the original request restored
+as a draft (52). No action or approval replayed during the 15-second check.
+A new request needed fresh permission (54) and denial gave no access (55).
+The scoped task ended before a window read. A scoped description of the
+folder still needs verification.
+
 ### Text Editor recovery on 31 December
 
 The [standard Fedora Walk](https://github.com/aloworld-org/alo-os/actions/runs/52925223951)
