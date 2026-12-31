@@ -161,19 +161,10 @@ impl EgressStatusPicture {
             (_, Scheme::Light) => [157, 71, 0],
             (_, Scheme::Dark) => [255, 190, 101],
         };
-        let Ok(width) = u32::try_from(side) else {
+        let bounds = Rectangle::new((x, y).into(), (side, side).into());
+        let Some(arrow) = crate::window_menu_paint::a_mark(bounds, shape, ink) else {
             return;
         };
-        let pixels = shape
-            .coverage(width, width)
-            .into_iter()
-            .flat_map(|alpha| [ink[0], ink[1], ink[2], alpha])
-            .collect();
-        let arrow = Washed {
-            area: alo_drawing::area::Area::new((x, y).into(), (side, side).into()),
-            pixels,
-        }
-        .premultiplied();
         let details = inspect || pointer.is_some_and(|p| target.contains(p));
         if !details {
             self.inked.clear();
