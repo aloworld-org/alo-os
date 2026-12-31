@@ -144,6 +144,13 @@ pub const VERIFIED_DOCUMENT: Word = Word::saying(
 )
 .noting("Only shown after a matching single-document reply from Geany.");
 
+/// Acknowledges only the app launch request, even if the task later stops.
+pub const APP_OPEN_REQUESTED: Word = Word::saying(
+    "the-card.app-open-requested",
+    "Sent the request to open the app.",
+)
+.noting("The desktop received the open request. Do not imply the whole task finished.");
+
 /// The launch receipt alone cannot identify the document on screen.
 pub const FILE_OPEN_REQUESTED: Word = Word::saying(
     "the-card.file-open-requested",
@@ -173,12 +180,13 @@ pub const MISSING_EDIT_TARGET: Word = Word::saying(
 .noting("The editor received an opening request but alo could not verify where typing would go.");
 
 /// Every string this file declares, in the order a translator meets them.
-pub const THE_CARDS_WORDS: [Word; 14] = [
+pub const THE_CARDS_WORDS: [Word; 15] = [
     ALO_IS_ASKING_TO,
     ALLOW_ONCE,
     DENY,
     ALLOWS_THIS_ONE_ACTION,
     VERIFIED_DOCUMENT,
+    APP_OPEN_REQUESTED,
     FILE_OPEN_REQUESTED,
     APP_UNCONFIRMED,
     APP_UNCONFIRMED_NO_UNDO,
