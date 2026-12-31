@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: dcb75c6a5b3f210610e89d033850e4709ab1074a
+          ref: da800a4842a94c87510c906897e161737a0bf0b5
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
@@ -176,6 +176,8 @@ jobs:
               let active = args.next().ok_or("expected")?;
               let tree =
                   AccessibleSession::at(&address, Sandboxes::of_this_machine()).map_err(|_| "no bus")?;
+              let instance = args.next().ok_or("missing fixture instance")?;
+              let mut bound = Vec::new();
               let mut matches = Vec::new();
               for prefix in ["/home/alo", "/var/home/alo"] {
                   for (which, relative) in [("A", "note.txt"), ("B", "alo-side/note.txt")] {
@@ -183,12 +185,49 @@ jobs:
                       if shows_document(&tree, &field, &path).map_err(|_| "incomplete tree")? {
                           matches.push(which);
                       }
+                      let pin = std::fs::File::open(&path)?;
+                      let other = if which == "A" {
+                          "alo-side/note.txt"
+                      } else {
+                          "note.txt"
+                      };
+                      let sibling = std::fs::File::open(Path::new(prefix).join(other))?;
+                      let check = |id: &str, f: &std::fs::File, stop: usize| {
+                          let mut calls = 0;
+                          alo_adapters::editor_properties::matches_pinned_document(
+                              &tree,
+                              &field,
+                              id,
+                              &path,
+                              f,
+                              || {
+                                  calls += 1;
+                                  calls != stop
+                              },
+                          )
+                          .map_err(|_| "combined observation failed")
+                      };
+                      if check(&instance, &pin, 0)? {
+                          bound.push(which);
+                          if check(&instance, &sibling, 0)?
+                              || check("invalid", &pin, 0)?
+                              || check(&instance, &pin, 3)?
+                          {
+                              return Err("sibling, invalid launch or simulated revocation accepted".into());
+                          }
+                      }
                   }
               }
               if matches != [active.as_str()] {
                   return Err(format!("unexpected native panel matches {matches:?}").into());
               }
               println!("Rust properties match {active} only");
+              if bound != [active.as_str()] {
+                  return Err(format!("unexpected bound matches {bound:?}").into());
+              }
+              println!(
+                  "Rust bound {active} only and refused sibling, invalid launch and simulated revocation"
+              );
               Ok(())
           }
           RUST
@@ -425,7 +464,12 @@ jobs:
                   [(peer,field)]=focused
                   expected_dir='B' if stage=='sibling' else 'A'
                   assert seen_dirs=={expected_dir}
-                  subprocess.run(['/usr/libexec/check_properties',str(address),peer,field,expected_dir],check=True,timeout=15)
+                  # Observation only. The existing desktop editor was not launched by this probe.
+                  assert ask(access,'org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','GetConnectionUnixProcessID',peer)==pid
+                  with open('/proc/%d/root/.flatpak-info'%pid) as stream:
+                      fixture_id=identity(stream.read(65536))
+                  assert fixture_id is not None
+                  subprocess.run(['/usr/libexec/check_properties',str(address),peer,field,expected_dir,fixture_id],check=True,timeout=15)
           import configparser
           def identity(info):
               cfg=configparser.ConfigParser(interpolation=None,strict=False)
