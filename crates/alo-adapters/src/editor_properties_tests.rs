@@ -10,7 +10,7 @@ fn node(object: &str) -> NodeAt {
     }
 }
 
-struct Panel(BTreeMap<String, Facts>);
+struct Panel(BTreeMap<String, Facts>, Vec<Running>);
 #[expect(
     clippy::expect_used,
     clippy::indexing_slicing,
@@ -18,7 +18,13 @@ struct Panel(BTreeMap<String, Facts>);
 )]
 impl Panel {
     fn new() -> Self {
-        let mut panel = Self(BTreeMap::new());
+        let mut panel = Self(
+            BTreeMap::new(),
+            vec![Running {
+                at: node("root"),
+                is: Some(crate::text_editor::APPLICATION.into()),
+            }],
+        );
         panel.put("root", 75, "", &["window"]);
         panel.put("window", 23, "note.txt", &["field", "list", "decoy"]);
         panel.put("field", 61, "", &[]);
@@ -56,10 +62,7 @@ impl Panel {
 }
 impl AccessibilityTree for Panel {
     fn applications(&self) -> Result<Vec<Running>, TreeFault> {
-        Ok(vec![Running {
-            at: node("root"),
-            is: Some(crate::text_editor::APPLICATION.into()),
-        }])
+        Ok(self.1.clone())
     }
     fn facts(&self, at: &NodeAt) -> Result<Facts, TreeFault> {
         self.0.get(&at.object).cloned().ok_or(TreeFault::Vanished)
@@ -193,5 +196,25 @@ fn reject_lookalike_controls_and_a_second_window() {
     let mut p = Panel::new();
     p.put("second", 23, "", &[]);
     p.get("root").children.push(node("second"));
+    assert!(!p.matches());
+}
+
+#[test]
+fn a_matching_panel_cannot_override_a_wrong_or_ambiguous_owner() {
+    let mut p = Panel::new();
+    p.1.push(Running {
+        at: node("duplicate"),
+        is: Some(crate::text_editor::APPLICATION.into()),
+    });
+    assert!(!p.matches());
+    p.1 = vec![Running {
+        at: node("root"),
+        is: Some("org.example.Other".into()),
+    }];
+    assert!(!p.matches());
+    p.1 = vec![Running {
+        at: node("root"),
+        is: None,
+    }];
     assert!(!p.matches());
 }
