@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: da800a4842a94c87510c906897e161737a0bf0b5
+          ref: 8fe15d0f09434786441700bb0bbfc6e9ef934bcc
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
@@ -194,7 +194,7 @@ jobs:
                       let sibling = std::fs::File::open(Path::new(prefix).join(other))?;
                       let check = |id: &str, f: &std::fs::File, stop: usize| {
                           let mut calls = 0;
-                          alo_adapters::editor_properties::matches_pinned_document(
+                          let result = alo_adapters::editor_properties::matches_pinned_document(
                               &tree,
                               &field,
                               id,
@@ -205,13 +205,18 @@ jobs:
                                   calls != stop
                               },
                           )
-                          .map_err(|_| "combined observation failed")
+                          .map_err(|_| "combined observation failed")?;
+                          if stop != 0 && calls != stop {
+                              return Err("unexpected authority check count");
+                          }
+                          Ok::<bool, &'static str>(result)
                       };
                       if check(&instance, &pin, 0)? {
                           bound.push(which);
                           if check(&instance, &sibling, 0)?
                               || check("invalid", &pin, 0)?
                               || check(&instance, &pin, 3)?
+                              || check(&instance, &pin, 8)?
                           {
                               return Err("sibling, invalid launch or simulated revocation accepted".into());
                           }
