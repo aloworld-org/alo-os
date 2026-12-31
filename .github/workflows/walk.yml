@@ -368,7 +368,7 @@ jobs:
                   assert act and role in ('push button','toggle button','button')
                   actions=ask(access,h,n,'org.a11y.atspi.Action','GetActions')
                   print('properties action names',[str(a[0]) for a in actions],flush=True)
-                  assert len(actions)==1 and str(actions[0][0]) in ('click','activate','toggle')
+                  assert len(actions)==1 and str(actions[0][0])=='Click'
                   assert ask(access,h,n,'org.a11y.atspi.Action','DoAction',dbus.Int32(0))
                   return
               if stage is not None:
