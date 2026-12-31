@@ -73,7 +73,7 @@ Walk. The archive task also identified `note.txt` inside `box.tar.gz` (27).
 
 | Journey | Desktop evidence | Remaining pilot check |
 |---|---|---|
-| Dolphin | Listed all five files (21) and confirmed closure (39). | Repeat with participant permissions and check window controls. |
+| Dolphin | Listed all five files (21) and confirmed closure (39). | Verify scoped closure and window controls on the candidate. |
 | Papers | Opened `brief.pdf` and answered page 1 (33). | Confirm the page reply with scoped access on the candidate. |
 | Firefox | Opened `guide.html` and answered “Cedar garden” (36), the heading on the page. | Check the same heading with scoped access on the candidate. |
 | Loupe | Identified `picture.png` and viewer controls (24). Dolphin also opened the picture in Loupe (30). | Verify the selected picture and controls with scoped access. |
@@ -112,8 +112,27 @@ Stop revoked the grant. The observer found no active request after eight
 seconds. The task stayed stopped (50) with the original request restored
 as a draft (52). No action or approval replayed during the 15-second check.
 A new request needed fresh permission (54) and denial gave no access (55).
-The scoped task ended before a window read. A scoped description of the
-folder still needs verification.
+That task ended before a window read.
+
+### Dolphin description after Stop and denial on 31 December
+
+The [fresh Fedora KVM Walk](https://github.com/aloworld-org/alo-os/actions/runs/52994133258)
+on main `1331734` passed all 115 checks with none skipped or unreached.
+The installed agent and daemon used local Qwen 7B. The 33 application
+checks ran under scripted full access, including an independent match
+for the 29 bytes saved in Text Editor.
+
+With Ask each time enabled, Stop revoked the first Dolphin grant. Recovery
+showed no replay for 15 seconds. Denying the next task gave no access.
+A third task requested fresh permission. The script selected **This task**
+for Dolphin (frame 57) and **Allow once** for launch (58). The daemon
+recorded one launch followed by one window read. Ask alo listed all five
+synthetic files (59). No further action or approval appeared for 15 seconds.
+
+[This task](docs/design/when-alo-asks-for-an-application.md) limits the
+grant’s lifetime. Other tasks can use Dolphin until the granting window
+closes or the task stops. This run did not test concurrent tasks or
+closing Dolphin with scoped access.
 
 ### Text Editor recovery on 31 December
 
