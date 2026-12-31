@@ -73,6 +73,7 @@ fn drawn(
         .say(&status_is.word().key(), &alo_strings::Filling::nothing())
         .into_text();
     let words = TheWordsInATaskWindow {
+        compact: None,
         title,
         kind,
         status: if status.is_some() { &said } else { "" },

@@ -2373,7 +2373,10 @@ tasks.status.stopped	Stopped
 tasks.status.stopping	Stopping…
 tasks.status.waiting	Waiting for your permission
 tasks.status.working	alo is working
+tasks.window.ask-title	Ask alo
+tasks.window.follow-up	Ask a follow-up…
 tasks.window.kind	alo task
+tasks.window.on-device	On device
 tasks.window.scope	Permissions and model choices apply to this task.
 telling.carry-on	You can carry on. Nothing else on this machine depends on the agent, and nothing here is waiting for you to do anything about this
 telling.runs-them-anyway	That is said once: alo OS will run these weights whenever you choose them, and will not mention their size again by itself

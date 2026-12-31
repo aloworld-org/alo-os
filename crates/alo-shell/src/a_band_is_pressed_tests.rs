@@ -200,7 +200,20 @@ fn the_builtin_mascot_focuses_the_composer_without_sending_a_request() {
             true,
             crate::every_kind_of_band_testing::A_DISPLAY.into(),
         );
-        let target = crate::alos_band_in_a_window::mascot(&edge).expect("space for mascot");
+        let target = crate::alos_band_in_a_window::ask_target(
+            &edge,
+            matches!(
+                it.band,
+                crate::the_bands_over_alos_windows::AlosBand::ATask(_)
+            ),
+        )
+        .expect("space for mascot");
+        if matches!(
+            it.band,
+            crate::the_bands_over_alos_windows::AlosBand::ATask(_)
+        ) {
+            assert_eq!(target.loc.x, edge.strip.loc.x + 8);
+        }
         let at = (target.loc.x + 22, target.loc.y + 22);
         the_pointer_at(&mut it.server, at.into());
         it.server.the_composer.it_gave_the_keyboard_up();

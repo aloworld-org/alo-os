@@ -64,6 +64,7 @@ const fn is_a_message(kind: WhoseBlock) -> bool {
 /// piece of ink is a block's words or a label.
 fn drawn(said: &[WhatWasSaid<'_>], scale: DisplayScale) -> Vec<Inked> {
     let words = TheWordsInATaskWindow {
+        compact: None,
         title: "",
         kind: "",
         status: "",

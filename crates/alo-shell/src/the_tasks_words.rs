@@ -31,6 +31,8 @@ use crate::task_text::{TheWordsInATaskWindow, WhatWasSaid};
 /// One task window's words, owned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ATasksWords {
+    /// Follow-up, local processing label and task details shortcut for an empty local reply.
+    compact: Option<(String, String, String)>,
     /// Where its window is on this display.
     at: Rectangle<i32, Physical>,
     /// Its place in the list of tasks.
@@ -134,7 +136,22 @@ impl TheTasksWords {
             .enumerate()
             .filter_map(|(place, (task, at))| {
                 let at = (*at)?;
+                let compact = task.its_status() == alo_tasks::TheStatus::Complete
+                    && !task.model().answering().causes_egress()
+                    && !task.model().a_change_is_waiting()
+                    && !task.paused()
+                    && !task.inspecting()
+                    && task.the_draft().is_empty()
+                    && task.held().is_none()
+                    && task.permissions().asking().is_none();
                 Some(ATasksWords {
+                    compact: compact.then(|| {
+                        (
+                            say(alo_tasks::words::FOLLOW_UP),
+                            say(alo_tasks::words::ON_DEVICE),
+                            say(alo_tasks::words::DETAILS_HINT),
+                        )
+                    }),
                     at,
                     place,
                     scroll: task.scroll(),
@@ -333,6 +350,9 @@ impl TheTasksWords {
                 a_provider_answers: one.a_provider_answers,
                 how_many_files: one.files.len(),
                 words: TheWordsInATaskWindow {
+                    compact: one.compact.as_ref().map(|(reply, source, details)| {
+                        (reply.as_str(), source.as_str(), details.as_str())
+                    }),
                     title: &one.title,
                     kind: &one.kind,
                     status: &one.status,
@@ -497,12 +517,49 @@ fn inspection(task: &ATask, strings: &Strings) -> Vec<(alo_tasks::WhoseBlock, Ma
 fn as_drawn(turn: &alo_tasks::Turn) -> MarkedWords {
     match turn.who() {
         alo_tasks::WhoSaidIt::Alo | alo_tasks::WhoSaidIt::AloAsking => {
-            MarkedWords::read_from(turn.said())
+            file_list(turn.said()).unwrap_or_else(|| MarkedWords::read_from(turn.said()))
         }
         alo_tasks::WhoSaidIt::ThePerson | alo_tasks::WhoSaidIt::AloProposing => {
             MarkedWords::as_said(turn.said())
         }
     }
+}
+
+/// Present the bounded sample from the local Dolphin reader as inert rows.
+/// Never treat a label as markup, a path to open or a verified action.
+/// Keep any preceding access or recovery notice intact.
+fn file_list(reply: &str) -> Option<MarkedWords> {
+    use crate::alos_marked_words::HowItIsMarked::{Heading, Plain};
+    let (notice, line) = reply.rsplit_once('\n').unwrap_or(("", reply));
+    let labels = line.strip_prefix("Dolphin shows “")?.strip_suffix("”.")?;
+    let mut list = MarkedWords::default();
+    let mut names = Vec::new();
+    for name in labels.split("”, “") {
+        let (stem, ext) = name.rsplit_once('.')?;
+        if names.len() == 5
+            || names.contains(&name)
+            || stem.is_empty()
+            || name.len() > 120
+            || !ext.chars().any(char::is_alphabetic)
+            || !ext.chars().all(char::is_alphanumeric)
+            || !name
+                .chars()
+                .all(|c| c.is_alphanumeric() || matches!(c, '.' | '-' | '_' | ' '))
+        {
+            return None;
+        }
+        names.push(name);
+    }
+    list.push(&format!("Dolphin  ·  {}", names.len()), Heading);
+    for name in names {
+        list.push("\n•   ", Plain);
+        list.push(name, Plain);
+    }
+    if !notice.is_empty() {
+        list.push("\n\n", Plain);
+        list.push(notice, Plain);
+    }
+    Some(list)
 }
 
 /// Which kind of block one turn is drawn as.

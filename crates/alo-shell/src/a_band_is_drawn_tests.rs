@@ -113,8 +113,8 @@ fn every_kind_of_alo_window_says_its_title_and_name() {
             crate::the_bands_over_alos_windows::AlosBand::ATask(_) => {
                 assert_eq!(
                     (title.as_str(), says.application.as_deref()),
-                    ("tidy my invoices", Some("alo")),
-                    "a task window's band is not the request · alo"
+                    ("Ask alo", None),
+                    "keep the request in the conversation"
                 );
             }
             crate::the_bands_over_alos_windows::AlosBand::Its(_) => {
@@ -133,4 +133,40 @@ fn the_idle_mascot_leaves_full_screen_and_the_working_indicator_clear() {
     assert!(!super::show_idle_mascot(false, true));
     assert!(!super::show_idle_mascot(true, false));
     assert!(!super::show_idle_mascot(true, true));
+}
+
+#[test]
+fn transfer_slot_stays_clear_of_every_task_control() {
+    let mut it = opened(
+        crate::every_kind_of_band_testing::Kind::ATask,
+        "transfer-slot",
+    );
+    let mut fonts = crate::WindowControlLabels::new().expect("fonts").fonts;
+    let mut previous = None;
+    for point in [FAR_AWAY.into(), on_the_band(it.window)] {
+        the_pointer_at(&mut it.server, point);
+        let edge = it
+            .server
+            .the_band_drawn(
+                &ABand::Alos(it.band),
+                &crate::approval_testing::words(),
+                &mut fonts,
+                (A_DISPLAY, 100),
+            )
+            .expect("band");
+        let slot = edge.transfer_slot.expect("transfer slot");
+        assert!(
+            edge.where_it_is_on_the_display()
+                .expect("area")
+                .contains_rect(slot)
+        );
+        if let Some(at) = previous {
+            assert_eq!(slot, at);
+            assert!(!edge.where_its_controls_are_on_the_display().is_empty());
+            for (_, control) in edge.where_its_controls_are_on_the_display() {
+                assert!(!slot.overlaps(*control));
+            }
+        }
+        previous = Some(slot);
+    }
 }

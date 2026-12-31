@@ -39,6 +39,7 @@ pub(super) fn two_files() -> Vec<String> {
 /// in exactly as `the_docks_words` hands the Dock's.
 pub(super) fn the_words(files: &[String]) -> crate::task_text::TheWordsInATaskWindow<'_> {
     crate::task_text::TheWordsInATaskWindow {
+        compact: None,
         title: "Prepare the launch presentation",
         kind: "alo task \u{b7} Work",
         status: "alo is working",
@@ -378,6 +379,7 @@ fn the_words_are_drawn_and_an_empty_window_draws_none() {
     let at = Rectangle::new((120, 80).into(), (1040, 800).into());
 
     let nothing = crate::task_text::TheWordsInATaskWindow {
+        compact: None,
         title: "",
         kind: "",
         status: "",
@@ -469,6 +471,7 @@ fn no_word_is_drawn_outside_the_window() {
     let at = Rectangle::new((120, 80).into(), (1040, 800).into());
 
     let long = crate::task_text::TheWordsInATaskWindow {
+        compact: None,
         title: "Prepare the launch presentation and then also summarise every \
                 single one of the attached documents in considerable detail",
         ..the_words(&files)
@@ -523,6 +526,7 @@ fn a_persons_words_are_drawn_further_right_than_alos() {
     let said = what_was_said();
     let mut fonts = cosmic_text::FontSystem::new();
     let silent = crate::task_text::TheWordsInATaskWindow {
+        compact: None,
         title: "",
         kind: "",
         status: "",
@@ -916,6 +920,7 @@ fn a_long_title_keeps_to_one_line_and_ends_in_an_ellipsis() {
     let mut fonts = cosmic_text::FontSystem::new();
     let at = Rectangle::new((120, 80).into(), (1040, 800).into());
     let long = crate::task_text::TheWordsInATaskWindow {
+        compact: None,
         title: "rename /home/alo/Documents/march-invoice.pdf to invoice-march.pdf and then \
                 tell me what else is in that folder",
         ..the_words(&files)
@@ -1372,4 +1377,42 @@ fn a_tick_is_drawn_before_each_line() {
         without.panel.pixels, with.panel.pixels,
         "nothing was drawn in the panel for the two lines"
     );
+}
+
+#[test]
+fn compact_reply_aligns_the_prompt_and_destination_with_send() {
+    let at = Rectangle::new((0, 0).into(), (1040, 800).into());
+    let mut text = the_words(&[]);
+    text.status_is = alo_tasks::TheStatus::Complete;
+    text.status = "Complete";
+    text.compact = Some(("Ask a follow-up…", "On device", "F7 Task details"));
+    let mut fonts = cosmic_text::FontSystem::new();
+    let scale = crate::display_scale::DisplayScale::ONE;
+    let draw = |fonts: &mut cosmic_text::FontSystem, cloud| {
+        furniture(
+            at,
+            a_look(),
+            0,
+            &text,
+            &[],
+            alo_tasks::TheScroll::at_the_newest(),
+            alo_tasks::TheOneButton::NothingToSend,
+            cloud,
+            fonts,
+            scale,
+        )
+        .expect("task")
+    };
+    let send = crate::a_press_on_the_one_button::the_one_buttons_place(at, scale).expect("button");
+    let local = draw(&mut fonts, false);
+    let aligned = local
+        .inked
+        .iter()
+        .filter(|line| {
+            line.area.loc.y >= send.loc.y
+                && line.area.loc.y + line.area.size.h <= send.loc.y + send.size.h
+        })
+        .count();
+    assert_eq!(aligned, 2);
+    assert!(draw(&mut fonts, true).inked.len() > local.inked.len());
 }
