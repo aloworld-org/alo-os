@@ -2,7 +2,7 @@
 //! Its panel follows the visible page. Inactive tabs also expose paths, so
 //! neither a title nor an arbitrary matching label identifies the page.
 
-use crate::places_for_text::{EDITABLE, FOCUSED, SHOWING, holds};
+use crate::places_for_text::{EDITABLE, FOCUSED, SHOWING, holds, is_one_line};
 use crate::walking::{DEEPEST, MOST_ASKED};
 use crate::{AccessibilityTree, NodeAt, Role, TreeFault};
 use std::collections::BTreeSet;
@@ -47,6 +47,7 @@ pub fn matches_pinned_document(
     let last = tree.facts(field)?;
     Ok(current()
         && last.role == TEXT
+        && !is_one_line(last.role, &last.states)
         && holds(&last.states, SHOWING)
         && holds(&last.states, EDITABLE)
         && holds(&last.states, FOCUSED))
@@ -120,7 +121,10 @@ fn scan_panel(
             windows += 1;
         }
         if facts.role == TEXT && holds(&facts.states, EDITABLE) && showing {
-            if at != *field || !holds(&facts.states, FOCUSED) {
+            if at != *field
+                || !holds(&facts.states, FOCUSED)
+                || is_one_line(facts.role, &facts.states)
+            {
                 return Ok(false);
             }
             fields.push(window);
