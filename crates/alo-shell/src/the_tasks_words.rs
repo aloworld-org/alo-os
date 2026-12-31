@@ -31,6 +31,7 @@ use crate::task_text::{TheWordsInATaskWindow, WhatWasSaid};
 /// One task window's words, owned.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct ATasksWords {
+    /// Follow-up, local processing label and task details shortcut for an empty local reply.
     compact: Option<(String, String, String)>,
     /// Where its window is on this display.
     at: Rectangle<i32, Physical>,

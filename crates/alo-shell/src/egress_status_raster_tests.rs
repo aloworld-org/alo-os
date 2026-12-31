@@ -674,11 +674,17 @@ fn desktop_transfer_uses_the_title_slot_until_inspected() {
     assert!(idle.is_empty());
     assert_eq!(idle.band, None);
     compact.for_desktop(Some(slot), None, light(), false);
-    assert_eq!(compact.band, Some(slot));
+    assert_eq!(compact.band, None);
     assert!(compact.inked.is_empty());
     assert_eq!(compact.washed.len(), 1);
-    let mark = compact.washed.first().expect("transfer arrow");
-    assert!(mark.pixels.chunks_exact(4).any(|p| p[3] > 0));
+    let mark = compact.washed.first().unwrap();
+    assert!(
+        mark.pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|[_, _, _, a]| *a > 0)
+    );
     assert!(slot.contains((mark.area.loc.x, mark.area.loc.y)));
     let before = details.inked.clone();
     details.for_desktop(Some(slot), Some((770, 52).into()), light(), false);
@@ -690,7 +696,7 @@ fn desktop_transfer_uses_the_title_slot_until_inspected() {
 #[test]
 fn desktop_transfer_still_shows_without_a_task() {
     let mut active = drawn_as(&asking(), light());
-    let lamp = active.rows.first().expect("sender").mark;
+    let lamp = active.rows.first().unwrap().mark;
     active.for_desktop(None, None, light(), false);
     assert_eq!(active.band, Some(lamp));
     assert!(!active.washed.is_empty());

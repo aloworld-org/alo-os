@@ -178,7 +178,8 @@ impl EgressStatusPicture {
         if !details {
             self.inked.clear();
             self.washed.clear();
-            self.band = Some(target);
+            // A window-local icon must not reserve the desktop above that window.
+            self.band = slot.is_none().then_some(target);
         }
         if slot.is_none() && !details {
             let measure = Measure::at(look.scale, crate::display_scale::DisplayScale::ONE);

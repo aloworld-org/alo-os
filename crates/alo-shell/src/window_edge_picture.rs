@@ -99,9 +99,10 @@ pub struct EdgePicture {
     /// Whose band this is, once the one drawing road says
     /// (`crate::a_band_is_drawn`).
     band: Option<crate::which_band::ABand>,
+    /// Unoccupied title-bar target immediately before the task controls.
+    pub(crate) transfer_slot: Option<Rectangle<i32, Physical>>,
     /// Where the band is on the display, in its pixels — [`None`] for a
     /// picture of alo's border alone, its band off the screen.
-    pub(crate) transfer_slot: Option<Rectangle<i32, Physical>>,
     on_the_display: Option<Rectangle<i32, Physical>>,
     /// Each control drawn and where, in the display's pixels: empty at rest.
     controls_on_the_display: Vec<(crate::window_edge::OnTheEdge, Rectangle<i32, Physical>)>,
