@@ -92,6 +92,32 @@ and matched the synthetic marker field after a scripted window switch.
 All files stayed unchanged. Focus and process identity alone cannot prove
 the active file. Stop during a scoped write remains untested.
 
+### Text Editor recovery on 31 December
+
+The [standard Fedora Walk](https://github.com/aloworld-org/alo-os/actions/runs/52925223951)
+on main `e7457e8` passed 270 checks and skipped the 33 application checks.
+The [focused Fedora KVM Walk](https://github.com/aloworld-org/alo-os/actions/runs/52926583670)
+tested `8fe15d0` with local Qwen2.5 7B Instruct. It passed all 65 checks
+with none skipped or unreached. Neither run repeated the full application suite.
+
+After scripted approval, Text Editor opened `note.txt` (frame 28). Ask alo
+explained that it could not verify the document and refused to edit it.
+F5 restored the draft (30). The added words “Check first.” survived a second
+F5 (31–32). No request replay or new approval appeared during the next
+15 seconds. Both synthetic notes retained their bytes and metadata.
+
+After the request ended, a read-only observer matched only the active note
+as the test switched between two same-name tabs and back. It rejected a
+swapped file descriptor, an invalid launch ID and simulated loss of authority
+before and during the properties scan. The observer used a fixture launch ID
+and an open English Document Properties panel.
+
+**Scoped save remains unverified.** The daemon still needs to bind the
+launcher identity and live grant to the active document, obtain separate
+approval for the exact edit and protect the target through the write.
+Test real revocation and Stop during editing, recovery without replay and
+an independent byte comparison before accepting this journey.
+
 Keep invitations on hold pending the five candidate journeys, controls,
 onboarding, update and rollback evidence. Track independent human setup,
 host hardware, security and privacy review, licensing, support and the
