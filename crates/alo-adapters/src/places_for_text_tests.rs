@@ -287,10 +287,13 @@ impl crate::AccessibilityTree for Editors {
 #[test]
 fn the_launched_editor_is_walked_alone_and_rechecked() {
     use super::{EDITABLE, FOCUSED, SHOWING, SINGLE_LINE, editor_field_in_instance};
-    let select = |tree: Editors| editor_field_in_instance(&tree, "42");
+    let select = |tree: Editors| editor_field_in_instance(&tree, "42", || true);
     let refused = Err(crate::TreeFault::Vanished);
     assert_eq!(select(Editors::default()), Ok(node("/field")));
-    assert_eq!(editor_field_in_instance(&Editors::default(), "43"), refused);
+    assert_eq!(
+        editor_field_in_instance(&Editors::default(), "43", || true),
+        refused
+    );
     assert_eq!(
         select(Editors {
             next_root: "/changed",
@@ -320,6 +323,25 @@ fn the_launched_editor_is_walked_alone_and_rechecked() {
                 ..Editors::default()
             }),
             refused
+        );
+    }
+}
+
+#[test]
+fn stop_during_editor_discovery_discards_the_target() {
+    // Owner, root facts, field facts, attributes, owner again, final handoff.
+    for stop in 1..=6 {
+        let tree = Editors::default();
+        let mut calls = 0;
+        let result = super::editor_field_in_instance(&tree, "42", || {
+            calls += 1;
+            calls != stop
+        });
+        assert_eq!(result, Err(crate::TreeFault::Vanished));
+        assert_eq!(calls, stop);
+        assert_eq!(
+            tree.calls.get(),
+            usize::from(stop > 1) + usize::from(stop > 5)
         );
     }
 }
