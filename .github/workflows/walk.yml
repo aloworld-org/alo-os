@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 13317348b4d7c94168ea658ab7ec5c2651c2dcfa
+          ref: 8ef970506a0fa0d28e5cf2389d53bf44870bc1cb
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
