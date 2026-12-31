@@ -21,8 +21,8 @@ const TEXT: u32 = 61;
 /// Check the previously selected field, native page and pinned file together.
 /// Supply only the launcher's instance ID, the granted path and its original
 /// open descriptor. The caller must check live authority, cancellation and
-/// the deadline in `current`. Recheck between stages, including after the
-/// bounded panel walk and final field read.
+/// the deadline in `current`. Recheck before each tree lookup and
+/// after the final field read. An in-flight lookup cannot be interrupted.
 ///
 /// This read-only observation is not a write permit or an atomic operation.
 /// The caller still needs separate approval and exclusive access for an edit.
@@ -38,7 +38,7 @@ pub fn matches_pinned_document(
     mut current: impl FnMut() -> bool,
 ) -> Result<bool, TreeFault> {
     let same_file = || tree.editor_sees_file(&field.holder, instance, path, pinned);
-    if !current() || !same_file() || !current() || !shows_document(tree, field, path)? {
+    if !current() || !same_file() || !current() || !scan_panel(tree, field, path, &mut current)? {
         return Ok(false);
     }
     if !current() || !same_file() || !current() {
@@ -64,6 +64,15 @@ pub fn shows_document(
     tree: &dyn AccessibilityTree,
     field: &NodeAt,
     path: &Path,
+) -> Result<bool, TreeFault> {
+    scan_panel(tree, field, path, || true)
+}
+
+fn scan_panel(
+    tree: &dyn AccessibilityTree,
+    field: &NodeAt,
+    path: &Path,
+    mut current: impl FnMut() -> bool,
 ) -> Result<bool, TreeFault> {
     let (Some(name), Some(folder)) = (path.file_name(), path.parent()) else {
         return Ok(false);
@@ -96,6 +105,9 @@ pub fn shows_document(
             || depth > DEEPEST
         {
             return Err(TreeFault::Vanished);
+        }
+        if !current() {
+            return Ok(false);
         }
         let facts = tree.facts(&at)?;
         if facts.unlisted_children {
@@ -151,6 +163,7 @@ pub fn shows_document(
     Ok(list == other
         && labels[0] == ["File Name", name.to_str().ok_or(TreeFault::Vanished)?]
         && labels[1] == ["Location", folder.to_str().ok_or(TreeFault::Vanished)?]
+        && current()
         && root()? == start)
 }
 

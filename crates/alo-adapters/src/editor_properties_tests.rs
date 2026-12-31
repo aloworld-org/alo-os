@@ -12,6 +12,7 @@ fn node(object: &str) -> NodeAt {
 
 #[derive(Default)]
 struct Changes {
+    lookups: std::cell::Cell<usize>,
     peers: std::cell::Cell<usize>,
     fail_peer: Option<usize>,
     reads: std::cell::Cell<usize>,
@@ -71,6 +72,7 @@ impl Panel {
 }
 impl AccessibilityTree for Panel {
     fn applications(&self) -> Result<Vec<Running>, TreeFault> {
+        self.2.lookups.set(self.2.lookups.get() + 1);
         Ok(self.1.clone())
     }
     fn editor_sees_file(
@@ -80,6 +82,7 @@ impl AccessibilityTree for Panel {
         path: &Path,
         pinned: &std::fs::File,
     ) -> bool {
+        self.2.lookups.set(self.2.lookups.get() + 1);
         let count = self.2.peers.get() + 1;
         self.2.peers.set(count);
         holder == ":1.7"
@@ -89,6 +92,7 @@ impl AccessibilityTree for Panel {
             && self.2.fail_peer != Some(count)
     }
     fn facts(&self, at: &NodeAt) -> Result<Facts, TreeFault> {
+        self.2.lookups.set(self.2.lookups.get() + 1);
         if at.object == "field" {
             let previous = self.2.reads.get();
             self.2.reads.set(previous + 1);
@@ -271,18 +275,20 @@ fn observe(panel: &Panel, stop: usize) -> std::io::Result<bool> {
 
 #[test]
 fn loss_of_authority_stops_the_next_lookup() -> std::io::Result<()> {
-    for (stop, peers, reads) in [
-        (1, 0, 0),
-        (2, 1, 0),
-        (3, 1, 1),
-        (4, 2, 1),
-        (5, 2, 2),
-        (6, 2, 2),
-    ] {
+    // Two peer checks, two registry snapshots, every node and a final field read.
+    let lookups = Panel::new().0.len() + 5;
+    for stop in 1..=lookups + 1 {
         let p = Panel::new();
-        assert_eq!(observe(&p, stop)?, stop == 6);
+        assert!(!observe(&p, stop)?);
+        assert_eq!(p.2.lookups.get(), stop - 1, "stop at check {stop}");
+        let peers = usize::from(stop > 1) + usize::from(stop >= lookups);
+        // The focused field is third in the walk and read again at the end.
+        let reads = usize::from(stop > 5) + usize::from(stop > lookups);
         assert_eq!((p.2.peers.get(), p.2.reads.get()), (peers, reads));
     }
+    let p = Panel::new();
+    assert!(observe(&p, lookups + 2)?);
+    assert_eq!(p.2.lookups.get(), lookups);
     Ok(())
 }
 
