@@ -178,8 +178,9 @@ fn at_one_hundred_the_whole_dock_draws_the_bytes_it_drew_before() {
 /// `#F5F6F7` (`dock_composer_field_tests` holds what changed). It was
 /// `0x4827_adf7_3434_8602`, and the left Dock's below was
 /// `0xc443_f861_4e9e_6c8c`.
-/// Updated for the idle greeting. Check the original bytes separately below.
-const BOTTOM_BEFORE: u64 = 0x59ab_fec5_bf8d_941b;
+/// The idle Ask bubble replaces the wave (0x59ab_fec5_bf8d_941b).
+/// The test below checks the original pixels outside its slot.
+const BOTTOM_BEFORE: u64 = 0x6a2f_305f_5302_6cb4;
 
 #[test]
 fn the_idle_greeting_is_the_only_change_to_the_bottom_dock() {
