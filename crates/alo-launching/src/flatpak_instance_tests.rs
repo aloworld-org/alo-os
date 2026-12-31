@@ -100,3 +100,84 @@ fn the_scope_is_the_one_flatpak_names() {
         None
     );
 }
+
+const EDITOR: &str = "/usr/bin/flatpak run --branch=stable --arch=x86_64 --command=gnome-text-editor --file-forwarding org.gnome.TextEditor @@u %U @@";
+const NOTE: &str = "/var/home/alo/one note %U.txt";
+
+fn planned(exec: &str, note: &str, fd: i32, bus: bool) -> Option<Vec<String>> {
+    let entry = crate::TheEntry {
+        kind: Some("Application".into()),
+        exec: Some(exec.into()),
+        bus_activatable: bus,
+        ..Default::default()
+    };
+    standalone_editor(&entry, std::path::Path::new(note), fd)
+}
+
+#[test]
+fn one_forwarded_note_in_a_new_instance_without_bus_activation() {
+    for bus in [true, false] {
+        for (marker, code) in [("@@u", "%U"), ("@@", "%F")] {
+            let exec = EDITOR.replace("@@u %U", &format!("{marker} {code}"));
+            let expected = [
+                "/usr/bin/flatpak",
+                "run",
+                "--instance-id-fd=7",
+                "--branch=stable",
+                "--arch=x86_64",
+                "--command=gnome-text-editor",
+                "--file-forwarding",
+                "org.gnome.TextEditor",
+                "--standalone",
+                marker,
+                NOTE,
+                "@@",
+            ];
+            assert_eq!(
+                planned(&exec, NOTE, 7, bus),
+                Some(expected.map(str::to_owned).to_vec())
+            );
+        }
+    }
+}
+
+#[test]
+fn no_substitution_of_the_editor_or_its_arguments() {
+    for (from, to) in [
+        ("/usr/bin", "/tmp"),
+        ("run ", "run --filesystem=host "),
+        ("stable", "beta"),
+        ("gnome-text-editor", "sh"),
+        ("org.gnome.TextEditor", "org.gnome.Other"),
+        ("--file-forwarding", "--instance-id-fd=4"),
+        ("@@u", "@@bad"),
+        ("%U", "/other"),
+        ("%U", "%f.bak"),
+        ("%U", "%U %U"),
+        ("%U", "%U @@ --new-window"),
+        ("%U @@", "%U"),
+    ] {
+        assert_eq!(
+            planned(&EDITOR.replace(from, to), NOTE, 7, true),
+            None,
+            "{from} → {to}"
+        );
+    }
+    for path in [
+        "relative",
+        "--help",
+        "/",
+        "/home/../other",
+        "/a/./b",
+        "/a//b",
+        "/a/",
+        "/a\0b",
+    ] {
+        assert_eq!(planned(EDITOR, path, 7, false), None, "{path}");
+    }
+    assert_eq!(planned(EDITOR, NOTE, 2, true), None);
+    assert_eq!(
+        planned(EDITOR, NOTE, 7, true),
+        planned(EDITOR, NOTE, 7, false)
+    );
+}
