@@ -71,7 +71,10 @@ impl Editors {
                 && on_time(now.saturating_duration_since(began))
             {
                 match reply.poll() {
-                    Ok(Some(_)) => {
+                    Ok(Some(instance)) => {
+                        let Ok(id) = instance.parse::<std::num::NonZeroU32>() else {
+                            return matches!(launch.child.try_wait(), Ok(None));
+                        };
                         eprintln!("alo-desktop: verified standalone Text Editor launcher");
                         eprintln!(
                             "alo-desktop: {}",
@@ -80,7 +83,7 @@ impl Editors {
                                 Opened::InTheirWindow,
                             )
                         );
-                        ask.answered(Opened::InTheirWindow);
+                        ask.answered(Opened::Standalone(id));
                     }
                     Ok(None) => launch.pending = Some((ask, reply, began)),
                     Err(_) => {}

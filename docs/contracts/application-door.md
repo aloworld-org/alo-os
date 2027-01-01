@@ -745,7 +745,20 @@ list and the file's real place have all answered.
 → open-file <application> <path>
 ← opened-in-alos-copy | opened-in-their-window | not-installed
   | takes-no-file | no-copy-of-its-own | could-not-start
+
+→ open-scoped-note org.gnome.TextEditor <path>
+← opened-standalone <instance> | not-installed | takes-no-file
+  | no-copy-of-its-own | could-not-start
 ```
+
+For scoped Text Editor grants the daemon requests a standalone instance.
+The desktop still enforces the window setting. It returns the verified
+Flatpak instance on the requesting connection only. The number is a nonzero
+32-bit unsigned decimal integer without leading zeros. The daemon accepts
+one newline-terminated answer followed by EOF. Success for the other
+request type, extra data or a missing receipt cannot establish an opening.
+The instance stays out of the journal and task history. It identifies a
+launch only. It cannot authorize typing or prove which document is active.
 
 - **The path is everything after the identifier**, so a file name with a space
   in it is one path. It is absolute — on this machine it begins with `/`, so it

@@ -51,8 +51,14 @@ impl AskedToOpenAFile {
     /// Answer where it opened, or why it did not, and let the connection go.
     /// A daemon that has gone is not told.
     pub fn answered(mut self, opened: Opened) {
-        let _ = self.talking.write_all(opened.written().as_bytes());
-        let _ = self.talking.write_all(b"\n");
+        match opened {
+            Opened::Standalone(id) => {
+                let _ = writeln!(self.talking, "{} {id}", opened.written());
+            }
+            _ => {
+                let _ = writeln!(self.talking, "{}", opened.written());
+            }
+        }
         let _ = self.talking.flush();
     }
 }
@@ -95,5 +101,18 @@ mod tests {
         let mut daemon = daemon;
         daemon.read_to_string(&mut heard).unwrap();
         assert_eq!(heard, "opened-in-alos-copy\n");
+    }
+    #[test]
+    fn scoped_receipt_returns_the_instance_only_on_the_pending_socket() {
+        let (mut daemon, desktop) = UnixStream::pair().unwrap();
+        let asked = ToOpenAFile::read("open-scoped-note org.gnome.TextEditor /home/alo/note.txt")
+            .unwrap()
+            .unwrap();
+        let status = Opened::Standalone(std::num::NonZeroU32::new(42).unwrap());
+        AskedToOpenAFile::of(asked.clone(), desktop).answered(status);
+        let mut reply = String::new();
+        daemon.read_to_string(&mut reply).unwrap();
+        assert_eq!(reply, "opened-standalone 42\n");
+        assert_eq!(asked.answer(&reply), Some(status));
     }
 }

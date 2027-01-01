@@ -66,7 +66,7 @@ time.sleep(1)
     for (installed, name, expected) in [
         (false, "my note.txt", "could-not-start\n"),
         (true, "bad.txt", ""),
-        (true, "my note.txt", "opened-in-their-window\n"),
+        (true, "my note.txt", "opened-standalone 42\n"),
     ] {
         if installed {
             std::fs::write(

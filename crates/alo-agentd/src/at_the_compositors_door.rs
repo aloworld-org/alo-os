@@ -39,7 +39,7 @@
 //! matters — a wedged compositor must not hold a turn open for ever — and
 //! `PATIENCE` is it.
 
-use std::io::{BufRead as _, BufReader, Write as _};
+use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -302,21 +302,24 @@ impl TheDoorTheCompositorServes for AtTheCompositorsDoor {
             .map_err(|why| NotAtTheDoor::NotAnswered {
                 why: why.to_string(),
             })?;
+        // One bounded packet through EOF. A second answer invalidates both.
         let mut heard = String::new();
-        let read = BufReader::new(&talking)
-            .read_line(&mut heard)
+        talking
+            .take(64)
+            .read_to_string(&mut heard)
             .map_err(|why| NotAtTheDoor::NotAnswered {
                 why: why.to_string(),
             })?;
-        if read == 0 {
-            return Err(NotAtTheDoor::NotAnswered {
-                why: "the compositor closed the connection without answering".to_owned(),
-            });
-        }
-        // As for an act: an unknown word is never read as opened.
-        alo_acting::Opened::read(&heard).ok_or_else(|| NotAtTheDoor::NotAnswered {
-            why: format!("the compositor answered {heard:?}, which this machine does not know"),
-        })
+        asked
+            .answer(&heard)
+            .inspect(|status| {
+                if matches!(status, alo_acting::Opened::Standalone(_)) {
+                    eprintln!("alo-agentd: received standalone Text Editor instance for this open");
+                }
+            })
+            .ok_or_else(|| NotAtTheDoor::NotAnswered {
+                why: "the compositor did not return a valid file opening receipt".to_owned(),
+            })
     }
 
     fn answering_the_file_chooser(
@@ -609,6 +612,39 @@ mod tests {
             assert_eq!(heard.recv().unwrap(), expected);
 
             let _ = std::fs::remove_dir_all(at);
+        }
+    }
+    #[test]
+    fn scoped_opening_is_bound_to_one_connection_and_never_confirms_the_file() {
+        let request = alo_acting::ToOpenAFile::scoped_note(
+            Application::identified("org.gnome.TextEditor").unwrap(),
+            Path::new("/home/alo/my note.txt"),
+        )
+        .unwrap();
+        for (name, word) in [
+            ("valid", "opened-standalone 42"),
+            ("shared", "opened-in-their-window"),
+            ("extra", "opened-standalone 42\nopened-standalone 43"),
+        ] {
+            let at = a_directory(name);
+            let (_, heard) = a_compositor_that(&at, Behaving::Saying(word), 1);
+            let mut door = AtTheCompositorsDoor::beside(&at);
+            let result = door.open_with_evidence(&request);
+            assert_eq!(
+                heard.recv().unwrap(),
+                "open-scoped-note org.gnome.TextEditor /home/alo/my note.txt\n"
+            );
+            if name == "valid" {
+                assert_eq!(
+                    result.unwrap(),
+                    (
+                        alo_acting::Opened::Standalone(std::num::NonZeroU32::new(42).unwrap()),
+                        false
+                    )
+                );
+            } else {
+                assert!(matches!(result, Err(NotAtTheDoor::NotAnswered { .. })));
+            }
         }
     }
 }
