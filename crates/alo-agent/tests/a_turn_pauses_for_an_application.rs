@@ -611,9 +611,11 @@ fn a_plain_launch_never_opens_a_document_or_proposes_a_second_action() {
     use alo_instructing::TheApplicationsInstalled;
     use alo_protocol::{Done, ToAPerson};
     let app = "org.gnome.Papers";
-    let reach = WhatItMayReach::nothing().with_these_applications(Some(
-        TheApplicationsInstalled::of([(app, Some("Document Viewer"))]),
-    ));
+    let reach =
+        WhatItMayReach::nothing().with_these_applications(Some(TheApplicationsInstalled::of([
+            (app, Some("Document Viewer")),
+            ("org.example.Other", Some("Unrelated Viewer")),
+        ])));
     let open = OPEN_CODIUM.replace("com.vscodium.codium", app);
     let drive = |door: &mut ADoorThatAnswers, steps| {
         alo_agent::driving_on(
@@ -643,7 +645,10 @@ fn a_plain_launch_never_opens_a_document_or_proposes_a_second_action() {
             WhatHappened::ItWasRefused { .. }
         ));
         assert!(
-            matches!(door.asked.as_slice(), [FromAnAgent::Ask {question, ..}] if question.contains(&open))
+            matches!(door.asked.as_slice(), [FromAnAgent::Ask {question, ..}] if question.contains(&open)
+                && question.contains("Open Papers.")
+                && !question.contains("org.example.Other")
+                && !question.contains("You have not been granted any folder"))
         );
     }
     let mut door = ADoorThatAnswers {
@@ -678,6 +683,15 @@ fn a_plain_launch_never_opens_a_document_or_proposes_a_second_action() {
             confirmed
         );
         assert_eq!(resumed.asked.len(), usize::from(confirmed));
+        if confirmed {
+            let question = resumed
+                .asked
+                .first()
+                .and_then(FromAnAgent::question)
+                .unwrap();
+            assert!(!question.contains("org.example.Other"));
+            assert!(!question.contains("You have not been granted any folder"));
+        }
     }
     let history = waiting
         .going_on_after(&ToAPerson::Did(Done::of_an_application_act("open", app)))
@@ -763,7 +777,7 @@ fn a_launch_hint_requires_both_a_new_conversation_and_no_window() {
         );
         assert!(matches!(outcome, WhatHappened::ItWasAnsweredInWords { .. }));
         assert!(
-            matches!(door.asked.as_slice(), [FromAnAgent::Ask {question, ..}] if !question.contains("Only launch the named application"))
+            matches!(door.asked.as_slice(), [FromAnAgent::Ask {question, ..}] if !question.contains("Only launch the named application") && question.contains("org.gnome.Papers"))
         );
     }
 }

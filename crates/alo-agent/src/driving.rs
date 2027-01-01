@@ -375,6 +375,16 @@ fn driving_from(
         (true, None, None, None) => crate::explicit_file::home_document(request, may_reach),
         _ => None,
     };
+    // A bare launch already resolved to exactly one installed ID. No file
+    // access is requested, so omit folder instructions and unrelated apps
+    // from both the proposal and the follow-up. Do not change actual grants.
+    let launch_only = launch.filter(|_| description.is_none());
+    let no_inventory = WhatItMayReach::not_said();
+    let prompt_reach = if launch_only.is_some() {
+        &no_inventory
+    } else {
+        may_reach
+    };
     let mut premature_read = false;
     for _ in 0..how_far.rounds() {
         if plain_open.is_some()
@@ -581,7 +591,7 @@ fn driving_from(
             let mut shown = shown_in_progress(
                 instructions,
                 verbs,
-                ATurnInProgress::of(model_request, &steps, may_reach)
+                ATurnInProgress::of(model_request, &steps, prompt_reach)
                     .after(earlier)
                     .about(window),
             );
@@ -601,9 +611,9 @@ fn driving_from(
                     _ => {}
                 }
             }
-            if let Some(id) = launch.filter(|_| description.is_none()) {
+            if let Some(id) = launch_only {
                 if steps.is_empty() {
-                    shown.push_str("\nOnly launch the named application. Return exactly this proposal without opening any file.\n");
+                    shown.push_str("\nOnly launch the named application. The installed application is identified in the proposal below. No file or folder is needed. Return this exact proposal for the desktop to authorize.\n");
                     shown.push_str(
                         &crate::explicit_launch::proposal(id)
                             .written()
