@@ -42,7 +42,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 4f0029ffe9faa1200109070dc8fcc2d13156968d
+          ref: 7bbd342964a3664fabc0c088229ace0a60acb618
           persist-credentials: false
       # Share only compressed public crates. Cargo verifies them against Cargo.lock.
       - name: Cache locked Cargo downloads for the host harness
@@ -86,7 +86,10 @@ jobs:
               let content=std::fs::read_to_string(args.next().ok_or("entry")?)?;
               let entry=alo_launching::TheEntry::read(&content).ok_or("missing entry")?;
               let file=args.next().ok_or("file")?;
-              let mut reply=alo_portals::instance_reply::InstanceReply::start(|fd| {
+              use std::os::fd::AsRawFd;
+              let (channel,writer)=alo_portals::instance_reply::InstanceChannel::pair()?;
+              let fd=writer.as_raw_fd();
+              let mut child={
                   let plan=alo_launching::flatpak_instance::standalone_editor(&entry,std::path::Path::new(&file),fd)
                       .ok_or(Error::from(ErrorKind::InvalidInput))?;
                   assert_eq!(plan[0],"/usr/bin/flatpak");
@@ -97,8 +100,12 @@ jobs:
                   assert_eq!(plan[10],file);
                   let mut cmd=Command::new(&plan[0]);
                   cmd.args(&plan[1..]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-                  Ok(cmd)
-              })?;
+                  rustix::io::fcntl_setfd(&writer,rustix::io::FdFlags::empty())?;
+                  cmd.spawn()?
+              };
+              drop(writer);
+              let held=alo_portals::HeldProcess::opened_for(child.id()).ok_or("launcher gone")?;
+              let mut reply=channel.bind(held);
               let start=std::time::Instant::now();
               loop {
                   if let Some(id)=reply.poll()? {
@@ -110,7 +117,7 @@ jobs:
                   if start.elapsed().as_secs()>=15 {return Err("no instance".into())}
                   std::thread::sleep(std::time::Duration::from_millis(20));
               }
-              reply.into_child().wait()?;
+              child.wait()?;
               Ok(())
           }
           RUST
