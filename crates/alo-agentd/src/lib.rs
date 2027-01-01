@@ -331,6 +331,8 @@ pub mod running_as_administrator;
 #[cfg(target_os = "linux")]
 pub mod saying_it_was_done_without_asking;
 #[cfg(target_os = "linux")]
+mod scoped_note;
+#[cfg(target_os = "linux")]
 pub mod what_files_open_with_here;
 /// What the kernel says about this machine's interfaces. **`alo-interfaces`'
 /// reader, re-exported** so every `crate::route_messages` path in this service

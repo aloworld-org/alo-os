@@ -295,6 +295,17 @@ impl TheDoorTheCompositorServes for AtTheCompositorsDoor {
                 why: "the file's name is not text, so no line could carry it".to_owned(),
             });
         };
+        let pin = if asked.standalone() {
+            Some(
+                crate::scoped_note::Pin::capture(asked.file()).ok_or_else(|| {
+                    NotAtTheDoor::NotAnswered {
+                        why: "could not pin the scoped note before opening".to_owned(),
+                    }
+                })?,
+            )
+        } else {
+            None
+        };
         let mut talking = self.knocking()?;
         talking
             .write_all(format!("{line}\n").as_bytes())
@@ -310,16 +321,20 @@ impl TheDoorTheCompositorServes for AtTheCompositorsDoor {
             .map_err(|why| NotAtTheDoor::NotAnswered {
                 why: why.to_string(),
             })?;
-        asked
+        let status = asked
             .answer(&heard)
-            .inspect(|status| {
-                if matches!(status, alo_acting::Opened::Standalone(_)) {
-                    eprintln!("alo-agentd: received standalone Text Editor instance for this open");
-                }
-            })
             .ok_or_else(|| NotAtTheDoor::NotAnswered {
                 why: "the compositor did not return a valid file opening receipt".to_owned(),
-            })
+            })?;
+        if let alo_acting::Opened::Standalone(_) = status {
+            if !pin.is_some_and(|note| note.still_at(asked.file())) {
+                return Err(NotAtTheDoor::NotAnswered {
+                    why: "cannot verify the scoped note after launch".to_owned(),
+                });
+            }
+            eprintln!("alo-agentd: standalone Text Editor receipt matched the pinned file on disk");
+        }
+        Ok(status)
     }
 
     fn answering_the_file_chooser(
@@ -616,9 +631,12 @@ mod tests {
     }
     #[test]
     fn scoped_opening_is_bound_to_one_connection_and_never_confirms_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("my note.txt");
+        std::fs::write(&path, "test").unwrap();
         let request = alo_acting::ToOpenAFile::scoped_note(
             Application::identified("org.gnome.TextEditor").unwrap(),
-            Path::new("/home/alo/my note.txt"),
+            &path,
         )
         .unwrap();
         for (name, word) in [
@@ -632,7 +650,7 @@ mod tests {
             let result = door.open_with_evidence(&request);
             assert_eq!(
                 heard.recv().unwrap(),
-                "open-scoped-note org.gnome.TextEditor /home/alo/my note.txt\n"
+                format!("open-scoped-note org.gnome.TextEditor {}\n", path.display())
             );
             if name == "valid" {
                 assert_eq!(
@@ -646,5 +664,47 @@ mod tests {
                 assert!(matches!(result, Err(NotAtTheDoor::NotAnswered { .. })));
             }
         }
+    }
+    #[test]
+    fn scoped_note_replacement_while_the_compositor_answers_invalidates_the_receipt() {
+        let at = tempfile::tempdir().unwrap();
+        let path = at.path().join("note");
+        let app = Application::identified("org.gnome.TextEditor").unwrap();
+        let request = alo_acting::ToOpenAFile::scoped_note(app.clone(), &path).unwrap();
+        let mut door = AtTheCompositorsDoor::beside(at.path());
+        // A missing scoped file fails before the connection. An ordinary open
+        // still reaches the desktop, which may offer to create a new file.
+        assert!(matches!(
+            door.open_with_evidence(&request),
+            Err(NotAtTheDoor::NotAnswered { .. })
+        ));
+        let regular = alo_acting::ToOpenAFile::with(app, &path).unwrap();
+        let listener = UnixListener::bind(door.socket()).unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut ordinary, _) = listener.accept().unwrap();
+            let mut line = String::new();
+            BufReader::new(&ordinary).read_line(&mut line).unwrap();
+            assert!(line.starts_with("open-file "));
+            ordinary.write_all(b"opened-in-their-window\n").unwrap();
+            drop(ordinary);
+            let (mut socket, _) = listener.accept().unwrap();
+            line.clear();
+            BufReader::new(&socket).read_line(&mut line).unwrap();
+            assert!(line.starts_with("open-scoped-note "));
+            let replacement = path.with_extension("new");
+            std::fs::write(&replacement, "same").unwrap();
+            std::fs::rename(replacement, path).unwrap();
+            socket.write_all(b"opened-standalone 42\n").unwrap();
+        });
+        assert_eq!(
+            door.open_with_evidence(&regular).unwrap(),
+            (alo_acting::Opened::InTheirWindow, false)
+        );
+        std::fs::write(request.file(), "same").unwrap();
+        let result = door.open_with_evidence(&request);
+        assert!(
+            matches!(result,Err(NotAtTheDoor::NotAnswered{why}) if why.contains("after launch"))
+        );
+        server.join().unwrap();
     }
 }
