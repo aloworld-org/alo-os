@@ -77,10 +77,7 @@ fn receive(socket: &UnixDatagram, pid: u32) -> io::Result<String> {
         &mut ancillary,
         RecvFlags::CMSG_CLOEXEC,
     )?;
-    if msg
-        .flags
-        .intersects(ReturnFlags::TRUNC | ReturnFlags::CTRUNC)
-    {
+    if msg.flags.contains(ReturnFlags::TRUNC) || msg.flags.contains(ReturnFlags::CTRUNC) {
         return Err(io::ErrorKind::InvalidData.into());
     }
     let mut controls = ancillary.drain();
@@ -102,6 +99,34 @@ fn receive(socket: &UnixDatagram, pid: u32) -> io::Result<String> {
 mod tests {
     use super::*;
     use std::io::ErrorKind;
+
+    #[test]
+    fn incomplete_control_data_invalidates_even_a_valid_number() -> io::Result<()> {
+        use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags, sendmsg};
+        use std::io::IoSlice;
+        use std::os::fd::AsFd;
+        let (receiver, other) = UnixDatagram::pair()?;
+        rustix::net::sockopt::set_socket_passcred(&receiver, true)?;
+        // The receiver only has space for the mandatory sender credentials.
+        let file = std::fs::File::open("/dev/null")?;
+        let fds = [file.as_fd()];
+        let mut space = [MaybeUninit::uninit(); rustix::cmsg_space!(ScmRights(1))];
+        let mut ancillary = SendAncillaryBuffer::new(&mut space);
+        assert!(ancillary.push(SendAncillaryMessage::ScmRights(&fds)));
+        sendmsg(
+            &other,
+            &[IoSlice::new(b"42")],
+            &mut ancillary,
+            SendFlags::empty(),
+        )?;
+        let pid = rustix::process::getpid().as_raw_pid().unsigned_abs();
+        assert_eq!(
+            receive(&receiver, pid).err().map(|e| e.kind()),
+            Some(ErrorKind::InvalidData)
+        );
+        Ok(())
+    }
+
     #[test]
     fn no_credentials_or_incomplete_number_gives_no_identity() -> io::Result<()> {
         let (receiver, other) = UnixDatagram::pair()?;
