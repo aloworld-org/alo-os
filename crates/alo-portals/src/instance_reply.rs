@@ -2,44 +2,49 @@
 //! Another concurrently launched child may inherit the same descriptor.
 //! A connected Unix datagram carries kernel credentials for each write.
 
+use crate::HeldProcess;
 use std::io::{self, IoSliceMut};
 use std::mem::MaybeUninit;
-use std::os::fd::AsRawFd;
 use std::os::unix::net::UnixDatagram;
-use std::process::{Child, Command};
 
 use rustix::net::{RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags, recvmsg};
 
-/// The child remains unreaped while the sender PID is being checked.
-/// Discard this channel on cancellation, timeout or the first reply. The
-/// caller must still reap the child and check the active page and grant.
+/// Receiver created before the desktop launches Flatpak.
+pub struct InstanceChannel(UnixDatagram);
+
+impl InstanceChannel {
+    /// Return the receiver and the close-on-exec writer. Only the launcher
+    /// should arrange inheritance of the writer, immediately before spawn.
+    ///
+    /// # Errors
+    /// Refuse a missing channel, blocking reads or missing credentials.
+    pub fn pair() -> io::Result<(Self, UnixDatagram)> {
+        let (receiver, sender) = UnixDatagram::pair()?;
+        receiver.set_nonblocking(true)?;
+        rustix::net::sockopt::set_socket_passcred(&receiver, true)?;
+        Ok((Self(receiver), sender))
+    }
+
+    /// Bind once to the process held by the desktop before it reaps the child.
+    #[must_use]
+    pub fn bind(self, launcher: HeldProcess) -> InstanceReply {
+        InstanceReply {
+            launcher,
+            receiver: Some(self.0),
+        }
+    }
+}
+
+/// Discard on cancellation or timeout. A reply identifies only an instance.
+/// The caller must still verify the active page, pinned file and live grant.
 pub struct InstanceReply {
-    /// Remains owned until no further packet can be accepted.
-    child: Child,
-    /// Consumed on the first datagram, including an invalid one.
+    /// A process descriptor prevents accepting a recycled PID.
+    launcher: HeldProcess,
+    /// Consumed on the first packet, including an invalid one.
     receiver: Option<UnixDatagram>,
 }
 
 impl InstanceReply {
-    /// Prepare the trusted launch command with its instance descriptor.
-    /// Only the spawn itself needs an inheritable descriptor.
-    ///
-    /// # Errors
-    /// Refuse a missing channel, rejected command or failed launch.
-    pub fn start(prepare: impl FnOnce(i32) -> io::Result<Command>) -> io::Result<Self> {
-        let (receiver, sender) = UnixDatagram::pair()?;
-        receiver.set_nonblocking(true)?;
-        rustix::net::sockopt::set_socket_passcred(&receiver, true)?;
-        let mut command = prepare(sender.as_raw_fd())?;
-        rustix::io::fcntl_setfd(&sender, rustix::io::FdFlags::empty())?;
-        let child = command.spawn()?;
-        drop(sender);
-        Ok(Self {
-            child,
-            receiver: Some(receiver),
-        })
-    }
-
     /// Poll once. No reply yet returns `Ok(None)`. Never wait on the desktop
     /// thread. The caller must enforce its own deadline and check Stop.
     ///
@@ -47,19 +52,17 @@ impl InstanceReply {
     /// Reject invalid, truncated, foreign or already consumed reports.
     pub fn poll(&mut self) -> io::Result<Option<String>> {
         let socket = self.receiver.take().ok_or(io::ErrorKind::BrokenPipe)?;
-        match receive(&socket, self.child.id()) {
+        let packet = receive(&socket, self.launcher.number());
+        if !self.launcher.is_still_alive() {
+            return Err(io::ErrorKind::BrokenPipe.into());
+        }
+        match packet {
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => {
                 self.receiver = Some(socket);
                 Ok(None)
             }
             reply => reply.map(Some),
         }
-    }
-
-    /// End observation and return the launcher for normal child management.
-    #[must_use]
-    pub fn into_child(self) -> Child {
-        self.child
     }
 }
 
@@ -96,5 +99,34 @@ fn receive(socket: &UnixDatagram, pid: u32) -> io::Result<String> {
 }
 
 #[cfg(test)]
-#[path = "instance_reply_tests.rs"]
-mod tests;
+mod tests {
+    use super::*;
+    use std::io::ErrorKind;
+    #[test]
+    fn no_credentials_or_incomplete_number_gives_no_identity() -> io::Result<()> {
+        let (receiver, other) = UnixDatagram::pair()?;
+        let pid = rustix::process::getpid()
+            .as_raw_nonzero()
+            .get()
+            .unsigned_abs();
+        other.send(b"42")?;
+        assert_eq!(
+            receive(&receiver, pid).err().map(|e| e.kind()),
+            Some(ErrorKind::PermissionDenied)
+        );
+        rustix::net::sockopt::set_socket_passcred(&receiver, true)?;
+        for bytes in [
+            b"".as_slice(),
+            b"12x",
+            b"123456789012345678901",
+            b"1\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0x",
+        ] {
+            other.send(bytes)?;
+            assert_eq!(
+                receive(&receiver, pid).err().map(|e| e.kind()),
+                Some(ErrorKind::InvalidData)
+            );
+        }
+        Ok(())
+    }
+}
