@@ -85,6 +85,56 @@ pub fn the_scope_of_an_instance(identifier: &str, instance: &str) -> Option<Stri
         .map(|instance| format!("app-flatpak-{}-{instance}.scope", escaped(identifier)))
 }
 
+/// Plan a separately launched Text Editor for an already approved, resolved
+/// file. The caller owns the instance pipe and must verify its reply, the
+/// active page, pinned file and live permission separately before any edit.
+/// Never activate the shared session or fall back to an unrecognised command.
+#[must_use]
+pub fn standalone_editor(
+    entry: &crate::TheEntry,
+    file: &std::path::Path,
+    fd: i32,
+) -> Option<Vec<String>> {
+    use crate::HowItStarts;
+    const EDITOR: &str = "org.gnome.TextEditor";
+    let path = file.to_str()?;
+    if path.contains('\0')
+        || path
+            .strip_prefix('/')?
+            .split('/')
+            .any(|part| matches!(part, "" | "." | ".."))
+    {
+        return None;
+    }
+    let command = match crate::how_it_starts_with_a_file(EDITOR, entry, None, path).ok()? {
+        HowItStarts::OverTheBus { or_else } => or_else?,
+        HowItStarts::FromItsCommand(command) => command,
+    };
+    // Restrict the pilot to the exported stable x86-64 entry. In particular,
+    // no additional Flatpak options, editor actions or forwarded files.
+    let args: Vec<_> = command.iter().map(String::as_str).collect();
+    let [
+        "/usr/bin/flatpak",
+        "run",
+        "--branch=stable",
+        "--arch=x86_64",
+        "--command=gnome-text-editor",
+        "--file-forwarding",
+        EDITOR,
+        "@@u" | "@@",
+        forwarded,
+        "@@",
+    ] = args.as_slice()
+    else {
+        return None;
+    };
+    if *forwarded != path {
+        return None;
+    }
+    let mut isolated = command;
+    isolated.insert(7, "--standalone".into());
+    told_its_instance(&isolated, fd)
+}
 #[cfg(test)]
 #[path = "flatpak_instance_tests.rs"]
 mod tests;
