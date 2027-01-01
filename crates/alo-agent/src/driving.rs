@@ -377,7 +377,7 @@ fn driving_from(
     };
     // A bare launch already resolved to exactly one installed ID. No file
     // access is requested, so omit folder instructions and unrelated apps
-    // from both the proposal and the follow-up. Do not change actual grants.
+    // from the launch proposal. Do not change actual grants.
     let launch_only = launch.filter(|_| description.is_none());
     let no_inventory = WhatItMayReach::not_said();
     let prompt_reach = if launch_only.is_some() {
@@ -466,12 +466,21 @@ fn driving_from(
         }
         if let Some(id) = launch
             && !steps.is_empty()
-            && !crate::explicit_launch::confirmed(id, &steps)
         {
-            return WhatHappened::ItWasRefused {
-                said: "I couldn't confirm the launch request.".into(),
-                after: steps,
-            };
+            if !crate::explicit_launch::confirmed(id, &steps) {
+                return WhatHappened::ItWasRefused {
+                    said: "I couldn't confirm the launch request.".into(),
+                    after: steps,
+                };
+            }
+            // A plain launch is complete. Only an explicit request to describe
+            // the window calls for another inference and a matching read.
+            if description.is_none() {
+                return WhatHappened::ItWasAnsweredInWords {
+                    said: "I asked the desktop to open the application.".into(),
+                    after: steps,
+                };
+            }
         }
         if let (Some(target), Some(last)) = (window, steps.last())
             && let Some(read) = crate::window_controls::refresh(target, last)
@@ -612,16 +621,12 @@ fn driving_from(
                 }
             }
             if let Some(id) = launch_only {
-                if steps.is_empty() {
-                    shown.push_str("\nOnly launch the named application. The installed application is identified in the proposal below. No file or folder is needed. Return this exact proposal for the desktop to authorize.\n");
-                    shown.push_str(
-                        &crate::explicit_launch::proposal(id)
-                            .written()
-                            .unwrap_or_default(),
-                    );
-                } else {
-                    shown.push_str("\nThe desktop accepted the launch request. Answer in words now. Do not repeat the launch or open a document.\n");
-                }
+                shown.push_str("\nOnly launch the named application. The installed application is identified in the proposal below. No file or folder is needed. Return this exact proposal for the desktop to authorize.\n");
+                shown.push_str(
+                    &crate::explicit_launch::proposal(id)
+                        .written()
+                        .unwrap_or_default(),
+                );
             }
             let asked = FromAnAgent::Ask {
                 question: shown,
@@ -654,18 +659,8 @@ fn driving_from(
         let said = if let Some(id) = launch {
             let expected = if steps.is_empty() {
                 crate::explicit_launch::proposal(id)
-            } else if description.is_none() && alo_instructing::the_answer_in(&said).is_some() {
-                return WhatHappened::ItWasAnsweredInWords {
-                    said: "I asked the desktop to open the application.".into(),
-                    after: steps,
-                };
-            } else if steps.len() == 1 {
-                crate::explicit_launch::observe(id)
             } else {
-                return WhatHappened::ItWasRefused {
-                    said: "I requested the launch but couldn't confirm the window.".into(),
-                    after: steps,
-                };
+                crate::explicit_launch::observe(id)
             };
             if FromAnAgent::read(&said).ok().as_ref() != Some(&expected) {
                 return WhatHappened::ItWasRefused {

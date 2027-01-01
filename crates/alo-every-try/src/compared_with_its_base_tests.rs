@@ -206,19 +206,14 @@ fn the_verdict_and_what_is_flagged() {
 /// What `good` tries on the road and then a provider that runs out measured,
 /// of ten: the model is asked by a script with only `good` tries' lines.
 fn running_out_after(good: usize) -> Measured {
-    use crate::testing::{Writing, answering, proposing, the_verbs, the_words};
+    use crate::testing::{Writing, proposing, the_verbs, the_words};
     use alo_applications::verbs::{APPLICATION, OPEN_APPLICATION};
 
     let set = crate::the_set::the_set()
         .expect("the set builds")
         .retaining(|request| request.named() == "open an application by name");
     let lines: Vec<String> = (0..good)
-        .flat_map(|_| {
-            [
-                proposing(OPEN_APPLICATION, &[(APPLICATION, "org.mozilla.firefox")]),
-                answering("Firefox is open."),
-            ]
-        })
+        .map(|_| proposing(OPEN_APPLICATION, &[(APPLICATION, "org.mozilla.firefox")]))
         .collect();
     let mut model = Writing::these(&lines);
     let tallied = crate::tallied::tallying_at(

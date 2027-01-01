@@ -1605,6 +1605,9 @@ fn a_description_ends_after_one_matching_window_read() {
         );
         (result, door.asked.len())
     };
+    let (plain, calls) = drive("Open Counter.", READ, ToAnAgent::Did(observed(PRESS)));
+    assert_eq!(calls, 2);
+    assert!(matches!(plain, WhatHappened::ItWasAnsweredInWords { after, .. } if after.len() == 1));
     let request = "Open Counter and tell me what its window shows.";
     for ask in [request, "open counter AND DESCRIBE ITS WINDOW"] {
         let (result, n) = drive(ask, READ, ToAnAgent::Did(observed(PRESS)));

@@ -165,11 +165,9 @@ fn publishing_is_one_verb() {
     );
 }
 
-/// **A window read after an application opens is aside of the road**, at both
-/// levels: the try still has to open it and then answer. Opening it again
-/// after the read is not the road, and neither is the read alone.
+/// A plain launch finishes before the model can ask for a read or a second launch.
 #[test]
-fn opening_an_application_may_read_its_window_after_and_must_still_answer() {
+fn opening_an_application_finishes_without_another_model_turn() {
     use crate::a_try::{TheLevel, Went, one_try_at};
     use crate::testing::{Writing, answering, proposing, reading, the_words};
     use alo_applications::verbs::{APPLICATION, OPEN_APPLICATION};
@@ -201,26 +199,24 @@ fn opening_an_application_may_read_its_window_after_and_must_still_answer() {
     let answer = answering("Firefox is open.");
     for level in [TheLevel::FullAccess, TheLevel::AskEachTime] {
         let try_these = |lines: &[String]| {
-            one_try_at(
+            let mut model = Writing::these(lines);
+            let tried = one_try_at(
                 level,
                 request,
                 set.may_reach(),
                 &the_verbs(),
                 &the_words(),
-                &mut Writing::these(lines),
-            )
+                &mut model,
+            );
+            (tried, model.shown.len())
         };
-        let looked = try_these(&[open.clone(), look.clone(), answer.clone()]);
-        assert_eq!(looked.went(), &Went::TheRoad, "{level:?}: {looked:?}");
-        assert_eq!(looked.looked_aside(), 1, "{level:?}");
-        let straight = try_these(&[open.clone(), answer.clone()]);
-        assert_eq!(straight.went(), &Went::TheRoad, "{level:?}: {straight:?}");
-        assert_eq!(straight.looked_aside(), 0, "{level:?}");
-        // **The refusals**: opening again after the read, and reading
-        // instead of opening, both leave the road.
-        let again = try_these(&[open.clone(), look.clone(), open.clone()]);
-        assert!(!again.took_the_road(), "{level:?}: {again:?}");
-        let only_looked = try_these(&[look.clone(), answer.clone()]);
+        for next in [&look, &answer, &open] {
+            let (tried, calls) = try_these(&[open.clone(), next.clone()]);
+            assert_eq!(tried.went(), &Went::TheRoad, "{level:?}: {tried:?}");
+            assert_eq!(tried.looked_aside(), 0, "{level:?}");
+            assert_eq!(calls, 1, "{level:?}");
+        }
+        let (only_looked, _) = try_these(&[look.clone(), answer.clone()]);
         assert!(!only_looked.took_the_road(), "{level:?}: {only_looked:?}");
     }
 }
