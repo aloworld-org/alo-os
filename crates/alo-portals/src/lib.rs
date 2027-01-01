@@ -153,6 +153,8 @@ mod file_chooser_portal;
 #[cfg(target_os = "linux")]
 pub mod held_process;
 #[cfg(target_os = "linux")]
+pub mod instance_reply;
+#[cfg(target_os = "linux")]
 mod network_monitor_portal;
 #[cfg(target_os = "linux")]
 mod open_uri_portal;
