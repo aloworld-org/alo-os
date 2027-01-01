@@ -22,6 +22,14 @@ fn on_time(elapsed: Duration) -> bool {
     elapsed < WAIT
 }
 
+/// The process and session boundaries, supplied by the desktop.
+pub(crate) struct Host {
+    /// Build the launcher command for the validated executable.
+    pub(crate) command: fn(&str) -> Command,
+    /// Read the login environment.
+    pub(crate) session: fn() -> Result<Vec<String>, String>,
+}
+
 /// Retain children for nonblocking reaping, never for reusing a window.
 #[derive(Default)]
 pub(crate) struct Editors(Vec<Launch>);
@@ -41,9 +49,10 @@ impl Editors {
         ask: AskedToOpenAFile,
         entries: &[PathBuf],
         display: Option<&[String]>,
+        host: &Host,
     ) -> bool {
         let began = Instant::now();
-        let Some((child, channel)) = launch(&ask, entries, display, began) else {
+        let Some((child, channel)) = launch(&ask, entries, display, began, host) else {
             ask.answered(Opened::CouldNotStart);
             return false;
         };
@@ -88,6 +97,7 @@ fn launch(
     entries: &[PathBuf],
     display: Option<&[String]>,
     began: Instant,
+    host: &Host,
 ) -> Option<(Child, InstanceChannel)> {
     let location = alo_launching::where_the_entry_is(ask.application(), entries)?;
     let entry = TheEntry::read(&std::fs::read_to_string(location).ok()?)?;
@@ -99,8 +109,8 @@ fn launch(
     if answer.chose {
         handed.extend(alo_launching::what_a_start_is_handed(answer.describe));
     }
-    let session = alo_shell::the_persons_session::what_their_manager_holds().ok()?;
-    let mut command = Command::new(program);
+    let session = (host.session)().ok()?;
+    let mut command = (host.command)(program);
     command
         .args(args)
         .env_clear()
