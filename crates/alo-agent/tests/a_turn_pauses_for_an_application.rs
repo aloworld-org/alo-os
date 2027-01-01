@@ -682,16 +682,7 @@ fn a_plain_launch_never_opens_a_document_or_proposes_a_second_action() {
             matches!(result, WhatHappened::ItWasAnsweredInWords { .. }),
             confirmed
         );
-        assert_eq!(resumed.asked.len(), usize::from(confirmed));
-        if confirmed {
-            let question = resumed
-                .asked
-                .first()
-                .and_then(FromAnAgent::question)
-                .unwrap();
-            assert!(!question.contains("org.example.Other"));
-            assert!(!question.contains("You have not been granted any folder"));
-        }
+        assert!(resumed.asked.is_empty());
     }
     let history = waiting
         .going_on_after(&ToAPerson::Did(Done::of_an_application_act("open", app)))
@@ -702,7 +693,9 @@ fn a_plain_launch_never_opens_a_document_or_proposes_a_second_action() {
     unrelated.push(alo_instructing::AStep::of(&wrong, "unavailable"));
     let mut duplicate = history.clone();
     duplicate.extend(history.clone());
-    for invalid in [unrelated, duplicate] {
+    let mut unsolicited = history.clone();
+    unsolicited.push(alo_instructing::AStep::of(look, "unavailable"));
+    for invalid in [unrelated, duplicate, unsolicited] {
         let mut resumed = ADoorThatAnswers {
             answers: vec![],
             asked: vec![],
@@ -713,37 +706,19 @@ fn a_plain_launch_never_opens_a_document_or_proposes_a_second_action() {
         ));
         assert!(resumed.asked.is_empty());
     }
-    for action in [open.as_str(), &wrong] {
+    // Walk 53190633524 attempted to read Papers after a confirmed launch.
+    // Even a matching read must remain unconsumed on a plain request.
+    for action in [open.as_str(), look, &wrong] {
         let mut resumed = ADoorThatAnswers {
             answers: vec![the_model_said(action)],
             asked: vec![],
         };
         assert!(matches!(
             drive(&mut resumed, history.clone()),
-            WhatHappened::ItWasRefused { .. }
+            WhatHappened::ItWasAnsweredInWords { said, after }
+                if said == "I asked the desktop to open the application." && after.len() == 1
         ));
-        assert!(matches!(
-            resumed.asked.as_slice(),
-            [FromAnAgent::Ask { .. }]
-        ));
-    }
-    for followup in [open.as_str(), look, &wrong] {
-        let mut resumed = ADoorThatAnswers {
-            answers: vec![the_model_said(look), refused(), the_model_said(followup)],
-            asked: vec![],
-        };
-        assert!(matches!(
-            drive(&mut resumed, history.clone()),
-            WhatHappened::ItWasRefused { .. }
-        ));
-        assert!(matches!(
-            resumed.asked.as_slice(),
-            [
-                FromAnAgent::Ask { .. },
-                FromAnAgent::Read { .. },
-                FromAnAgent::Ask { .. }
-            ]
-        ));
+        assert!(resumed.asked.is_empty());
     }
 }
 
