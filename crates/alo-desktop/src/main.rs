@@ -127,8 +127,6 @@ mod typing_left_as_it_is;
 /// What this process does on the machine alo OS is for.
 #[cfg(target_os = "linux")]
 mod running {
-    #[cfg(test)]
-    mod scoped_launch_tests;
     use std::path::PathBuf;
     use std::process::ExitCode;
 
@@ -2306,6 +2304,9 @@ mod running {
             }
         }
     }
+
+    #[cfg(test)]
+    mod scoped_launch_tests;
 }
 
 /// The desktop, on the machine it is for.
