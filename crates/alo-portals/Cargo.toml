@@ -61,6 +61,7 @@ serde_json = { workspace = true }
 # no crate to the tree. Linux only: the portals are a Linux session bus's, and
 # a file handed over the bus is a Unix descriptor.
 [target.'cfg(target_os = "linux")'.dependencies]
+alo-launching = { path = "../alo-launching" }
 zbus = { version = "5.19", default-features = false, features = ["async-io", "blocking-api"] }
 # Waiting on the person off the bus's own thread, while the *Open with* sheet
 # is up (`the_person_chooses_a_link`). Already in the tree beneath zbus.

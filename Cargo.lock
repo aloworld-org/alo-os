@@ -1582,6 +1582,7 @@ dependencies = [
  "alo-cursors",
  "alo-keeping",
  "alo-keyring-fixture",
+ "alo-launching",
  "alo-networks",
  "alo-opening",
  "alo-saying",
