@@ -44,7 +44,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 3e8146ef1db3401ba1d9a8ba24b2061745e3dfcd
+          ref: 5961adb21f3b99b2a90af020c375c51e960a4a6d
           persist-credentials: false
       - name: Fetch and verify the four public model layers
         run: |
@@ -121,6 +121,10 @@ jobs:
                       use std::time::Duration;
                       result = result.expect_line_saying(
                           "agent completed one approved launch", "alo-agent: answered in words after", "answered in words after 1 step(s)",
+                          Since::Mark, Duration::from_secs(1),
+                      ).expect_no_line(
+                          "plain Papers launch never reads its window",
+                          &["alo in an application: accessible.read_window in org.gnome.Papers"],
                           Since::Mark, Duration::from_secs(1),
                       ).press(Chord::holding(&["ctrl","alt"], "t"))
                        .wait(Duration::from_secs(1))
