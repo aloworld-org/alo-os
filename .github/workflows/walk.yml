@@ -117,6 +117,16 @@ jobs:
               for step in journey.steps() {
                   result = result.then(step.clone());
                   if matches!(step, Step::Wait(_)) {
+                      use alo_walking::{Chord, Settling, Since};
+                      use std::time::Duration;
+                      result = result.expect_line_saying(
+                          "agent completed one approved launch", "alo-agent:", "answered in words after 1 step(s)",
+                          Since::Mark, Duration::from_secs(1),
+                      ).press(Chord::holding(&["ctrl","alt"], "t"))
+                       .wait(Duration::from_secs(1))
+                       .press(Chord::with("alt","tab"))
+                       .wait(Duration::from_secs(2))
+                       .look_as_it_settles("papers-task-reply", Settling::UNDER_KVM);
                       result = result.look_as_it_settles("papers-after-reply", alo_walking::Settling::UNDER_KVM);
                   }
               }"""
