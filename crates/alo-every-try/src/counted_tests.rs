@@ -242,7 +242,7 @@ fn the_summary_names_what_was_counted_and_what_was_not() {
 /// first; with no tries for the others, they are not tried at all.
 #[test]
 fn its_own_are_tried_ten_times_and_the_others_fewer() {
-    use crate::testing::{Writing, answering, proposing, running, the_verbs, the_words};
+    use crate::testing::{Writing, proposing, running, the_verbs, the_words};
     use alo_applications::verbs::{APPLICATION, OPEN_APPLICATION};
 
     let set = crate::the_set::the_set()
@@ -254,13 +254,9 @@ fn its_own_are_tried_ten_times_and_the_others_fewer() {
         "open an application by name",
         WhyItsOwn::ItsRoadChanged,
     )];
-    let opening = || {
-        vec![
-            proposing(OPEN_APPLICATION, &[(APPLICATION, "org.mozilla.firefox")]),
-            answering("Firefox is open."),
-        ]
-    };
-    let mut lines: Vec<String> = (0..2).flat_map(|_| opening()).collect();
+    let mut lines: Vec<String> = (0..2)
+        .map(|_| proposing(OPEN_APPLICATION, &[(APPLICATION, "org.mozilla.firefox")]))
+        .collect();
     lines.push(running("pkill firefox"));
     let mut model = Writing::these(&lines);
     let tallied = super::tallying_its_own(
@@ -290,7 +286,7 @@ fn its_own_are_tried_ten_times_and_the_others_fewer() {
         "its own were asked its own lines"
     );
 
-    let mut model = Writing::these(&(0..2).flat_map(|_| opening()).collect::<Vec<_>>());
+    let mut model = Writing::these(&lines[..2]);
     let only_its_own = super::tallying_its_own(
         crate::a_try::TheLevel::FullAccess,
         &set,

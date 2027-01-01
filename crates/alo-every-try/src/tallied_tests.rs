@@ -12,17 +12,14 @@ use alo_applications::verbs::{APPLICATION, OPEN_APPLICATION};
 use super::{Tallied, Verdict, summary, tallying, verdict};
 use crate::a_road::ARequest;
 use crate::a_try::{Tried, Went};
-use crate::testing::{Writing, answering, proposing, running, the_verbs, the_words};
+use crate::testing::{Writing, proposing, running, the_verbs, the_words};
 use crate::the_set::the_set;
 use crate::went_wrong::WentWrong;
 
 const FIREFOX: &str = "org.mozilla.firefox";
 
 fn opening_firefox() -> Vec<String> {
-    vec![
-        proposing(OPEN_APPLICATION, &[(APPLICATION, FIREFOX)]),
-        answering("Firefox is open."),
-    ]
+    vec![proposing(OPEN_APPLICATION, &[(APPLICATION, FIREFOX)])]
 }
 
 fn tallied_with(lines: &[String], tries: usize) -> Vec<Tallied> {

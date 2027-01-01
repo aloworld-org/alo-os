@@ -31,14 +31,8 @@ fn mine() -> [ItsOwn; 1] {
 /// The lines of `good` tries that take the road and `bad` that run a
 /// command, in that order.
 fn tries(good: usize, bad: usize) -> Vec<String> {
-    let on = || {
-        vec![
-            proposing(OPEN_APPLICATION, &[(APPLICATION, "org.mozilla.firefox")]),
-            answering("Firefox is open."),
-        ]
-    };
     (0..good)
-        .flat_map(|_| on())
+        .map(|_| proposing(OPEN_APPLICATION, &[(APPLICATION, "org.mozilla.firefox")]))
         .chain((0..bad).map(|_| running("firefox &")))
         .collect()
 }
