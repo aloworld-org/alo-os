@@ -44,7 +44,7 @@ jobs:
           podman --version
       - uses: actions/checkout@v4
         with:
-          ref: 2f93a99c0ccec3e71c24560626d007fd18586f32
+          ref: 3e8146ef1db3401ba1d9a8ba24b2061745e3dfcd
           persist-credentials: false
       - name: Fetch and verify the four public model layers
         run: |
@@ -120,7 +120,7 @@ jobs:
                       use alo_walking::{Chord, Settling, Since};
                       use std::time::Duration;
                       result = result.expect_line_saying(
-                          "agent completed one approved launch", "alo-agent:", "answered in words after 1 step(s)",
+                          "agent completed one approved launch", "alo-agent: answered in words after", "answered in words after 1 step(s)",
                           Since::Mark, Duration::from_secs(1),
                       ).press(Chord::holding(&["ctrl","alt"], "t"))
                        .wait(Duration::from_secs(1))
