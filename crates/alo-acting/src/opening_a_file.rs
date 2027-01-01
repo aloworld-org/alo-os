@@ -41,6 +41,10 @@ pub const OPEN_FILE: &str = "open-file";
 /// the door will read.
 pub const THE_MOST: usize = crate::choosing_a_link::THE_MOST;
 
+/// A narrower launch request for the scoped GNOME editor. The desktop
+/// still decides whether the person's session may be used.
+const SCOPED: &str = "open-scoped-note";
+
 /// A request to open a file in an application.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToOpenAFile {
@@ -48,6 +52,8 @@ pub struct ToOpenAFile {
     application: Application,
     /// The file, an absolute path.
     file: PathBuf,
+    /// Require a fresh editor instance without shared-session fallback.
+    standalone: bool,
 }
 
 impl ToOpenAFile {
@@ -55,12 +61,32 @@ impl ToOpenAFile {
     /// this line can carry: absolute, one line, text, and short enough.
     #[must_use]
     pub fn with(application: Application, file: &Path) -> Option<Self> {
+        Self::checked(application, file, false)
+    }
+
+    /// Open a granted note in a separate GNOME Text Editor instance.
+    /// The normal line and the scoped line must both fit the door.
+    #[must_use]
+    pub fn scoped_note(application: Application, file: &Path) -> Option<Self> {
+        Self::checked(application, file, true)
+    }
+
+    /// Validate the exact line that will be sent.
+    fn checked(application: Application, file: &Path, standalone: bool) -> Option<Self> {
         let asked = Self {
+            standalone,
             application,
             file: file.to_path_buf(),
         };
         let line = asked.written()?;
-        Self::read(&line).and_then(Result::ok).map(|_| asked)
+        let parsed = Self::read(&line)?.ok()?;
+        (parsed.file.as_os_str() == file.as_os_str()).then_some(parsed)
+    }
+
+    /// Whether this request forbids a shared-session launch.
+    #[must_use]
+    pub const fn standalone(&self) -> bool {
+        self.standalone
     }
 
     /// The application to open it in.
@@ -79,7 +105,8 @@ impl ToOpenAFile {
     #[must_use]
     pub fn written(&self) -> Option<String> {
         Some(format!(
-            "{OPEN_FILE} {} {}",
+            "{} {} {}",
+            if self.standalone { SCOPED } else { OPEN_FILE },
             self.application.identifier(),
             self.file.to_str()?
         ))
@@ -94,7 +121,10 @@ impl ToOpenAFile {
     #[must_use]
     pub fn read(line: &str) -> Option<Result<Self, NotAFileToOpen>> {
         let line = line.trim_end_matches(['\r', '\n']);
-        let rest = line.strip_prefix(OPEN_FILE)?;
+        let (standalone, rest) = match line.strip_prefix(SCOPED) {
+            Some(rest) => (true, rest),
+            None => (false, line.strip_prefix(OPEN_FILE)?),
+        };
         let Some(rest) = rest.strip_prefix(' ') else {
             return rest.is_empty().then_some(Err(NotAFileToOpen::NotTwoWords));
         };
@@ -107,7 +137,7 @@ impl ToOpenAFile {
         let Ok(application) = Application::identified(named) else {
             return Some(Err(NotAFileToOpen::NotAnApplication));
         };
-        if application.identifier() != named {
+        if application.identifier() != named || (standalone && named != "org.gnome.TextEditor") {
             return Some(Err(NotAFileToOpen::NotAnApplication));
         }
         // **Absolute, so never an option**: on Linux, where the door is, that
@@ -120,6 +150,7 @@ impl ToOpenAFile {
         Some(Ok(Self {
             application,
             file: PathBuf::from(file),
+            standalone,
         }))
     }
 }
@@ -277,6 +308,28 @@ mod tests {
             assert_eq!(ToOpenAFile::read(&line), Some(Ok(asked.clone())), "{file}");
             assert_eq!(asked.file(), Path::new(file));
         }
+    }
+
+    #[test]
+    fn only_the_named_editor_can_receive_a_scoped_note() {
+        let path = Path::new("/home/alo/a note.txt");
+        let editor = Application::identified("org.gnome.TextEditor").unwrap();
+        let scoped = ToOpenAFile::scoped_note(editor.clone(), path).unwrap();
+        assert!(scoped.standalone());
+        let line = scoped.written().unwrap();
+        assert_eq!(
+            line,
+            "open-scoped-note org.gnome.TextEditor /home/alo/a note.txt"
+        );
+        assert_eq!(ToOpenAFile::read(&line), Some(Ok(scoped)));
+        assert!(
+            !ToOpenAFile::with(editor.clone(), path)
+                .unwrap()
+                .standalone()
+        );
+        assert!(ToOpenAFile::scoped_note(vscodium(), path).is_none());
+        assert!(ToOpenAFile::scoped_note(editor.clone(), Path::new("relative")).is_none());
+        assert!(ToOpenAFile::scoped_note(editor, Path::new("/home/alo/a\n")).is_none());
     }
 
     /// **Another act is not this one**, so the door reads it as the other.

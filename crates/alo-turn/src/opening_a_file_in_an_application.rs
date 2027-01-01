@@ -184,7 +184,15 @@ pub(crate) fn opening_a_file_in_an_application(
     let authorised = touching.into_authorised();
 
     // Step 3. The line, with the real path in it.
-    let Some(asked) = ToOpenAFile::with(application, &file) else {
+    // Only the daemon chooses the narrower launch after both grants passed.
+    let asked = if identifier == alo_adapters::text_editor::APPLICATION
+        && !grants.has_full_access(&agent)
+    {
+        ToOpenAFile::scoped_note(application, &file)
+    } else {
+        ToOpenAFile::with(application, &file)
+    };
+    let Some(asked) = asked else {
         return refused(said_about(
             strings,
             words::NOT_A_FILE_TO_HAND_OVER,

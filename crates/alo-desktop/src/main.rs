@@ -117,6 +117,9 @@ mod the_kernels_counter;
 #[cfg(target_os = "linux")]
 mod alos_copies;
 
+#[cfg(target_os = "linux")]
+mod scoped_editor;
+
 /// alo's own copy of a code editor, set so what alo types is what lands (ADR 0153).
 #[cfg(target_os = "linux")]
 mod typing_left_as_it_is;
@@ -488,6 +491,10 @@ mod running {
         /// such a file is answered *could not start*.
         opening_in_their_window:
             Option<crate::starting_what_a_person_pressed::HowThisMachineStartsThings>,
+        /// Separate, approved Text Editor launches and pending replies.
+        scoped_editors: crate::scoped_editor::Editors,
+        /// System boundaries for the standalone launch.
+        editor_host: crate::scoped_editor::Host,
         /// Where this machine's desktop entries are, for the name a person
         /// calls an application a command asked to count.
         entries: Vec<PathBuf>,
@@ -914,6 +921,11 @@ mod running {
                     NoWayToStartACopy,
                 )),
                 opening_in_their_window: None,
+                scoped_editors: Default::default(),
+                editor_host: crate::scoped_editor::Host {
+                    command: |program| std::process::Command::new(program),
+                    session: alo_shell::the_persons_session::what_their_manager_holds,
+                },
                 entries: crate::what_this_machine_offers::WhereToLook::on_this_machine().entries,
                 indicating,
                 on_alos_border: Vec::new(),
@@ -1685,6 +1697,7 @@ mod running {
             asked: Vec<alo_shell::alo_at_work::AskedToWork>,
             now: std::time::Instant,
         ) {
+            self.scoped_editors.poll(now);
             let wall = std::time::SystemTime::now();
             if !asked.is_empty() {
                 let installed = alo_installed::read(&self.entries);
@@ -1751,9 +1764,28 @@ mod running {
             ))
             .unwrap_or(alo_capability::AloInApplications::WHEN_UNREADABLE);
             for one in asked {
-                let opened = if chosen.may_work_in_their_window_of(
+                let permitted = chosen.may_work_in_their_window_of(
                     alo_launching::has_a_copy_of_its_own(one.application()),
-                ) {
+                );
+                if one.standalone() {
+                    if !permitted {
+                        one.answered(alo_acting::Opened::NoCopyOfItsOwn);
+                        continue;
+                    }
+                    let display = self
+                        .opening_in_their_window
+                        .as_ref()
+                        .and_then(|starter| starter.display());
+                    let application = one.application().to_owned();
+                    if self
+                        .scoped_editors
+                        .open(one, &self.entries, display, &self.editor_host)
+                    {
+                        opened_in.push(application);
+                    }
+                    continue;
+                }
+                let opened = if permitted {
                     self.opening_in_their_window
                         .as_ref()
                         .map_or(alo_acting::Opened::CouldNotStart, |starting| {
@@ -2272,6 +2304,9 @@ mod running {
             }
         }
     }
+
+    #[cfg(test)]
+    mod scoped_launch_tests;
 }
 
 /// The desktop, on the machine it is for.

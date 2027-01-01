@@ -413,6 +413,7 @@ fn an_approved_opening_asks_the_door_once_and_is_recorded_with_where_it_opened()
     let did = ran.answered.unwrap().unwrap();
     let opened = did.opened().unwrap();
     assert_eq!(opened.application(), EDITOR);
+    assert!(!ran.asked.first().unwrap().standalone());
     assert!(opened.in_alos_copy());
     assert_eq!(
         ran.asked
@@ -1411,6 +1412,7 @@ mod editor_receipt {
                 allowed.then_some(("hello.txt", "hello.txt"))
             );
             assert!(!opened.confirmed());
+            assert_eq!(ran.asked.first().unwrap().standalone(), !full_access);
             assert_eq!(ran.asked.len(), 1);
         }
     }
