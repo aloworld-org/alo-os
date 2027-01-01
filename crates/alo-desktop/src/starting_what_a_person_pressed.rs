@@ -62,6 +62,11 @@ pub struct HowThisMachineStartsThings {
 }
 
 impl HowThisMachineStartsThings {
+    /// Display environment for a separately launched application.
+    pub(crate) fn display(&self) -> Option<&[String]> {
+        self.handed.as_deref()
+    }
+
     /// Gather it: the bus, the places entries live, and the display.
     #[must_use]
     pub fn on(connection: zbus::Connection, wayland: &Path) -> Self {

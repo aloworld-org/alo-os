@@ -36,6 +36,12 @@ impl AskedToOpenAFile {
         self.asked.application().identifier()
     }
 
+    /// Whether the daemon requires a separate editor instance.
+    #[must_use]
+    pub const fn standalone(&self) -> bool {
+        self.asked.standalone()
+    }
+
     /// The file.
     #[must_use]
     pub fn file(&self) -> &Path {
@@ -61,6 +67,15 @@ mod tests {
 
     use super::*;
 
+    #[test]
+    fn a_scoped_note_reaches_the_desktop_as_standalone() {
+        let (_, desktop) = UnixStream::pair().unwrap();
+        let asked = ToOpenAFile::read("open-scoped-note org.gnome.TextEditor /home/alo/note.txt")
+            .unwrap()
+            .unwrap();
+        assert!(AskedToOpenAFile::of(asked, desktop).standalone());
+    }
+
     /// **What the desktop answers is the one word the daemon reads**, and the
     /// connection is let go after it.
     #[test]
@@ -72,6 +87,7 @@ mod tests {
         )
         .unwrap();
         let one = AskedToOpenAFile::of(asked, desktop);
+        assert!(!one.standalone());
         assert_eq!(one.application(), "com.vscodium.codium");
         assert_eq!(one.file(), Path::new("/var/home/anna/hello.txt"));
         one.answered(Opened::InAlosCopy);
