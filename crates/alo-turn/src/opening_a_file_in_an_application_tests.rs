@@ -1395,7 +1395,11 @@ mod editor_receipt {
                 ]),
                 granted_too: vec![APPLICATION],
                 full_access,
-                ..Arranged::answering(Ok(Opened::InTheirWindow))
+                ..Arranged::answering(Ok(if full_access {
+                    Opened::InTheirWindow
+                } else {
+                    Opened::Standalone(std::num::NonZeroU32::new(42).unwrap())
+                }))
             };
             let mut editor = Editor {
                 inspected: false,

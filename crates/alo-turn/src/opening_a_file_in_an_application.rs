@@ -68,7 +68,7 @@ pub struct AFileOpened {
     /// The file, as it really is on this machine.
     file: PathBuf,
     /// Where it opened: alo's own copy, or the person's own window.
-    opened: Opened,
+    in_alos_copy: bool,
     /// An independent application response matched the requested file.
     confirmed: bool,
     /// Where text typed into it goes — the name the typing verb takes and the
@@ -108,7 +108,7 @@ impl AFileOpened {
     /// Whether it opened in alo's own copy rather than the person's window.
     #[must_use]
     pub const fn in_alos_copy(&self) -> bool {
-        matches!(self.opened, Opened::InAlosCopy)
+        self.in_alos_copy
     }
 }
 
@@ -208,7 +208,7 @@ pub(crate) fn opening_a_file_in_an_application(
     };
     let confirmed = matches!(answered, Ok((_, true)));
     let why = match answered.map(|(opened, _)| opened) {
-        Ok(opened @ (Opened::InAlosCopy | Opened::InTheirWindow)) => {
+        Ok(opened @ (Opened::InAlosCopy | Opened::InTheirWindow | Opened::Standalone(_))) => {
             let ready = machine
                 .at_the_compositors_door()
                 .is_some_and(|door| in_front_or_not_yet_there(door, asked.application()));
@@ -245,7 +245,7 @@ pub(crate) fn opening_a_file_in_an_application(
                 Ok(AFileOpened {
                     application: identifier,
                     file,
-                    opened,
+                    in_alos_copy: matches!(opened, Opened::InAlosCopy),
                     confirmed,
                     types_into,
                 }),
@@ -563,7 +563,7 @@ mod evidence_tests {
             let opened = AFileOpened {
                 application: "geany".into(),
                 file: PathBuf::from("/work/notes"),
-                opened: Opened::InTheirWindow,
+                in_alos_copy: false,
                 confirmed,
                 types_into: None,
             };

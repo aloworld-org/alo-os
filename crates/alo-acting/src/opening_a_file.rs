@@ -89,6 +89,23 @@ impl ToOpenAFile {
         self.standalone
     }
 
+    /// Interpret exactly one complete answer on this request's connection.
+    /// A scoped open cannot fall back to an ordinary window or vice versa.
+    #[must_use]
+    pub fn answer(&self, packet: &str) -> Option<Opened> {
+        let word = packet.strip_suffix('\n')?;
+        if let Some(id) = word.strip_prefix("opened-standalone ") {
+            let number = id.parse::<std::num::NonZeroU32>().ok()?;
+            return (self.standalone && number.to_string() == id)
+                .then_some(Opened::Standalone(number));
+        }
+        let opened = Opened::ALL.into_iter().find(|it| it.written() == word)?;
+        if self.standalone && opened.was_opened() {
+            return None;
+        }
+        Some(opened)
+    }
+
     /// The application to open it in.
     #[must_use]
     pub const fn application(&self) -> &Application {
@@ -181,6 +198,8 @@ pub enum Opened {
     InAlosCopy,
     /// Opened in the person's own window, where they chose that.
     InTheirWindow,
+    /// One verified launch, never proof of a document or permission to type.
+    Standalone(std::num::NonZeroU32),
     /// No application by that identifier is installed.
     NotInstalled,
     /// Its entry has nowhere to put a file, so nothing was started.
@@ -192,7 +211,7 @@ pub enum Opened {
 }
 
 impl Opened {
-    /// Every answer, for a test that each reads back as itself.
+    /// Every fixed answer, for a test that each reads back as itself.
     pub const ALL: [Self; 6] = [
         Self::InAlosCopy,
         Self::InTheirWindow,
@@ -202,11 +221,13 @@ impl Opened {
         Self::CouldNotStart,
     ];
 
-    /// The word on the wire.
+    /// Public status word. Keep instance numbers out of the journal.
+    /// The standalone wire reply also carries the number on its private socket.
     #[must_use]
     pub const fn written(self) -> &'static str {
         match self {
             Self::InAlosCopy => "opened-in-alos-copy",
+            Self::Standalone(_) => "opened-standalone",
             Self::InTheirWindow => "opened-in-their-window",
             Self::NotInstalled => "not-installed",
             Self::TakesNoFile => "takes-no-file",
@@ -226,7 +247,10 @@ impl Opened {
     /// Whether the file was opened.
     #[must_use]
     pub const fn was_opened(self) -> bool {
-        matches!(self, Self::InAlosCopy | Self::InTheirWindow)
+        matches!(
+            self,
+            Self::InAlosCopy | Self::InTheirWindow | Self::Standalone(_)
+        )
     }
 }
 
@@ -396,5 +420,43 @@ mod tests {
         }
         assert!(Opened::InAlosCopy.was_opened() && Opened::InTheirWindow.was_opened());
         assert!(!Opened::TakesNoFile.was_opened());
+    }
+    #[test]
+    fn scoped_receipts_are_canonical_and_tied_to_the_request() {
+        let app = Application::identified("org.gnome.TextEditor").unwrap();
+        let note = Path::new("/home/alo/my note.txt");
+        let scoped = ToOpenAFile::scoped_note(app.clone(), note).unwrap();
+        let normal = ToOpenAFile::with(app, note).unwrap();
+        for status in Opened::ALL {
+            let line = format!("{}\n", status.written());
+            assert_eq!(normal.answer(&line), Some(status));
+            assert_eq!(
+                scoped.answer(&line),
+                (!status.was_opened()).then_some(status)
+            );
+        }
+        for number in [1, 42, u32::MAX] {
+            let status = Opened::Standalone(std::num::NonZeroU32::new(number).unwrap());
+            let line = format!("opened-standalone {number}\n");
+            assert_eq!(normal.answer(&line), None);
+            assert_eq!(scoped.answer(&line), Some(status));
+            assert_eq!(status.written(), "opened-standalone");
+            assert!(status.was_opened());
+        }
+        for bad in [
+            "",
+            "0",
+            "01",
+            "+1",
+            "-1",
+            " 42",
+            "42 ",
+            "42\n",
+            "1\nopened-standalone 2",
+            "4294967296",
+        ] {
+            assert_eq!(scoped.answer(&format!("opened-standalone {bad}\n")), None);
+        }
+        assert_eq!(scoped.answer("opened-standalone 42"), None);
     }
 }
