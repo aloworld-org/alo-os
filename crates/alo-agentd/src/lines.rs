@@ -76,6 +76,21 @@ impl Line {
         self.reading.get_ref().as_fd()
     }
 
+    /// A full disconnect ends a local turn even when the desktop's approval
+    /// was read first. A client may finish writing and still await its reply.
+    /// Poll without consuming queued messages. Errors cannot establish liveness.
+    pub(crate) fn still_listening(&self) -> bool {
+        use rustix::event::{PollFd, PollFlags, Timespec};
+        let mut agent = [PollFd::from_borrowed_fd(
+            self.waiting_on(),
+            PollFlags::empty(),
+        )];
+        matches!(
+            rustix::event::poll(&mut agent, Some(&Timespec::default())),
+            Ok(0)
+        )
+    }
+
     /// The next message, or nothing at all if the caller has gone.
     ///
     /// `Ok(None)` is the ordinary end of a connection: the other side closed
@@ -205,6 +220,18 @@ mod tests {
     fn talking() -> (Line, UnixStream) {
         let (ours, theirs) = UnixStream::pair().unwrap();
         (Line::over(ours).unwrap(), theirs)
+    }
+
+    #[test]
+    fn a_full_disconnect_ends_authority_even_with_unread_data() {
+        let (mut line, mut client) = talking();
+        assert!(line.still_listening());
+        client.write_all(b"waiting\n").unwrap();
+        client.shutdown(std::net::Shutdown::Write).unwrap();
+        assert!(line.still_listening());
+        drop(client);
+        assert!(!line.still_listening());
+        assert_eq!(line.heard().unwrap().as_deref(), Some("waiting\n"));
     }
 
     /// **A message is one line**, and the line ending is not part of it: what
