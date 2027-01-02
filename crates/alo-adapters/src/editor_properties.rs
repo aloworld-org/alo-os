@@ -18,6 +18,29 @@ const LABEL: u32 = 29;
 /// AT-SPI text box role.
 const TEXT: u32 = 61;
 
+/// Resolve the focused field from the launch receipt and return it only if
+/// the visible page matches the granted path and original descriptor.
+/// The caller supplies a live authority, cancellation and deadline check
+/// shared by both walks. No content, title or label leaves the adapter.
+///
+/// This is read-only evidence from an already open properties panel.
+/// It cannot authorize input or guarantee focus after this observation.
+///
+/// # Errors
+/// Propagates tree failures, including an ambiguous or lost editor field.
+/// A document mismatch returns no field.
+pub fn active_pinned_field(
+    tree: &dyn AccessibilityTree,
+    instance: &str,
+    path: &Path,
+    pinned: &std::fs::File,
+    mut current: impl FnMut() -> bool,
+) -> Result<Option<NodeAt>, TreeFault> {
+    let field = crate::places_for_text::editor_field_in_instance(tree, instance, &mut current)?;
+    let matched = matches_pinned_document(tree, &field, instance, path, pinned, current)?;
+    Ok(matched.then_some(field))
+}
+
 /// Check the previously selected field, native page and pinned file together.
 /// Supply only the launcher's instance ID, the granted path and its original
 /// open descriptor. The caller must check live authority, cancellation and

@@ -71,6 +71,10 @@ impl Panel {
     }
 }
 impl AccessibilityTree for Panel {
+    fn is_flatpak_instance(&self, holder: &str, app: &str, id: &str) -> bool {
+        holder == ":1.7" && app == crate::text_editor::APPLICATION && id == "123"
+    }
+
     fn applications(&self) -> Result<Vec<Running>, TreeFault> {
         self.2.lookups.set(self.2.lookups.get() + 1);
         Ok(self.1.clone())
@@ -344,5 +348,50 @@ fn the_same_field_can_become_single_line_after_the_walk() -> std::io::Result<()>
     panel.2.last_field = Some(changed);
     assert!(!observe(&panel, 0)?);
     assert_eq!(panel.2.reads.get(), 2);
+    Ok(())
+}
+
+#[test]
+fn only_the_active_page_in_the_launched_instance_returns_a_field() -> std::io::Result<()> {
+    let file = std::fs::File::open(std::env::current_exe()?)?;
+    let path = Path::new("/home/alo/note.txt");
+    let check = |panel: &Panel, id: &str| active_pinned_field(panel, id, path, &file, || true);
+    let mut panel = Panel::new();
+    assert_eq!(check(&panel, "124"), Err(TreeFault::Vanished));
+    assert_eq!(panel.2.peers.get(), 0);
+    assert_eq!(check(&panel, "123"), Ok(Some(node("field"))));
+    panel.get("folder").name = "/home/alo/side".into();
+    assert_eq!(check(&panel, "123"), Ok(None));
+    panel.get("folder").name = "/home/alo".into();
+    panel.2.fail_peer = Some(panel.2.peers.get() + 2);
+    assert_eq!(check(&panel, "123"), Ok(None));
+    Ok(())
+}
+
+#[test]
+fn cancellation_is_shared_across_field_selection_and_page_verification() -> std::io::Result<()> {
+    let file = std::fs::File::open(std::env::current_exe()?)?;
+    let run = |stop: usize| {
+        let panel = Panel::new();
+        let mut calls = 0;
+        let result = active_pinned_field(
+            &panel,
+            "123",
+            Path::new("/home/alo/note.txt"),
+            &file,
+            || {
+                calls += 1;
+                calls != stop
+            },
+        );
+        (calls, result)
+    };
+    let (total, found) = run(0);
+    assert_eq!(found, Ok(Some(node("field"))));
+    for stop in 1..=total {
+        let (calls, result) = run(stop);
+        assert_eq!(calls, stop);
+        assert!(matches!(result, Ok(None) | Err(TreeFault::Vanished)));
+    }
     Ok(())
 }
