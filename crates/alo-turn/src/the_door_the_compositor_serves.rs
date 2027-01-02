@@ -80,6 +80,8 @@ pub trait TheDoorTheCompositorServes {
 
     /// Dispatch once and report whether an independent app query confirmed
     /// the exact granted file. Old desktops give no evidence.
+    /// A standalone receipt requires the door to wait for app focus while
+    /// holding the original file and recheck its identity at focus.
     /// # Errors
     /// Propagates the original dispatch error without retrying.
     fn open_with_evidence(&mut self, asked: &ToOpenAFile) -> Result<(Opened, bool), NotAtTheDoor> {

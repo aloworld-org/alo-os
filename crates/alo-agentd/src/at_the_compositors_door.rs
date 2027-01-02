@@ -327,12 +327,23 @@ impl TheDoorTheCompositorServes for AtTheCompositorsDoor {
                 why: "the compositor did not return a valid file opening receipt".to_owned(),
             })?;
         if let alo_acting::Opened::Standalone(_) = status {
-            if !pin.is_some_and(|note| note.still_at(asked.file())) {
+            if !pin.as_ref().is_some_and(|note| note.still_at(asked.file())) {
                 return Err(NotAtTheDoor::NotAnswered {
                     why: "cannot verify the scoped note after launch".to_owned(),
                 });
             }
-            eprintln!("alo-agentd: standalone Text Editor receipt matched the pinned file on disk");
+            // App focus does not identify the tab or permit typing. Keep
+            // the original descriptor through the ordinary startup wait.
+            if !alo_turn::in_front_or_not_yet_there(self, asked.application())
+                || !pin.is_some_and(|note| note.still_at(asked.file()))
+            {
+                return Err(NotAtTheDoor::NotAnswered {
+                    why: "cannot verify the scoped note at editor focus".to_owned(),
+                });
+            }
+            eprintln!(
+                "alo-agentd: standalone Text Editor receipt matched the pinned file on disk at editor focus"
+            );
         }
         Ok(status)
     }
@@ -630,7 +641,7 @@ mod tests {
         }
     }
     #[test]
-    fn scoped_opening_is_bound_to_one_connection_and_never_confirms_the_file() {
+    fn scoped_opening_rejects_a_shared_or_double_receipt() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("my note.txt");
         std::fs::write(&path, "test").unwrap();
@@ -640,7 +651,6 @@ mod tests {
         )
         .unwrap();
         for (name, word) in [
-            ("valid", "opened-standalone 42"),
             ("shared", "opened-in-their-window"),
             ("extra", "opened-standalone 42\nopened-standalone 43"),
         ] {
@@ -652,7 +662,44 @@ mod tests {
                 heard.recv().unwrap(),
                 format!("open-scoped-note org.gnome.TextEditor {}\n", path.display())
             );
-            if name == "valid" {
+            assert!(matches!(result, Err(NotAtTheDoor::NotAnswered { .. })));
+        }
+    }
+
+    #[test]
+    fn scoped_open_requires_focus_and_the_original_note_after_the_wait() {
+        for (answer, replace) in [("may", false), ("may", true), ("unknown", false)] {
+            let at = tempfile::tempdir().unwrap();
+            let path = at.path().join("note");
+            std::fs::write(&path, "same").unwrap();
+            let app = Application::identified("org.gnome.TextEditor").unwrap();
+            let request = alo_acting::ToOpenAFile::scoped_note(app, &path).unwrap();
+            let mut door = AtTheCompositorsDoor::beside(at.path());
+            let listener = UnixListener::bind(door.socket()).unwrap();
+            let server = std::thread::spawn(move || {
+                let receive = |expected: &str| {
+                    let (socket, _) = listener.accept().unwrap();
+                    let mut line = String::new();
+                    BufReader::new(&socket).read_line(&mut line).unwrap();
+                    assert_eq!(line, expected);
+                    socket
+                };
+                receive(&format!(
+                    "open-scoped-note org.gnome.TextEditor {}\n",
+                    path.display()
+                ))
+                .write_all(b"opened-standalone 42\n")
+                .unwrap();
+                let mut focus = receive("may-type-into org.gnome.TextEditor\n");
+                if replace {
+                    let other = path.with_extension("new");
+                    std::fs::write(&other, "same").unwrap();
+                    std::fs::rename(other, path).unwrap();
+                }
+                writeln!(focus, "{answer}").unwrap();
+            });
+            let result = door.open_with_evidence(&request);
+            if answer == "may" && !replace {
                 assert_eq!(
                     result.unwrap(),
                     (
@@ -661,10 +708,14 @@ mod tests {
                     )
                 );
             } else {
-                assert!(matches!(result, Err(NotAtTheDoor::NotAnswered { .. })));
+                assert!(
+                    matches!(result,Err(NotAtTheDoor::NotAnswered{why}) if why.contains("at editor focus"))
+                );
             }
+            server.join().unwrap();
         }
     }
+
     #[test]
     fn scoped_note_replacement_while_the_compositor_answers_invalidates_the_receipt() {
         let at = tempfile::tempdir().unwrap();

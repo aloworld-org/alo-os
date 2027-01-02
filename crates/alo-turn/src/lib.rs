@@ -269,7 +269,7 @@ pub use machine::{
     the_verbs_a_whole_machine_offers,
 };
 pub use naming_an_application::{as_the_catalogue_names_it, as_this_machine_names_them};
-pub use opening_a_file_in_an_application::AFileOpened;
+pub use opening_a_file_in_an_application::{AFileOpened, in_front_or_not_yet_there};
 pub use opening_a_menu_in_an_application::AMenuOpened;
 pub use opening_an_item_in_an_application::AnItemOpened;
 pub use places::Places;
