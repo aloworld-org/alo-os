@@ -157,6 +157,20 @@ pub fn person_with_inventory(
     strings: &Strings,
     now: SystemTime,
 ) -> Result<(ToAPerson, Option<InventoryObservation>), NotKept> {
+    person_on_connection(line, holding, granted, nearby, strings, now, || true)
+}
+
+/// While serving a local agent, check its socket after reading the entire
+/// desktop message. A Stop can arrive while that line is still incomplete.
+pub(crate) fn person_on_connection(
+    line: &str,
+    holding: &mut Holding<'_, '_, '_>,
+    granted: &mut WhatIsGranted<'_>,
+    nearby: &Nearby<'_>,
+    strings: &Strings,
+    now: SystemTime,
+    still_listening: impl FnOnce() -> bool,
+) -> Result<(ToAPerson, Option<InventoryObservation>), NotKept> {
     match FromAPerson::read(line) {
         Ok(FromAPerson::Granted) => what_is_granted_changed(holding, granted, strings, now),
         Ok(FromAPerson::ChooseMachineToAnswer { machine }) => {
@@ -254,7 +268,7 @@ pub fn person_with_inventory(
             } else {
                 return Ok(answered_to(
                     answered,
-                    holding.approving(),
+                    holding.approving().filter(|_| still_listening()),
                     granted.holding(),
                     strings,
                     now,
@@ -596,8 +610,19 @@ mod tests {
         strings: &Strings,
         bracket: &mut crate::the_bracket_this_turn_takes::TheTurnsBracket,
     ) -> (ToAPerson, Option<InventoryObservation>) {
+        with_agent(line, turning, grants, strings, bracket, || true)
+    }
+
+    fn with_agent(
+        line: &str,
+        turning: &mut Turning<'_, '_>,
+        grants: &mut Grants,
+        strings: &Strings,
+        bracket: &mut crate::the_bracket_this_turn_takes::TheTurnsBracket,
+        still_listening: impl FnOnce() -> bool,
+    ) -> (ToAPerson, Option<InventoryObservation>) {
         let network = TheNetwork::on(the_studio());
-        person_with_inventory(
+        person_on_connection(
             line,
             &mut Holding::ATurn {
                 turning,
@@ -613,6 +638,7 @@ mod tests {
             },
             strings,
             noon(),
+            still_listening,
         )
         .unwrap()
     }
@@ -692,6 +718,37 @@ mod tests {
             assert!(reply.refusal().is_some());
             assert_eq!(evidence, expected);
         }
+    }
+
+    #[test]
+    fn an_approval_after_stop_cannot_run_a_pending_change() {
+        on_a_machine(
+            "stopped-approval",
+            |turning, grants, strings, _, invoice| {
+                let number = a_change_waiting(turning, grants, strings, invoice);
+                let (ours, peer) = std::os::unix::net::UnixStream::pair().unwrap();
+                let agent = crate::Line::over(ours).unwrap();
+                let mut ask = |request: &str| {
+                    with_agent(
+                        &a_message(request),
+                        turning,
+                        grants,
+                        strings,
+                        &mut no_bracket(),
+                        || agent.still_listening(),
+                    )
+                };
+                let waiting = r#"{"waiting":{}}"#;
+                assert_eq!(ask(waiting).0.changes().unwrap().len(), 1);
+                drop(peer);
+                assert!(ask(waiting).0.changes().unwrap().is_empty());
+                let (reply, evidence) = ask(&format!(r#"{{"approve":{{"number":{number}}}}}"#));
+                assert!(reply.refusal().is_some());
+                assert_eq!(evidence, None);
+                assert!(invoice.is_file());
+                assert!(!invoice.with_file_name("march-final.pdf").exists());
+            },
+        );
     }
 
     #[test]

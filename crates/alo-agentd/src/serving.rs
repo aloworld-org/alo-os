@@ -145,7 +145,7 @@ use alo_strings::{Filling, Strings};
 use alo_turn::{Machine, Shortened, Turning};
 
 use crate::ageing::Ageing;
-use crate::answering::person_with_inventory;
+use crate::answering::person_on_connection;
 use crate::answering_discovery::{self, Answered};
 use crate::corridor::Corridor;
 use crate::doing::agent_with_inventory;
@@ -755,7 +755,15 @@ impl<'a> Serving<'a> {
                         } else {
                             said
                         };
-                        match person_with_inventory(line, holding, granted, &nearby, strings, now) {
+                        match person_on_connection(
+                            line,
+                            holding,
+                            granted,
+                            &nearby,
+                            strings,
+                            this_moment(),
+                            || held.agent.as_ref().is_some_and(Line::still_listening),
+                        ) {
                             Ok((told, evidence)) => match approval {
                                 Some(number) => approval::reply(number, told, evidence),
                                 None => told.written().ok(),
@@ -1647,10 +1655,7 @@ mod tests {
                 drop(agent);
                 // The service notices the agent has gone when it next wakes,
                 // and it wakes because the person says something.
-                let mut waiting = person.asking(r#"{"waiting":{}}"#);
-                if waiting.contains("march-final") {
-                    waiting = person.asking(r#"{"waiting":{}}"#);
-                }
+                let waiting = person.asking(r#"{"waiting":{}}"#);
                 assert!(
                     !waiting.contains("march-final"),
                     "a question outlived the turn that asked it: {waiting}"
