@@ -1417,6 +1417,7 @@ mod editor_receipt {
             );
             assert!(!opened.confirmed());
             assert_eq!(ran.asked.first().unwrap().standalone(), !full_access);
+            assert_eq!(ran.checks, usize::from(full_access), "only one focus wait");
             assert_eq!(ran.asked.len(), 1);
         }
     }

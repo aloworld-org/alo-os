@@ -209,9 +209,12 @@ pub(crate) fn opening_a_file_in_an_application(
     let confirmed = matches!(answered, Ok((_, true)));
     let why = match answered.map(|(opened, _)| opened) {
         Ok(opened @ (Opened::InAlosCopy | Opened::InTheirWindow | Opened::Standalone(_))) => {
-            let ready = machine
-                .at_the_compositors_door()
-                .is_some_and(|door| in_front_or_not_yet_there(door, asked.application()));
+            // Standalone launches already waited while the daemon held the
+            // original descriptor. Never start a second focus deadline.
+            let ready = !matches!(opened, Opened::Standalone(_))
+                && machine
+                    .at_the_compositors_door()
+                    .is_some_and(|door| in_front_or_not_yet_there(door, asked.application()));
             let types_into = match opened {
                 Opened::InAlosCopy => where_it_types(machine, &identifier, &file),
                 Opened::InTheirWindow
@@ -303,7 +306,7 @@ pub(crate) fn the_wait_after(asks: u32) -> Duration {
 /// sends nothing — while it answers *not in front*, the one answer that means
 /// *not there yet*. Any other answer ends the wait at once: yes, or a reason
 /// the typing that follows will say in its own words.
-fn in_front_or_not_yet_there(
+pub fn in_front_or_not_yet_there(
     door: &mut dyn crate::TheDoorTheCompositorServes,
     application: &alo_applications::Application,
 ) -> bool {
