@@ -296,7 +296,7 @@ pub(crate) fn the_wait_after(asks: u32) -> Duration {
 }
 
 /// **Wait until the window the file opened in is the one alo may type into**,
-/// in front with the keyboard, for at most [`IN_FRONT_WITHIN`].
+/// in front with the keyboard, for at most `IN_FRONT_WITHIN`.
 ///
 /// The desktop answers `open-file` when it has started the copy, which is
 /// before its window exists, and brings that window in front only when it
